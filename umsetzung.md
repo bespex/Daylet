@@ -67,6 +67,18 @@ Daylet/
 Der Kern kennt keine Oberfläche. Er wird mit Tests geprüft, die bei Tasqlet bewährt sind: Folgen
 beliebiger Aktionen halten alle Regeln ein, zwei Geräte gleichen ab und landen beim selben Stand.
 
+**`daylet-dav` weiß nichts von Daylet** (entschieden 2026-12-16). Der Crate kann Erkennung aus der
+Adresse, Anmeldung, Anbietereintrag aus `dav-providers`, PROPFIND/REPORT, Lesen und Schreiben von
+Einträgen mit ETag und Abgleich über `sync-collection` oder ctag. Was ein Daylet-Eintrag ist (der
+Daylet-Block in `DESCRIPTION`, die festen UIDs), steht in `daylet-core`. So kann der Crate später
+umziehen, wenn eine zweite App ihn braucht, etwa als `spex-dav` neben dem Kit; naheliegend ist
+CardDAV für Adressvorschläge in Maillet am Desktop.
+
+**Abgrenzung zu Tasqlet:** Daylet nutzt Aufgabenlisten nur als Ablage für seine eigenen Daten. Es
+liest keine fremden Aufgabenlisten und ist keine Aufgaben-App. Tasqlet bleibt bei seinem Abgleich
+über S3: Checklisten, Notizen und Fokus passen nicht verlustfrei in `VTODO`, wie der Spike bei
+mailbox.org zeigt. Ein Import oder Export von CalDAV-Aufgaben in Tasqlet wäre ein eigenes Thema.
+
 ### Je Plattform
 
 | Desktop | Android |
