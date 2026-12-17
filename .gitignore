@@ -1,0 +1,8 @@
+# Rust workspace
+/target
+# Local drafts
+.scratch/
+.claude/
+.DS_Store
+.idea/
+*.local
