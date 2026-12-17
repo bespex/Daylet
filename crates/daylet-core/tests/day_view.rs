@@ -23,6 +23,7 @@ fn occ(uid: &str, day: u32, title: &str, when: When) -> Occurrence {
         key: OccurrenceKey::new(uid, d(day)),
         title: title.into(),
         when,
+        origin: Default::default(),
     }
 }
 

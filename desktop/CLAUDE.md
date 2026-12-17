@@ -4,9 +4,13 @@ Daylet im Linux-Tray: Tauri 2 (Rust, `src-tauri/`), Domäne in `../crates/daylet
 Svelte 5 + TypeScript (`src/`). Konzept: `../app-beschreibung.md`, Plan: `../umsetzung.md` (Schritt 3).
 
 Stand: erster Rahmen. Tray-Symbol (ksni) mit Punkt für offenen Schatten, Popover (eine Spalte) mit
-Logo, Tagesauswahl, Sonnenband, *Heute* und *Voraus*; Daten aus dem Kern, aber Beispieldaten im
-Speicher (`src-tauri/src/view.rs`). Es fehlen: Kalender, Einzelinstanz und `--toggle`, Menü und
-Einstellungen, Wochen-Sonnenbild, Suche, i18n.
+Logo, Tagesauswahl, Sonnenband, *Heute* und *Voraus*, Wochen-Sonnenbild (Klick auf die KW); Daten
+aus dem Kern, aber Beispieldaten im Speicher (`src-tauri/src/view.rs`). Es fehlen: Kalender,
+Einzelinstanz und `--toggle`, Menü und Einstellungen, Vorschläge und Typen, Suche, i18n.
+
+Icon: `src-tauri/icons/icon.svg` (aufgehende Sonne über einer Linie); die PNGs daraus mit
+`convert -background none -density 400 icon.svg -resize NxN -depth 8 PNG32:…`. Das Android-Icon in
+`../android/app/src/main/res/` zeichnet dieselben Pfade.
 
 ## Regeln
 

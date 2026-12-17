@@ -85,6 +85,21 @@ pub enum When {
     Timed { start: NaiveTime, end: NaiveTime },
 }
 
+/// Where an occurrence comes from; types recognise events by it (`app-beschreibung.md` §5).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Origin {
+    /// A calendar, identified by the address of its collection (the same on every device).
+    Calendar(String),
+    /// A birthday from the address book (`BDAY` of a contact, or the server's birthday calendar).
+    Contacts,
+}
+
+impl Default for Origin {
+    fn default() -> Self {
+        Origin::Calendar(String::new())
+    }
+}
+
 /// One concrete occurrence of an event, recurrences already resolved by the event source.
 ///
 /// Events spanning several days are not modelled yet.
@@ -93,6 +108,7 @@ pub struct Occurrence {
     pub key: OccurrenceKey,
     pub title: String,
     pub when: When,
+    pub origin: Origin,
 }
 
 impl Occurrence {

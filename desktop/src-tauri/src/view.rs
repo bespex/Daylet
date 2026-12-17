@@ -6,8 +6,8 @@ use std::sync::Mutex;
 
 use chrono::{Days, Local, NaiveDate, NaiveDateTime, NaiveTime, Timelike};
 use daylet_core::{
-    AheadHint, DayFrame, Lead, Occurrence, OccurrenceKey, PartOfDay, Phrase, Preparation, When,
-    day_view, sun_day,
+    AheadHint, DayFrame, Lead, Occurrence, OccurrenceKey, Origin, PartOfDay, Phrase, Preparation,
+    When, day_view, sun_day,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
@@ -35,6 +35,12 @@ impl Data {
             key: OccurrenceKey::new(uid, day(offset)),
             title: title.into(),
             when,
+            // Lea's birthday comes from the contacts, the rest from one calendar
+            origin: if uid == "lea" {
+                Origin::Contacts
+            } else {
+                Origin::Calendar("example/privat".into())
+            },
         };
         let timed = |h, m, eh, em| When::Timed {
             start: t(h, m),
