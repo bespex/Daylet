@@ -1,11 +1,15 @@
 # Daylet – Beschreibung der App (erster Entwurf)
 
-Stand: 2026-12-16 · Grundlage: [vision.md](vision.md) und der Clickdummy in `.scratch/clickdummy/`
+Stand: 2026-12-17 · Grundlage: [vision.md](vision.md) und der Clickdummy in `.scratch/clickdummy/`
 Status: erste Fassung, offene Punkte am Ende markiert · Umsetzung: [umsetzung.md](umsetzung.md)
 
 Entschieden 2026-12-16: Desktop schaltet zwischen Tag und Woche um (keine Seitenleiste mehr);
 Android zieht die Woche auf und zoomt mit zwei Fingern; Vorbereitungen haben kein Notizfeld;
 *↑ Heute* ist ein Vorsatz, keine Frist; das Widget ist zurückgestellt.
+
+Entschieden 2026-12-17: *Heute* zeigt, was heute sein muss, *Voraus*, was heute schon ginge (§2,
+*Wann eine Vorbereitung dran ist*); das Menü hat drei Seiten (§8). Beides ist im Clickdummy zu
+sehen. Die Regeln dürfen sich in der Benutzung noch ändern.
 
 ---
 
@@ -66,6 +70,34 @@ Wochenleiste unter der Kopfzeile im Sonnenband.
 - Mit **↑ Heute** an einer Vorbereitung nimmt man sie sich für heute vor. Das ist ein Vorsatz,
   keine Frist: Was heute dran sein soll, steht unter *Heute*; alles andere darf warten und bleibt
   ruhig unter *Voraus*.
+- Hinter einer Vorbereitung steht klein, wann sie dran ist: *„heute dran“*, *„jetzt möglich“*,
+  *„für Do 17.“* oder der Vorlauf (*„ab 3 Tagen vorher“*). Ohne Vorlauf steht dort nichts.
+
+### Wann eine Vorbereitung dran ist
+
+Die beiden Zonen sagen zwei verschiedene Dinge: **Heute** heißt *„heute muss das sein“*,
+**Voraus** heißt *„heute könntest du schon“*.
+
+Jede Vorbereitung hat einen **Vorlauf**: *am Tag* (Vorgabe), *am Vortag*, *ab 3 Tagen vorher*
+oder *ab 1 Woche vorher*. Mehr Stufen gibt es nicht, ein Kalender zum Auswählen fehlt mit Absicht.
+
+1. **Heute** stehen die offenen Vorbereitungen
+   - der Ereignisse von heute,
+   - der Ereignisse von morgen, sofern ihr Vorlauf mindestens einen Tag beträgt („Tonne an die
+     Straße stellen“ am Mittwoch, wenn die Müllabfuhr am Donnerstag kommt),
+   - und alles, was man sich für heute vorgenommen hat (*↑*).
+2. **Voraus** steht alles Weitere. Hat der Vorlauf schon begonnen, steht dahinter *„jetzt
+   möglich“*: Ein Geschenk *ab 1 Woche vorher* für einen Geburtstag am Samstag ist ab dem
+   Samstag davor möglich und steht erst am Freitag unter *Heute*.
+3. **Was offen bleibt, rutscht mit:** Ein nicht erledigter Vorsatz steht am nächsten Tag wieder
+   unter *Heute*, bis zum Ereignis. Wer ihn nicht mehr will, legt ihn mit *↓* zurück nach
+   *Voraus*.
+4. Erledigte Vorbereitungen bleiben abgehakt an ihrem Tag stehen.
+
+Der Vorlauf kommt aus dem **Typ**: Unter *Typen* steht er klein neben jeder Vorbereitung, ein
+Klick schaltet ihn weiter. Im Blatt einer Vorbereitung (§4) lässt er sich für dieses eine
+Ereignis ändern; der Typ bleibt dabei, wie er ist. Frei getippte Vorbereitungen beginnen mit
+*am Tag*. *Als Typ merken* übernimmt die Vorläufe mit.
 
 ## 3. Vorschläge
 
@@ -84,6 +116,8 @@ Ohne Zustimmung entsteht nichts. Lieber ein Vorschlag zu wenig als einer zu viel
 Ein Klick auf eine Vorbereitung öffnet ein kleines Blatt (Android: von unten, Desktop: mittig):
 
 - Haken, Titel, zugehöriges Ereignis und Typ,
+- **Vorlauf** als vier kleine Schalter (*am Tag*, *am Vortag*, *ab 3 Tagen vorher*, *ab 1 Woche
+  vorher*),
 - **Für heute vornehmen** / **Zurück nach Voraus legen**,
 - **In Tasqlet planen**, wenn die Vorbereitung mehrere Schritte braucht. Daylet zeigt danach
   weiter nur die eine Zeile mit einem Tasqlet-Hinweis; ist die Aufgabe in Tasqlet erledigt, wird
@@ -104,7 +138,8 @@ Koffer packen“). Es gibt drei Wege zu einem Typ:
    einen passenden Typ an oder nimmt eine frei getippte Vorbereitung.
 
 Eigene Typen zeigen ihre Erkennungsmerkmale (Stichworte, Kontakte) und ihre Vorbereitungen als
-kleine Marken, die man entfernen oder ergänzen kann.
+kleine Marken, die man entfernen oder ergänzen kann. Jede Marke zeigt ihren Vorlauf; ein Klick
+darauf schaltet ihn weiter.
 
 ## 6. Suche
 
@@ -156,10 +191,27 @@ oder nicht, löscht Daylet am Folgetag; es gibt kein Archiv.
 - Keine Benachrichtigungen, keine Zähler-Plaketten, keine Fortschrittsanzeigen, keine
   Belohnungen.
 
-## 8. Offen
+## 8. Menü und Einstellungen
 
-- **Vorlauf:** Ob eine Vorbereitung auch von selbst unter *Heute* erscheinen soll, wenn sie sonst
-  zu spät käme (Vorlauf je Vorbereitung im Typ, z. B. „Tonne rausstellen: am Vorabend“), oder ob
-  das allein der Vorsatz *↑ Heute* regelt.
-- **Einstellungen:** CalDAV/CardDAV einrichten, welche Kalender für Schatten und Sonne zählen.
+Statt einer langen Einstellungsliste hat das Menü **drei Seiten**, eine je Anlass. Jede öffnet
+sich als Unteransicht wie die Suche, auch am Desktop im Popover. Jeder Abschnitt zeigt mit einer
+kleinen Marke, ob er auf **allen Geräten** gilt (abgeglichen über die Daylet-Liste) oder **nur
+hier**.
+
+| Seite | Abschnitt | Inhalt | Gilt |
+|---|---|---|---|
+| **Verbindungen** | Konto | Desktop: CalDAV/CardDAV-Konto (Adresse oder Anbieter, Anmeldung). Android: Hinweis, dass Kalender und Kontakte vom Handy kommen (DAVx⁵), dazu die eigene Verbindung zur Daylet-Liste. Zugangsdaten liegen im Schlüsselbund bzw. Keystore. | nur hier |
+| | Kalender, die zählen | Ein Schalter je Kalender, dazu „Geburtstage aus Kontakten“. Was zählt, bekommt Vorschläge und nimmt Sonne. Ganztägige Termine nehmen nie Sonne. | alle Geräte |
+| **Einstellungen** | Darstellung und Start | Hell oder Dunkel; am Desktop *Beim Anmelden starten*. Später auch Benachrichtigungen, falls Daylet welche bekommt. | nur hier |
+| | Anzeige | Rahmen für die Sonne (Vorgabe 07:00 bis 22:00, ganze Stunden); ignorierte Vorschläge mit *Zurückholen*. | alle Geräte |
+| **Typen & Katalog** | | Eigene Typen und Katalog (§5), dazu *Katalog aktuell halten*. | Typen: alle Geräte; Katalog-Abruf: nur hier |
+
+Am Desktop öffnet auch ein Klick auf „CalDAV · aktuell“ in der Statusleiste die *Verbindungen*.
+
+Die Kalender erkennt Daylet auf beiden Geräten an der Adresse der Sammlung (Android liest sie
+über DAVx⁵ am Kalender, siehe umsetzung.md §3.2). So gilt die Auswahl am Handy und am Desktop
+gleich. Ein Kalender, den nur ein Gerät kennt, zählt dort, bis man ihn abschaltet.
+
+## 9. Offen
+
 - **Widget:** bewusst zurückgestellt.

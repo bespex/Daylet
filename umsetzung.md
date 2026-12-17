@@ -85,7 +85,7 @@ mailbox.org zeigt. Ein Import oder Export von CalDAV-Aufgaben in Tasqlet wäre e
 |---|---|
 | Tray-Symbol mit Punkt für offene Schatten, Popover (eine Spalte, Umschaltung Tag/Woche) | Eine Spalte, Wochenleiste zum Aufziehen, Zwei-Finger-Zoom, Wischen |
 | Ereignisse über CalDAV/CardDAV | Ereignisse aus den Kalendern und Kontakten des Handys (DAVx⁵); eigene CalDAV-Verbindung nur zur Daylet-Liste |
-| Einstellungen als eigenes Fenster | Einstellungen als Übersicht mit Unterseiten |
+| Verbindungen, Einstellungen, Typen als Unteransichten im Popover (app-beschreibung.md §8) | dieselben drei Seiten als Unteransichten |
 | `src/backend.ts` mit Mock für die Browser-Vorschau | Hintergrund-Abgleich über WorkManager |
 
 ### Über die App hinaus
@@ -159,10 +159,11 @@ schreibt **nie** in die Termine der Nutzer.
 
 | Was | Gilt für | Ablage |
 |---|---|---|
-| Vorbereitung (Name, erledigt, für heute vorgenommen) | beide Geräte | je eine `VTODO` in der Liste „Daylet“: `SUMMARY`, `STATUS:COMPLETED`, „für heute“ als `DTSTART` (Beginn, keine Frist); Termin-UID, Vorkommen und Art im Daylet-Block von `DESCRIPTION` |
-| Eigene Typen | beide Geräte | je Typ eine `VTODO` in der Liste „Daylet · Typen“, Inhalt im Daylet-Block (`"kind":"type"`) |
+| Vorbereitung (Name, erledigt, für heute vorgenommen, Vorlauf, falls abweichend vom Typ) | beide Geräte | je eine `VTODO` in der Liste „Daylet“: `SUMMARY`, `STATUS:COMPLETED`, „für heute“ als `DTSTART` (Beginn, keine Frist); Termin-UID, Vorkommen und Art im Daylet-Block von `DESCRIPTION` |
+| Eigene Typen (mit Vorlauf je Vorbereitung) | beide Geräte | je Typ eine `VTODO` in der Liste „Daylet · Typen“, Inhalt im Daylet-Block (`"kind":"type"`) |
 | Gemeinsame Einstellungen (welche Kalender zählen, Tagesrahmen für die Sonne) | beide Geräte | eine `VTODO` „Einstellungen“ in „Daylet · Typen“ (`"kind":"settings"`) |
 | Ignorierte Vorschläge | beide Geräte | je Vorschlag eine kleine `VTODO` in „Daylet · Typen“ (`"kind":"dismissed"`), räumt sich nach dem Ereignis weg |
+| Aussehen, Popover-Position, Autostart, Typ-Katalog aktuell halten | nur dieses Gerät | lokale Datei wie bei Tasqlet (`settings.json`) |
 
 **Daylet-Block statt eigener Eigenschaften** (entschieden nach dem Spike, 2026-12-16): mailbox.org
 (Open-Xchange) verwirft beim Speichern alle `X-*`-Eigenschaften sowie `RELATED-TO`, `URL`,
@@ -172,7 +173,6 @@ deshalb in `DESCRIPTION` ab: nach einer Markierungszeile `---daylet---` folgt ei
 (`{"v":1,"kind":…,"event":…,"occ":…}`). Text vor der Markierung gehört anderen Apps und bleibt
 stehen. Die UID eines Eintrags bildet Daylet fest aus Termin-UID, Vorkommen und Vorbereitung, so
 findet es ihn ohne Suche und legt ihn auf zwei Geräten nicht doppelt an.
-| Aussehen, Sprache, Popover-Position, Autostart | nur dieses Gerät | lokale Datei wie bei Tasqlet (`settings.json`) |
 
 **Sparsam schreiben:** Vorbereitungen, die ein Typ vorgibt, werden nicht für jedes Vorkommen
 angelegt. Der Kern berechnet sie und schreibt erst dann einen Eintrag, wenn der Nutzer etwas
