@@ -193,7 +193,9 @@
         <button role="menuitem" onclick={() => open("settings")}>
           Einstellungen<span class="meta">Darstellung, Start</span>
         </button>
-        <button role="menuitem" onclick={() => open("types")}>Typen &amp; Katalog</button>
+        <button role="menuitem" onclick={() => open("types")}>
+          Typen &amp; Katalog<span class="meta">Vorbereitungen je Art</span>
+        </button>
       </div>
     {/if}
   </header>
@@ -399,6 +401,7 @@
     box-shadow: var(--sx-shadow-2);
   }
   .menu button {
+    white-space: nowrap;
     display: flex;
     justify-content: space-between;
     gap: 16px;

@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -81,7 +82,7 @@ private val TITLES = mapOf(
 /**
  * The one column of app-beschreibung.md §7 (Android): head, sun band with the week strip, then
  * suggestion, *Heute* and *Voraus*. The week grows out of the strip (tap the handle or "KW",
- * pull it down, or pinch); a sideways swipe changes the day. No bottom bar: the rest is in the
+ * pull it down, or pinch); a sideways swipe changes the day, on the strip and in the week the week. No bottom bar: the rest is in the
  * menu and the search.
  */
 @Composable
@@ -191,7 +192,7 @@ private fun Head(model: DayletModel) {
             DropdownMenu(menu, onDismissRequest = { menu = false }, containerColor = p.raised) {
                 MenuEntry("Verbindungen", "Kalender, Kontakte") { menu = false; model.page = Page.Connections }
                 MenuEntry("Einstellungen", "Darstellung, Start") { menu = false; model.page = Page.Settings }
-                MenuEntry("Typen & Katalog", "") { menu = false; model.loadTypes(); model.page = Page.Types }
+                MenuEntry("Typen & Katalog", "Vorbereitungen je Art") { menu = false; model.loadTypes(); model.page = Page.Types }
             }
         }
     }
@@ -202,13 +203,26 @@ private fun MenuEntry(text: String, meta: String, onClick: () -> Unit) {
     val p = dl
     DropdownMenuItem(
         text = {
-            Row(Modifier.width(220.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(text, fontSize = 15.sp, color = p.ink, modifier = Modifier.weight(1f))
-                if (meta.isNotEmpty()) Text(meta, fontSize = 12.sp, color = p.ink3)
+            // Name above, what it holds below: wide enough for both, never wrapped.
+            Column(Modifier.widthIn(min = 240.dp).padding(vertical = 4.dp)) {
+                Text(text, fontSize = 16.sp, color = p.ink, maxLines = 1, softWrap = false)
+                if (meta.isNotEmpty()) Text(meta, fontSize = 13.sp, color = p.ink3, maxLines = 1, softWrap = false)
             }
         },
         onClick = onClick,
     )
+}
+
+/** A sideways swipe: to the left [onNext], to the right [onPrevious]; taps and scrolling stay as they are. */
+private fun Modifier.swipe(key: Any, onPrevious: () -> Unit, onNext: () -> Unit): Modifier = pointerInput(key) {
+    var swiped = 0f
+    detectHorizontalDragGestures(
+        onDragStart = { swiped = 0f },
+        onDragEnd = {
+            if (swiped < -72.dp.toPx()) onNext()
+            if (swiped > 72.dp.toPx()) onPrevious()
+        },
+    ) { _, dx -> swiped += dx }
 }
 
 /** Two fingers together show the week, apart the day; one finger is left to the list. */
@@ -238,7 +252,7 @@ private fun DayPage(model: DayletModel, day: Day, week: Boolean, nowMinutes: Int
     ) {
         SunBand(model, day, week, nowMinutes)
         if (week) {
-            WeekSun(day, nowMinutes) { model.select(it) }
+            WeekSun(day, nowMinutes, onStep = { model.step(it) }) { model.select(it) }
         } else {
             DayList(model, day)
         }
@@ -272,7 +286,13 @@ private fun SunBand(model: DayletModel, day: Day, week: Boolean, nowMinutes: Int
             Quiet("›", "Nächste Woche", { model.step(7) }, color = p.ink3)
         }
         if (!week) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .swipe(day.date, onPrevious = { model.step(-7) }, onNext = { model.step(7) })
+                    .padding(horizontal = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
                 for (d in day.week) WeekStripDay(d, day, Modifier.weight(1f)) { model.select(d.date) }
             }
             Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp)) {
@@ -373,9 +393,11 @@ private fun Handle(week: Boolean, onWeek: (Boolean) -> Unit) {
 
 /** The week's sun picture (app-beschreibung.md §7): one daylight bar per day, a tap opens it. */
 @Composable
-private fun WeekSun(day: Day, nowMinutes: Int, onSelect: (String) -> Unit) {
+private fun WeekSun(day: Day, nowMinutes: Int, onStep: (Long) -> Unit, onSelect: (String) -> Unit) {
     val p = dl
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)) {
+    LazyColumn(
+        Modifier.fillMaxSize().swipe(day.date, onPrevious = { onStep(-7) }, onNext = { onStep(7) }),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)) {
         items(day.week, key = { it.date }) { d ->
             val past = d.date < day.today
             val isToday = d.date == day.today
@@ -421,19 +443,10 @@ private fun DayList(model: DayletModel, day: Day) {
     val p = dl
     val viewedName = Words.dayName(day.date, day.today)
     var adding by rememberSaveable(day.date) { mutableStateOf<String?>(null) }
-    var swiped by remember { mutableStateOf(0f) }
     LazyColumn(
         Modifier
             .fillMaxSize()
-            .pointerInput(day.date) {
-                detectHorizontalDragGestures(
-                    onDragStart = { swiped = 0f },
-                    onDragEnd = {
-                        if (swiped < -72.dp.toPx()) model.step(1)
-                        if (swiped > 72.dp.toPx()) model.step(-1)
-                    },
-                ) { _, dx -> swiped += dx }
-            }
+            .swipe(day.date, onPrevious = { model.step(-1) }, onNext = { model.step(1) })
             .imePadding(),
         contentPadding = PaddingValues(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 96.dp),
     ) {
