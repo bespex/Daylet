@@ -19,6 +19,12 @@ pub fn run() {
             view::day,
             view::toggle_preparation,
             view::intend_preparation,
+            view::accept_suggestion,
+            view::dismiss_suggestion,
+            view::add_preparation,
+            view::learn_type,
+            view::types,
+            view::edit_type,
             popover::hide_popover
         ])
         .setup(|app| {

@@ -1,8 +1,9 @@
 // The browser preview's answers: the click dummy's Wednesday, 16 December 2026, as the core
 // computes it (src-tauri/src/view.rs, Data::example). Only today is filled; other days show their
-// sun line and *Voraus*. Ticks and resolutions change the snapshot until the page reloads.
+// sun line and *Voraus*. Ticks, resolutions, suggestions and type edits change the snapshot until
+// the page reloads.
 
-import type { Day } from "./types";
+import type { Day, EventType, TypeEdit, Types } from "./types";
 
 const TODAY = "2026-12-16";
 
@@ -107,6 +108,8 @@ const snapshot: Day = {
   ],
   ahead: [
     {
+      uid: "trash",
+      learn: false,
       title: "Müllabfuhr (Restmüll)",
       date: "2026-12-17",
       slot: null,
@@ -114,6 +117,8 @@ const snapshot: Day = {
       preparations: [{ id: "p2", title: "Tonne an die Straße stellen", done: false, hint: { kind: "dueOnDay" } }],
     },
     {
+      uid: "trip",
+      learn: false,
       title: "Kurzreise nach Hamburg",
       date: "2026-12-18",
       slot: { start: "08:30", end: "18:30" },
@@ -124,16 +129,8 @@ const snapshot: Day = {
       ],
     },
     {
-      title: "Leas Geburtstag",
-      date: "2026-12-19",
-      slot: { start: "18:00", end: "22:00" },
-      open: 2,
-      preparations: [
-        { id: "g1", title: "Geschenk besorgen", done: false, hint: { kind: "possible" } },
-        { id: "g2", title: "Glückwunsch vorbereiten", done: false, hint: { kind: "none" } },
-      ],
-    },
-    {
+      uid: "dinner",
+      learn: true,
       title: "Jahresabschluss-Essen",
       date: "2026-12-21",
       slot: { start: "19:00", end: "22:00" },
@@ -144,6 +141,8 @@ const snapshot: Day = {
       ],
     },
     {
+      uid: "nye",
+      learn: true,
       title: "Silvester mit Freunden",
       date: "2026-12-31",
       slot: { start: "19:30", end: "23:30" },
@@ -154,6 +153,17 @@ const snapshot: Day = {
     },
   ],
   open: 3,
+  suggestion: {
+    uid: "lea",
+    date: "2026-12-19",
+    title: "Leas Geburtstag",
+    typeName: "Geburtstag",
+    reason: { kind: "contacts" },
+    preparations: [
+      { title: "Geschenk besorgen", lead: "oneWeek" },
+      { title: "Glückwunsch vorbereiten", lead: "sameDay" },
+    ],
+  },
   sun: {
     frameStart: 420,
     frameEnd: 1320,
@@ -210,4 +220,149 @@ export function intend(id: string, date: string | null): void {
     }
   }
   recount();
+}
+
+const types_: Types = {
+  own: [
+    {
+      id: "t-bday",
+      name: "Geburtstag",
+      cues: ["Kontakte", "Geburtstag"],
+      preparations: [
+        { title: "Geschenk besorgen", lead: "oneWeek" },
+        { title: "Glückwunsch vorbereiten", lead: "sameDay" },
+      ],
+    },
+    {
+      id: "t-doc",
+      name: "Arzttermin",
+      cues: ["Arzt", "Vorsorge"],
+      preparations: [{ title: "Versichertenkarte & Unterlagen einstecken", lead: "sameDay" }],
+    },
+    {
+      id: "t-trash",
+      name: "Müllabfuhr",
+      cues: ["Müll", "Tonne"],
+      preparations: [{ title: "Tonne an die Straße stellen", lead: "dayBefore" }],
+    },
+    {
+      id: "t-trip",
+      name: "Reise",
+      cues: ["Reise", "Fahrt", "Flug"],
+      preparations: [
+        { title: "Tickets prüfen", lead: "threeDays" },
+        { title: "Koffer packen", lead: "dayBefore" },
+      ],
+    },
+  ],
+  catalog: [
+    {
+      id: "c-visit",
+      name: "Besuch",
+      cues: ["Besuch", "Gäste"],
+      preparations: [
+        { title: "Wohnung herrichten", lead: "dayBefore" },
+        { title: "Einkaufen", lead: "dayBefore" },
+      ],
+    },
+    {
+      id: "c-car",
+      name: "Werkstatt / Auto",
+      cues: ["Werkstatt", "TÜV", "Reifen"],
+      preparations: [
+        { title: "Fahrzeugschein bereitlegen", lead: "sameDay" },
+        { title: "Ersatzschlüssel einpacken", lead: "sameDay" },
+      ],
+    },
+    {
+      id: "c-event",
+      name: "Konzert / Event",
+      cues: ["Konzert", "Theater", "Kino"],
+      preparations: [
+        { title: "Tickets bereithalten", lead: "sameDay" },
+        { title: "Anfahrt prüfen", lead: "dayBefore" },
+      ],
+    },
+  ],
+};
+
+let hiddenSuggestion: Day["suggestion"] = null;
+let nextId = 100;
+
+export function accept(uid: string, chosen: number[]): void {
+  const s = snapshot.suggestion;
+  if (!s || s.uid !== uid || chosen.length === 0) return;
+  const hints = { oneWeek: "possible", sameDay: "none" } as const;
+  snapshot.ahead.push({
+    uid: s.uid,
+    learn: false,
+    title: s.title,
+    date: s.date,
+    slot: { start: "18:00", end: "22:00" },
+    open: 0,
+    preparations: chosen.map((i) => ({
+      id: `${uid}-${i}`,
+      title: s.preparations[i].title,
+      done: false,
+      hint: {
+        kind: hints[s.preparations[i].lead as keyof typeof hints] ?? "none",
+      } as Day["ahead"][0]["preparations"][0]["hint"],
+    })),
+  });
+  snapshot.ahead.sort((a, b) => a.date.localeCompare(b.date));
+  snapshot.suggestion = null;
+  recount();
+}
+
+export function dismiss(dismissed: boolean): void {
+  if (dismissed) {
+    hiddenSuggestion = snapshot.suggestion;
+    snapshot.suggestion = null;
+  } else {
+    snapshot.suggestion = hiddenSuggestion;
+    hiddenSuggestion = null;
+  }
+}
+
+export function add(uid: string, title: string): void {
+  const g = snapshot.ahead.find((x) => x.uid === uid);
+  if (!g || !title.trim()) return;
+  g.preparations.push({ id: `n-${nextId++}`, title: title.trim(), done: false, hint: { kind: "none" } });
+  recount();
+}
+
+export function learn(uid: string): void {
+  const g = snapshot.ahead.find((x) => x.uid === uid);
+  if (!g) return;
+  g.learn = false;
+  types_.own.push({
+    id: `t-${nextId++}`,
+    name: g.title,
+    cues: [g.title],
+    preparations: g.preparations.map((p) => ({ title: p.title, lead: "sameDay" })),
+  });
+}
+
+export function types(): Types {
+  return structuredClone(types_);
+}
+
+const LEADS = ["sameDay", "dayBefore", "threeDays", "oneWeek"] as const;
+
+export function editType(edit: TypeEdit): void {
+  if (edit.kind === "copy") {
+    const i = types_.catalog.findIndex((t) => t.id === edit.id);
+    if (i >= 0) types_.own.push({ ...types_.catalog.splice(i, 1)[0], id: `t-${nextId++}` });
+    return;
+  }
+  const t: EventType | undefined = types_.own.find((x) => x.id === edit.id);
+  if (!t) return;
+  if (edit.kind === "cycleLead") {
+    const p = t.preparations[edit.index];
+    if (p) p.lead = LEADS[(LEADS.indexOf(p.lead) + 1) % LEADS.length];
+  } else if (edit.kind === "remove") {
+    t.preparations.splice(edit.index, 1);
+  } else if (edit.title.trim()) {
+    t.preparations.push({ title: edit.title.trim(), lead: "sameDay" });
+  }
 }

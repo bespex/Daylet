@@ -39,6 +39,9 @@ export interface Day {
   agenda: { title: string; slot: Slot; past: boolean }[];
   due: { id: string; title: string; done: boolean; event: string; eventDate: string; intended: boolean }[];
   ahead: {
+    uid: string;
+    /** Ask in passing whether to remember this event as a type. */
+    learn: boolean;
     title: string;
     date: string;
     slot: Slot;
@@ -47,4 +50,39 @@ export interface Day {
   }[];
   open: number;
   sun: Sun;
+  suggestion: Suggestion | null;
 }
+
+export type Reason = { kind: "contacts" } | { kind: "calendar"; calendar: string } | { kind: "keyword"; word: string };
+
+export interface TypePrep {
+  title: string;
+  lead: Lead;
+}
+
+export interface Suggestion {
+  uid: string;
+  date: string;
+  title: string;
+  typeName: string;
+  reason: Reason;
+  preparations: TypePrep[];
+}
+
+export interface EventType {
+  id: string;
+  name: string;
+  cues: string[];
+  preparations: TypePrep[];
+}
+
+export interface Types {
+  own: EventType[];
+  catalog: EventType[];
+}
+
+export type TypeEdit =
+  | { kind: "cycleLead"; id: string; index: number }
+  | { kind: "remove"; id: string; index: number }
+  | { kind: "add"; id: string; title: string }
+  | { kind: "copy"; id: string };

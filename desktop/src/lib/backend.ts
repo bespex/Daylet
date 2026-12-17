@@ -1,7 +1,7 @@
 // The only way the interface reaches the app. In Tauri it calls the commands of src-tauri; in the
 // browser preview (`npm run dev`) the mock answers, so the view runs without Tauri.
 
-import type { Day } from "./types";
+import type { Day, TypeEdit, Types } from "./types";
 import * as mock from "./mock";
 
 const inTauri = "__TAURI_INTERNALS__" in window;
@@ -24,6 +24,36 @@ export function togglePreparation(id: string): Promise<void> {
 /** Resolve a preparation for a day (↑), or take it back (null). */
 export function intendPreparation(id: string, date: string | null): Promise<void> {
   return inTauri ? call("intend_preparation", { id, date }) : Promise.resolve(mock.intend(id, date));
+}
+
+/** Accept the suggestion for an event with the chosen preparations (indices). */
+export function acceptSuggestion(uid: string, date: string, chosen: number[]): Promise<void> {
+  return inTauri ? call("accept_suggestion", { uid, date, chosen }) : Promise.resolve(mock.accept(uid, chosen));
+}
+
+/** Ignore a suggestion, or take that back (the undo). */
+export function dismissSuggestion(uid: string, date: string, dismissed: boolean): Promise<void> {
+  return inTauri ? call("dismiss_suggestion", { uid, date, dismissed }) : Promise.resolve(mock.dismiss(dismissed));
+}
+
+/** A freely typed preparation for an event. */
+export function addPreparation(uid: string, date: string, title: string): Promise<void> {
+  return inTauri ? call("add_preparation", { uid, date, title }) : Promise.resolve(mock.add(uid, title));
+}
+
+/** Remember an event as a type, with its preparations. */
+export function learnType(uid: string, date: string): Promise<void> {
+  return inTauri ? call("learn_type", { uid, date }) : Promise.resolve(mock.learn(uid));
+}
+
+/** Own types and the catalog types not taken over yet. */
+export function getTypes(): Promise<Types> {
+  return inTauri ? call<Types>("types") : Promise.resolve(mock.types());
+}
+
+/** Change an own type or take a catalog type over. */
+export function editType(edit: TypeEdit): Promise<void> {
+  return inTauri ? call("edit_type", { edit }) : Promise.resolve(mock.editType(edit));
 }
 
 /** Hide the popover (Esc on the main view). */

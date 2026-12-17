@@ -2,7 +2,7 @@
 // only says what kind of thing it is (app-beschreibung.md §2). German for now; English comes with
 // the i18n of the settings.
 
-import type { Hint, Lead, Phrase } from "./types";
+import type { Hint, Lead, Phrase, Reason } from "./types";
 
 const WEEKDAYS = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
 
@@ -103,5 +103,17 @@ export function hint(h: Hint, viewed: string, today: string): string {
       return "jetzt möglich";
     case "lead":
       return leadLabel(h.lead);
+  }
+}
+
+/** Why Daylet suggests something: „erkannt über Kontakte“. */
+export function reason(r: Reason): string {
+  switch (r.kind) {
+    case "contacts":
+      return "erkannt über Kontakte";
+    case "calendar":
+      return "erkannt über den Kalender";
+    case "keyword":
+      return `erkannt am Wort „${r.word}“`;
   }
 }

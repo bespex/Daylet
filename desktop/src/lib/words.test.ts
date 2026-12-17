@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clock, dayName, hint, phrase, shortDate } from "./words";
+import { clock, dayName, hint, phrase, reason, shortDate } from "./words";
 
 describe("words", () => {
   it("writes full hours short", () => {
@@ -32,5 +32,10 @@ describe("words", () => {
     expect(hint({ kind: "dueOnDay" }, today, today)).toBe("heute dran");
     expect(hint({ kind: "lead", lead: "threeDays" }, today, today)).toBe("ab 3 Tagen vorher");
     expect(hint({ kind: "none" }, today, today)).toBe("");
+  });
+
+  it("says why it suggests", () => {
+    expect(reason({ kind: "contacts" })).toBe("erkannt über Kontakte");
+    expect(reason({ kind: "keyword", word: "Arzt" })).toBe("erkannt am Wort „Arzt“");
   });
 });

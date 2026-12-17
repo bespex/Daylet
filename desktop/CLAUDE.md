@@ -4,9 +4,11 @@ Daylet im Linux-Tray: Tauri 2 (Rust, `src-tauri/`), Domäne in `../crates/daylet
 Svelte 5 + TypeScript (`src/`). Konzept: `../app-beschreibung.md`, Plan: `../umsetzung.md` (Schritt 3).
 
 Stand: erster Rahmen. Tray-Symbol (ksni) mit Punkt für offenen Schatten, Popover (eine Spalte) mit
-Logo, Tagesauswahl, Sonnenband, *Heute* und *Voraus*, Wochen-Sonnenbild (Klick auf die KW); Daten
-aus dem Kern, aber Beispieldaten im Speicher (`src-tauri/src/view.rs`). Es fehlen: Kalender,
-Einzelinstanz und `--toggle`, Menü und Einstellungen, Vorschläge und Typen, Suche, i18n.
+Logo, Tagesauswahl, Sonnenband, *Heute* und *Voraus*, Wochen-Sonnenbild (Klick auf die KW),
+Vorschlagskarte, Vorbereitung ergänzen und als Typ merken, Menü mit drei Seiten (Verbindungen und
+Einstellungen noch Platzhalter, Typen & Katalog bedienbar); Daten aus dem Kern, aber Beispieldaten im
+Speicher (`src-tauri/src/view.rs`). Es fehlen: Kalender, Einzelinstanz und `--toggle`, Theme, Suche,
+i18n.
 
 Icon: `src-tauri/icons/icon.svg` (aufgehende Sonne über einer Linie); die PNGs daraus mit
 `convert -background none -density 400 icon.svg -resize NxN -depth 8 PNG32:…`. Das Android-Icon in
@@ -27,7 +29,7 @@ Icon: `src-tauri/icons/icon.svg` (aufgehende Sonne über einer Linie); die PNGs 
 ## Bauen und prüfen
 
 ```sh
-npm run dev          # Browser-Vorschau mit Mock: http://localhost:1440 (#search öffnet die Suche)
+npm run dev          # Browser-Vorschau mit Mock: http://localhost:1440 (#search, #week, #types … öffnen die Ansicht)
 ./run.sh --show      # Desktop-App mit Hot Reload, Popover gleich offen
 npm run check        # svelte-check + prettier --check
 npm test             # vitest

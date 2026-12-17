@@ -1,9 +1,20 @@
 <script lang="ts">
   // The popover: one column (app-beschreibung.md §2, §7). Head with the logo and the day picker, the
   // sun band, then *Heute* and *Voraus*; a status bar at the foot. The logo opens the search; there it
-  // turns into the way back. Esc goes back, and on the main view hides the popover.
+  // turns into the way back. The menu holds three pages (§8): Verbindungen, Einstellungen, Typen &
+  // Katalog. Esc closes the menu, goes back, and on the main view hides the popover.
   import { onMount } from "svelte";
-  import { getDay, hidePopover, intendPreparation, onShown, togglePreparation } from "./lib/backend";
+  import {
+    acceptSuggestion,
+    addPreparation,
+    dismissSuggestion,
+    getDay,
+    hidePopover,
+    intendPreparation,
+    learnType,
+    onShown,
+    togglePreparation,
+  } from "./lib/backend";
   import type { Day } from "./lib/types";
   import { dayName, hint, shortDate } from "./lib/words";
   import Logo from "./lib/ui/Logo.svelte";
@@ -11,13 +22,27 @@
   import SunBand from "./lib/ui/SunBand.svelte";
   import WeekSun from "./lib/ui/WeekSun.svelte";
   import PrepRow from "./lib/ui/PrepRow.svelte";
+  import SuggestionCard from "./lib/ui/SuggestionCard.svelte";
+  import TypesView from "./lib/ui/TypesView.svelte";
+
+  type View = "day" | "week" | "search" | "connections" | "settings" | "types";
+  const PAGES: Record<string, string> = {
+    search: "Suche",
+    connections: "Verbindungen",
+    settings: "Einstellungen",
+    types: "Typen & Katalog",
+  };
 
   let day = $state<Day | null>(null);
   let selected = $state<string | undefined>(undefined);
-  // `#search` opens the search at once (browser preview, screenshots).
-  let view = $state<"day" | "week" | "search">(
-    location.hash === "#search" ? "search" : location.hash === "#week" ? "week" : "day",
-  );
+  // `#search`, `#week`, `#types` … open that view at once (browser preview, screenshots).
+  const start = location.hash.slice(1);
+  let view = $state<View>(start === "week" || start in PAGES ? (start as View) : "day");
+  let menuOpen = $state(false);
+  let toast = $state<{ text: string; undo?: () => void } | null>(null);
+  let toastTimer: ReturnType<typeof setTimeout> | undefined;
+  let adding = $state<string | null>(null);
+  let draft = $state("");
   let query = $state("");
   let error = $state("");
   let nowMinutes = $state(minutesNow());
@@ -61,9 +86,59 @@
     await load();
   }
 
+  function show(text: string, undo?: () => void): void {
+    toast = { text, undo };
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (toast = null), 4000);
+  }
+
+  function open(v: View): void {
+    view = v;
+    menuOpen = false;
+    toast = null;
+  }
+
+  async function accept(chosen: number[]): Promise<void> {
+    const s = day?.suggestion;
+    if (!s) return;
+    await acceptSuggestion(s.uid, s.date, chosen);
+    await load();
+    show("Übernommen.");
+  }
+
+  async function dismiss(): Promise<void> {
+    const s = day?.suggestion;
+    if (!s) return;
+    await dismissSuggestion(s.uid, s.date, true);
+    await load();
+    show("Vorschlag ausgeblendet", async () => {
+      await dismissSuggestion(s.uid, s.date, false);
+      toast = null;
+      await load();
+    });
+  }
+
+  async function add(uid: string, date: string, e: SubmitEvent): Promise<void> {
+    e.preventDefault();
+    const title = draft.trim();
+    if (!title) return;
+    await addPreparation(uid, date, title);
+    draft = "";
+    adding = null;
+    await load();
+  }
+
+  async function learn(uid: string, date: string, title: string): Promise<void> {
+    await learnType(uid, date);
+    await load();
+    show(`Als Typ „${title}“ gemerkt.`);
+  }
+
   function onkey(e: KeyboardEvent): void {
     if (e.key !== "Escape") return;
-    if (view !== "day") view = "day";
+    if (menuOpen) menuOpen = false;
+    else if (adding) adding = null;
+    else if (view !== "day") view = "day";
     else void hidePopover();
   }
 
@@ -73,6 +148,7 @@
       // Each time the popover opens: today, fresh.
       selected = undefined;
       view = "day";
+      menuOpen = false;
       nowMinutes = minutesNow();
       void load();
     });
@@ -87,8 +163,8 @@
 
 <div class="shell">
   <header class="head sx-chrome">
-    {#if view !== "search"}
-      <Logo label="Suchen" onclick={() => (view = "search")} />
+    {#if view === "day" || view === "week"}
+      <Logo label="Suchen" onclick={() => open("search")} />
       {#if day}<DayBar
           {day}
           week={view === "week"}
@@ -97,8 +173,28 @@
           onweek={() => (view = view === "week" ? "day" : "week")}
         />{/if}
     {:else}
-      <Logo back label="Zurück zum Tag" onclick={() => (view = "day")} />
-      <span class="view-title">Suche</span>
+      <Logo back label="Zurück zum Tag" onclick={() => open("day")} />
+      <span class="view-title">{PAGES[view]}</span>
+    {/if}
+    <button
+      class="menu-btn"
+      class:on={menuOpen}
+      aria-label="Menü"
+      aria-expanded={menuOpen}
+      onclick={() => (menuOpen = !menuOpen)}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+    </button>
+    {#if menuOpen}
+      <div class="menu" role="menu">
+        <button role="menuitem" onclick={() => open("connections")}>
+          Verbindungen<span class="meta">Kalender, Kontakte</span>
+        </button>
+        <button role="menuitem" onclick={() => open("settings")}>
+          Einstellungen<span class="meta">Darstellung, Start</span>
+        </button>
+        <button role="menuitem" onclick={() => open("types")}>Typen &amp; Katalog</button>
+      </div>
     {/if}
   </header>
 
@@ -114,6 +210,29 @@
       />
       <p class="empty">Die Suche kommt mit dem nächsten Schritt im Kern.</p>
     </main>
+  {:else if view === "types"}
+    <main class="scroll"><TypesView /></main>
+  {:else if view === "connections"}
+    <main class="scroll">
+      <section class="page">
+        <h2 class="zone"><span>Konto</span><span class="scope">nur hier</span></h2>
+        <p>
+          Noch keine Verbindung: Daylet zeigt Beispieldaten. CalDAV und CardDAV einrichten kommt mit dem nächsten großen
+          Schritt.
+        </p>
+        <h2 class="zone"><span>Kalender, die zählen</span><span class="scope shared">alle Geräte</span></h2>
+        <p class="empty">Erscheint, sobald ein Konto verbunden ist.</p>
+      </section>
+    </main>
+  {:else if view === "settings"}
+    <main class="scroll">
+      <section class="page">
+        <h2 class="zone"><span>Darstellung und Start</span><span class="scope">nur hier</span></h2>
+        <p class="empty">Farbthema und Autostart folgen. Bis dahin: das Kit-Thema „Düne“.</p>
+        <h2 class="zone"><span>Anzeige</span><span class="scope shared">alle Geräte</span></h2>
+        <p>Sonne zählt von 7 bis 22 Uhr.</p>
+      </section>
+    </main>
   {:else if day && view === "week"}
     <main class="scroll flush">
       <WeekSun {day} {nowMinutes} onselect={select} />
@@ -121,6 +240,9 @@
   {:else if day}
     <SunBand {day} {nowMinutes} />
     <main class="scroll">
+      {#if day.suggestion}
+        <SuggestionCard suggestion={day.suggestion} onaccept={accept} ondismiss={dismiss} />
+      {/if}
       <section>
         {#if day.agenda.length}
           <ul class="agenda">
@@ -154,6 +276,17 @@
               <button class="group-title" onclick={() => select(g.date)} title="Zu diesem Tag">{g.title}</button>
               <span class="when">{shortDate(g.date)}{g.slot ? ` · ${g.slot.start}` : ""}</span>
               <span class="count">{g.open || "✓"}</span>
+              <button
+                class="plus"
+                title="Vorbereitung hinzufügen"
+                aria-label={`Vorbereitung für ${g.title} hinzufügen`}
+                onclick={() => {
+                  adding = adding === g.uid ? null : g.uid;
+                  draft = "";
+                }}
+              >
+                +
+              </button>
             </div>
             {#each g.preparations as p (p.id)}
               <PrepRow
@@ -167,6 +300,19 @@
                 onup={() => day && intend(p.id, day.date)}
               />
             {/each}
+            {#if adding === g.uid}
+              <form class="inline-add" onsubmit={(e) => add(g.uid, g.date, e)}>
+                <!-- svelte-ignore a11y_autofocus -->
+                <input placeholder="Neue Vorbereitung …" bind:value={draft} autofocus />
+                <button type="submit" class="small-fill">Dazu</button>
+              </form>
+            {/if}
+            {#if g.learn && g.preparations.length > 0}
+              <div class="learn">
+                <span>Für jeden „{g.title}“ merken?</span>
+                <button class="small-fill" onclick={() => learn(g.uid, g.date, g.title)}>Als Typ merken</button>
+              </div>
+            {/if}
           </article>
         {:else}
           <p class="empty">Danach liegen keine weiteren Schatten an.</p>
@@ -177,6 +323,13 @@
     <p class="empty">{error}</p>
   {/if}
 
+  {#if toast}
+    <div class="toast" role="status">
+      <span>{toast.text}</span>
+      {#if toast.undo}<button onclick={toast.undo}>Rückgängig</button>{/if}
+    </div>
+  {/if}
+
   <footer class="foot sx-chrome">
     <span><i class="dot"></i>Beispieldaten</span>
     <span class="hint">{view === "day" ? "Klick auf KW: Woche · Esc schließt" : "Esc zurück"}</span>
@@ -185,6 +338,7 @@
 
 <style>
   .shell {
+    position: relative;
     height: 100%;
     display: flex;
     flex-direction: column;
@@ -193,6 +347,7 @@
     box-sizing: border-box;
   }
   .head {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -202,9 +357,151 @@
     border-bottom: 1px solid var(--sx-line);
   }
   .view-title {
+    margin-left: auto;
     font-size: 20px;
     font-weight: 300;
-    margin-right: 8px;
+  }
+  .menu-btn {
+    flex: none;
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    background: none;
+    border-radius: var(--sx-radius-m);
+    cursor: pointer;
+  }
+  .menu-btn:hover,
+  .menu-btn.on {
+    background: var(--sx-hover);
+  }
+  .menu-btn svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: var(--sx-ink-2);
+    stroke-width: 2;
+    stroke-linecap: round;
+  }
+  .menu {
+    position: absolute;
+    right: 8px;
+    top: calc(100% - 4px);
+    z-index: 10;
+    min-width: 240px;
+    display: flex;
+    flex-direction: column;
+    padding: 4px;
+    background: var(--sx-overlay, var(--sx-raised));
+    border: 1px solid var(--sx-overlay-line, var(--sx-line));
+    border-radius: var(--sx-radius-l);
+    box-shadow: var(--sx-shadow-2);
+  }
+  .menu button {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 8px 10px;
+    border: 0;
+    background: none;
+    text-align: left;
+    border-radius: var(--sx-radius-m);
+    cursor: pointer;
+  }
+  .menu button:hover {
+    background: var(--sx-overlay-hover, var(--sx-hover));
+  }
+  .menu .meta {
+    color: var(--sx-ink-3);
+    font-size: 12px;
+  }
+  .page p {
+    margin: 0 0 16px;
+  }
+  .scope {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+    padding: 1px 7px;
+    border-radius: 999px;
+    color: var(--sx-ink-3);
+    border: 1px solid var(--sx-line);
+  }
+  .scope.shared {
+    color: var(--sx-accent-ink);
+    background: var(--sx-accent-soft);
+    border-color: transparent;
+  }
+  .plus {
+    border: 0;
+    background: none;
+    color: var(--sx-ink-2);
+    font-size: 15px;
+    line-height: 1;
+    padding: 2px 6px;
+    border-radius: var(--sx-radius-s);
+    cursor: pointer;
+  }
+  .plus:hover {
+    background: var(--sx-accent-soft);
+    color: var(--sx-accent-ink);
+  }
+  .inline-add {
+    display: flex;
+    gap: 6px;
+    margin-top: 4px;
+  }
+  .inline-add input {
+    flex: 1;
+    padding: 5px 8px;
+    border: 1px solid var(--sx-line);
+    border-radius: var(--sx-radius-m);
+    background: var(--sx-field);
+    color: var(--sx-ink);
+    font: inherit;
+  }
+  .small-fill {
+    border: 0;
+    padding: 4px 10px;
+    border-radius: var(--sx-radius-m);
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 12px;
+    background: var(--sx-accent-fill, var(--sx-accent));
+    color: var(--sx-on-accent);
+  }
+  .learn {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 6px;
+    font-size: 12px;
+    color: var(--sx-ink-2);
+  }
+  .toast {
+    position: absolute;
+    left: 50%;
+    bottom: 40px;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    padding: 8px 14px;
+    border-radius: var(--sx-radius-l);
+    background: var(--sx-inv, var(--sx-ink));
+    color: var(--sx-on-inv, var(--sx-bg));
+    box-shadow: var(--sx-shadow-2);
+    white-space: nowrap;
+  }
+  .toast button {
+    border: 0;
+    background: none;
+    color: var(--sx-accent-inv, var(--sx-accent));
+    font-weight: 700;
+    cursor: pointer;
   }
   .scroll {
     flex: 1;
