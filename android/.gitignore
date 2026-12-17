@@ -1,0 +1,11 @@
+# Android, Gradle
+.gradle/
+.kotlin/
+build/
+local.properties
+.idea/
+*.iml
+captures/
+
+# Rust (the bridge has its own lock file; builds go to the shared target dir or ffi/target)
+ffi/target/

@@ -1,0 +1,587 @@
+package eu.spex.daylet
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.delay
+import java.time.LocalTime
+
+private val TITLES = mapOf(
+    Page.Search to "Suche",
+    Page.Connections to "Verbindungen",
+    Page.Settings to "Einstellungen",
+    Page.Types to "Typen & Katalog",
+)
+
+/**
+ * The one column of app-beschreibung.md §7 (Android): head, sun band with the week strip, then
+ * suggestion, *Heute* and *Voraus*. The week grows out of the strip (tap the handle or "KW",
+ * pull it down, or pinch); a sideways swipe changes the day. No bottom bar: the rest is in the
+ * menu and the search.
+ */
+@Composable
+fun App(model: DayletModel = viewModel()) {
+    val p = dl
+    val page = model.page
+    BackHandler(enabled = page != Page.Day) { model.page = Page.Day }
+
+    // Minutes since midnight for the line in today's bar; once a minute is enough.
+    var nowMinutes by remember { mutableStateOf(minutesNow()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000)
+            nowMinutes = minutesNow()
+        }
+    }
+    LaunchedEffect(model.notice) {
+        if (model.notice != null) {
+            delay(4_000)
+            model.notice = null
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(p.bg)) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Head(model)
+            val day = model.day
+            when {
+                page == Page.Types -> TypesPage(model)
+                page == Page.Connections -> ConnectionsPage()
+                page == Page.Settings -> SettingsPage()
+                page == Page.Search -> SearchPage()
+                day != null -> DayPage(model, day, page == Page.Week, nowMinutes)
+            }
+        }
+        model.error?.let {
+            Text(
+                it,
+                color = p.onToast,
+                fontSize = 13.sp,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(12.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(p.toast)
+                    .padding(12.dp),
+            )
+        }
+        AnimatedVisibility(
+            model.notice != null,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(16.dp),
+        ) {
+            model.notice?.let { n -> NoticeBar(n) { n.undo?.invoke(); model.notice = null } }
+        }
+    }
+}
+
+private fun minutesNow(): Int = LocalTime.now().let { it.hour * 60 + it.minute }
+
+/** Logo with magnifier (or the way back), the page's title, the menu. */
+@Composable
+private fun Head(model: DayletModel) {
+    val p = dl
+    val page = model.page
+    val day = model.day
+    var menu by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val sub = page != Page.Day && page != Page.Week
+        Logo(back = sub, label = if (sub) "Zurück zum Tag" else "Suchen") {
+            model.page = if (sub) Page.Day else Page.Search
+        }
+        Spacer(Modifier.weight(1f))
+        val title = TITLES[page] ?: day?.let { Words.dayName(it.date, it.today) }.orEmpty()
+        val away = !sub && day != null && day.date != day.today
+        Text(
+            title,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Light,
+            color = p.ink,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(enabled = away, role = Role.Button) { model.today() }
+                .padding(horizontal = 6.dp, vertical = 4.dp),
+        )
+        Box {
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button) { menu = true }
+                    .semantics { contentDescription = "Menü" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Canvas(Modifier.size(20.dp)) {
+                    val w = 2.dp.toPx()
+                    for (y in listOf(0.25f, 0.5f, 0.75f)) {
+                        drawLine(p.ink2, Offset(size.width * 0.12f, size.height * y), Offset(size.width * 0.88f, size.height * y), w, StrokeCap.Round)
+                    }
+                }
+            }
+            DropdownMenu(menu, onDismissRequest = { menu = false }, containerColor = p.raised) {
+                MenuEntry("Verbindungen", "Kalender, Kontakte") { menu = false; model.page = Page.Connections }
+                MenuEntry("Einstellungen", "Darstellung, Start") { menu = false; model.page = Page.Settings }
+                MenuEntry("Typen & Katalog", "") { menu = false; model.loadTypes(); model.page = Page.Types }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MenuEntry(text: String, meta: String, onClick: () -> Unit) {
+    val p = dl
+    DropdownMenuItem(
+        text = {
+            Row(Modifier.width(220.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(text, fontSize = 15.sp, color = p.ink, modifier = Modifier.weight(1f))
+                if (meta.isNotEmpty()) Text(meta, fontSize = 12.sp, color = p.ink3)
+            }
+        },
+        onClick = onClick,
+    )
+}
+
+/** Two fingers together show the week, apart the day; one finger is left to the list. */
+private fun Modifier.pinch(onWeek: () -> Unit, onDay: () -> Unit): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        var zoom = 1f
+        var fired = false
+        do {
+            val e = awaitPointerEvent(PointerEventPass.Initial)
+            if (e.changes.count { it.pressed } >= 2) {
+                zoom *= e.calculateZoom()
+                e.changes.forEach { it.consume() }
+                if (!fired && zoom < 0.75f) { fired = true; onWeek() }
+                if (!fired && zoom > 1.33f) { fired = true; onDay() }
+            }
+        } while (e.changes.any { it.pressed })
+    }
+}
+
+@Composable
+private fun DayPage(model: DayletModel, day: Day, week: Boolean, nowMinutes: Int) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .pinch(onWeek = { model.page = Page.Week }, onDay = { model.page = Page.Day }),
+    ) {
+        SunBand(model, day, week, nowMinutes)
+        if (week) {
+            WeekSun(day, nowMinutes) { model.select(it) }
+        } else {
+            DayList(model, day)
+        }
+    }
+}
+
+/**
+ * The sun band: the week strip (KW, seven days with a sun line and a dot for shadow), the day's
+ * bar and sentence, and the handle the week grows from.
+ */
+@Composable
+private fun SunBand(model: DayletModel, day: Day, week: Boolean, nowMinutes: Int) {
+    val p = dl
+    val isToday = day.date == day.today
+    Column(Modifier.fillMaxWidth().background(p.band)) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Quiet("‹", "Vorige Woche", { model.step(-7) }, color = p.ink3)
+            Text(
+                "KW ${day.weekNumber}",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (week) p.accentInk else p.ink2,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(role = Role.Button) { model.page = if (week) Page.Day else Page.Week }
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+            )
+            Quiet("›", "Nächste Woche", { model.step(7) }, color = p.ink3)
+        }
+        if (!week) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                for (d in day.week) WeekStripDay(d, day, Modifier.weight(1f)) { model.select(d.date) }
+            }
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp)) {
+                Text(
+                    Words.longDate(day.date) + if (isToday) " · Heute" else "",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = p.ink,
+                )
+                Spacer(Modifier.height(8.dp))
+                SunBar(day.sun, shadow = day.open > 0, now = if (isToday) nowMinutes else null, height = 14)
+                Spacer(Modifier.height(8.dp))
+                val sentence = Words.phrase(day.sun.phrase, isToday)
+                Row {
+                    if (sentence.isNotEmpty()) {
+                        Text(sentence, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = p.ink)
+                        Text(" · ", fontSize = 14.sp, color = p.ink2)
+                    }
+                    Text(Words.shadowCount(day.open), fontSize = 14.sp, color = p.ink2)
+                }
+            }
+        }
+        Handle(week) { model.page = if (it) Page.Week else Page.Day }
+        HorizontalDivider(color = p.line)
+    }
+}
+
+/** One day in the strip: weekday, number, a sun line as long as the free time, a dot for shadow. */
+@Composable
+private fun WeekStripDay(d: WeekDay, day: Day, modifier: Modifier, onClick: () -> Unit) {
+    val p = dl
+    val selected = d.date == day.date
+    val past = d.date < day.today
+    val isToday = d.date == day.today
+    Column(
+        modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) p.bg else androidx.compose.ui.graphics.Color.Transparent)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(top = 6.dp, bottom = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(Words.weekday(d.date), fontSize = 12.sp, color = if (isToday) p.accentInk else if (past) p.ink3 else p.ink2)
+        Text(
+            Words.dayOfMonth(d.date),
+            fontSize = 16.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (past) p.ink3 else p.ink,
+        )
+        Spacer(Modifier.height(4.dp))
+        Box(Modifier.fillMaxWidth(0.72f).height(3.dp), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier
+                    .fillMaxWidth(d.sun.freePercent.coerceIn(25, 100) / 100f)
+                    .height(3.dp)
+                    .clip(CircleShape)
+                    .background(if (past) p.lineStrong else p.accent),
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Box(
+            Modifier
+                .size(4.dp)
+                .clip(CircleShape)
+                .background(if (d.open > 0 && !past) p.shadow else androidx.compose.ui.graphics.Color.Transparent),
+        )
+    }
+}
+
+/** The grip under the band: tap or pull down for the week, push up for the day. */
+@Composable
+private fun Handle(week: Boolean, onWeek: (Boolean) -> Unit) {
+    val p = dl
+    var pulled by remember { mutableStateOf(0f) }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(22.dp)
+            .clickable(role = Role.Button) { onWeek(!week) }
+            .semantics { contentDescription = if (week) "Woche einklappen" else "Woche aufziehen" }
+            .pointerInput(week) {
+                detectVerticalDragGestures(
+                    onDragStart = { pulled = 0f },
+                    onDragEnd = {
+                        if (pulled > 24.dp.toPx()) onWeek(true)
+                        if (pulled < -24.dp.toPx()) onWeek(false)
+                    },
+                ) { change, dy ->
+                    change.consume()
+                    pulled += dy
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.width(36.dp).height(4.dp).clip(CircleShape).background(p.lineStrong))
+    }
+}
+
+/** The week's sun picture (app-beschreibung.md §7): one daylight bar per day, a tap opens it. */
+@Composable
+private fun WeekSun(day: Day, nowMinutes: Int, onSelect: (String) -> Unit) {
+    val p = dl
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)) {
+        items(day.week, key = { it.date }) { d ->
+            val past = d.date < day.today
+            val isToday = d.date == day.today
+            val sentence = Words.phrase(d.sun.phrase, isToday)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { onSelect(d.date) }
+                    .padding(horizontal = 6.dp, vertical = 12.dp),
+            ) {
+                Text(
+                    "${Words.weekday(d.date)} ${Words.dayOfMonth(d.date)}.",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isToday) p.accentInk else if (past) p.ink3 else p.ink2,
+                    modifier = Modifier.width(60.dp),
+                )
+                Column(Modifier.weight(1f)) {
+                    SunBar(d.sun, shadow = d.open > 0, past = past, now = if (isToday) nowMinutes else null, height = 12)
+                    Spacer(Modifier.height(6.dp))
+                    Row {
+                        Text(
+                            if (past) (if (d.agenda.isNotEmpty()) "${d.agenda.size} Termine" else "") else sentence,
+                            fontSize = 13.sp,
+                            color = if (past) p.ink3 else p.ink2,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (d.open > 0 && !past) Text("${d.open} Schatten", fontSize = 13.sp, color = p.ink3)
+                    }
+                    if (!past && d.agenda.isNotEmpty()) {
+                        Text(d.agenda.joinToString(" · "), fontSize = 12.sp, color = p.ink3, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Suggestion, *Heute* and *Voraus*; swiping sideways changes the day. */
+@Composable
+private fun DayList(model: DayletModel, day: Day) {
+    val p = dl
+    val viewedName = Words.dayName(day.date, day.today)
+    var adding by rememberSaveable(day.date) { mutableStateOf<String?>(null) }
+    var swiped by remember { mutableStateOf(0f) }
+    LazyColumn(
+        Modifier
+            .fillMaxSize()
+            .pointerInput(day.date) {
+                detectHorizontalDragGestures(
+                    onDragStart = { swiped = 0f },
+                    onDragEnd = {
+                        if (swiped < -72.dp.toPx()) model.step(1)
+                        if (swiped > 72.dp.toPx()) model.step(-1)
+                    },
+                ) { _, dx -> swiped += dx }
+            }
+            .imePadding(),
+        contentPadding = PaddingValues(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 96.dp),
+    ) {
+        day.suggestion?.let { s ->
+            item(key = "suggestion") {
+                Box(Modifier.padding(end = 8.dp, bottom = 4.dp)) {
+                    SuggestionCard(s, onAccept = { model.accept(s, it) }, onDismiss = { model.dismiss(s) })
+                }
+            }
+        }
+        item(key = "heute") {
+            ZoneTitle(viewedName, if (day.open > 0) "${day.open} offen" else "")
+        }
+        items(day.agenda.size, key = { "a$it" }) { i ->
+            val a = day.agenda[i]
+            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).alpha(if (a.past) 0.5f else 1f)) {
+                Text(Words.slot(a.slot), fontSize = 14.sp, color = p.ink3, modifier = Modifier.width(72.dp))
+                Text(a.title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = p.ink)
+            }
+        }
+        if (day.due.isEmpty()) {
+            item(key = "none") {
+                Text(
+                    "Keine Vorbereitungen für ${if (day.date == day.today) "heute" else "diesen Tag"}.",
+                    fontSize = 14.sp,
+                    color = p.ink3,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
+            }
+        }
+        items(day.due, key = { "d" + it.id }) { e ->
+            PrepRow(
+                title = e.title,
+                done = e.done,
+                note = if (e.eventDate == day.date) e.event else "${e.event} (${Words.shortDate(e.eventDate)})",
+                down = e.intended && e.eventDate != day.date && !e.done,
+                onToggle = { model.toggle(e.id) },
+                onDown = { model.intend(e.id, null) },
+            )
+        }
+        item(key = "voraus") {
+            ZoneTitle("Voraus", if (day.ahead.isEmpty()) "nichts weiter" else "${day.ahead.size} Ereignisse")
+        }
+        items(day.ahead, key = { "g" + it.uid + it.date }) { g ->
+            AheadCard(
+                model, day, g, viewedName,
+                adding = adding == g.uid,
+                onAdding = { adding = if (adding == g.uid) null else g.uid },
+            )
+        }
+        item(key = "status") {
+            Row(Modifier.padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(6.dp).clip(CircleShape).background(p.ink3))
+                Text(
+                    "  Beispieldaten · noch kein Kalender verbunden",
+                    fontSize = 12.sp,
+                    color = p.ink3,
+                    modifier = Modifier.clickable { model.page = Page.Connections },
+                )
+            }
+        }
+    }
+}
+
+/** One event under *Voraus*: title and day, its preparations, "+" and the offer to learn the type. */
+@Composable
+private fun AheadCard(
+    model: DayletModel,
+    day: Day,
+    g: AheadGroup,
+    viewedName: String,
+    adding: Boolean,
+    onAdding: () -> Unit,
+) {
+    val p = dl
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(vertical = 6.dp).alpha(if (g.open == 0) 0.6f else 1f)) {
+        Box(Modifier.width(3.dp).fillMaxHeight().clip(CircleShape).background(p.lineStrong))
+        Column(Modifier.padding(start = 10.dp).weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    g.title,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = p.ink,
+                    modifier = Modifier.clickable { model.select(g.date) },
+                )
+                Text(
+                    "  " + Words.shortDate(g.date) + (g.slot?.let { " · ${it.start}" } ?: ""),
+                    fontSize = 13.sp,
+                    color = p.ink2,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(if (g.open > 0) "${g.open}" else "✓", fontSize = 13.sp, color = p.ink3)
+                Quiet("+", "Vorbereitung für ${g.title} hinzufügen", onAdding)
+            }
+            for (prep in g.preparations) {
+                val dueThere = prep.hint is Hint.DueOnDay || (prep.hint is Hint.Intended && prep.hint.date == day.date)
+                PrepRow(
+                    title = prep.title,
+                    done = prep.done,
+                    note = Words.hint(prep.hint, day.date, day.today),
+                    noteAccent = prep.hint is Hint.DueOnDay || prep.hint is Hint.Possible,
+                    up = if (dueThere) "" else viewedName,
+                    onToggle = { model.toggle(prep.id) },
+                    onUp = { model.intend(prep.id, day.date) },
+                )
+            }
+            if (adding) InlineAdd { model.add(g, it); onAdding() }
+            if (g.learn && g.preparations.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Für jeden „${g.title}“ merken?", fontSize = 13.sp, color = p.ink2, modifier = Modifier.weight(1f))
+                    Quiet("Als Typ merken", "Als Typ merken", { model.learn(g) }, color = p.accentInk)
+                }
+            }
+        }
+    }
+}
+
+/** A field for a new preparation; *Fertig* on the keyboard adds it. */
+@Composable
+fun InlineAdd(placeholder: String = "Neue Vorbereitung …", onAdd: (String) -> Unit) {
+    val p = dl
+    var text by remember { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        BasicTextField(
+            text,
+            { text = it },
+            singleLine = true,
+            textStyle = TextStyle(fontSize = 15.sp, color = p.ink),
+            cursorBrush = SolidColor(p.accent),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { if (text.isNotBlank()) onAdd(text.trim()) }),
+            modifier = Modifier.weight(1f).focusRequester(focus),
+            decorationBox = { inner ->
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(p.raised)
+                        .padding(horizontal = 12.dp, vertical = 11.dp),
+                ) {
+                    if (text.isEmpty()) Text(placeholder, fontSize = 15.sp, color = p.ink3)
+                    inner()
+                }
+            },
+        )
+        Spacer(Modifier.width(8.dp))
+        Fill("Dazu", { onAdd(text.trim()) }, enabled = text.isNotBlank())
+    }
+}

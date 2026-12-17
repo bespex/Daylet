@@ -1,0 +1,128 @@
+//! The bridge from Daylet's view to the Android app (UniFFI). It only translates: the rules are in
+//! `daylet-core`, the view and the example data in `daylet-view`. The app gets the same JSON the
+//! desktop's webview gets and reads it into its own classes (`Model.kt`), so both apps share one
+//! description of a day.
+
+uniffi::setup_scaffolding!();
+
+use std::sync::Arc;
+
+use chrono::{Local, NaiveDateTime};
+use daylet_view::{Data, TypeEdit, key, parse_date};
+
+/// Something the app asked for could not be done (unknown id, empty title, a bad date).
+#[derive(Debug, thiserror::Error, uniffi::Error)]
+#[uniffi(flat_error)]
+pub enum DayletError {
+    #[error("{0}")]
+    Invalid(String),
+}
+
+impl From<String> for DayletError {
+    fn from(message: String) -> Self {
+        Self::Invalid(message)
+    }
+}
+
+type Result<T> = std::result::Result<T, DayletError>;
+
+fn now() -> NaiveDateTime {
+    Local::now().naive_local()
+}
+
+fn json(value: &impl serde::Serialize) -> Result<String> {
+    serde_json::to_string(value).map_err(|e| DayletError::Invalid(e.to_string()))
+}
+
+/// Daylet's data for the app's lifetime: for now the example of the click dummy around today.
+#[derive(uniffi::Object)]
+pub struct Daylet {
+    data: Data,
+}
+
+#[uniffi::export]
+impl Daylet {
+    /// The example data, placed around today.
+    #[uniffi::constructor]
+    pub fn example() -> Arc<Self> {
+        Arc::new(Self {
+            data: Data::example(now().date()),
+        })
+    }
+
+    /// The view of a day (`YYYY-MM-DD`, or today) as JSON.
+    pub fn day(&self, date: Option<String>) -> Result<String> {
+        let now = now();
+        let day = match date {
+            Some(d) => parse_date(&d)?,
+            None => now.date(),
+        };
+        json(&self.data.day(day, now))
+    }
+
+    /// Tick or untick a preparation.
+    pub fn toggle_preparation(&self, id: String) -> Result<()> {
+        Ok(self.data.preparation(&id, |p| p.done = !p.done)?)
+    }
+
+    /// Resolve a preparation for a day (*↑*), or take the resolution back (`None`).
+    pub fn intend_preparation(&self, id: String, date: Option<String>) -> Result<()> {
+        let intended = date.as_deref().map(parse_date).transpose()?;
+        Ok(self.data.preparation(&id, |p| p.intended = intended)?)
+    }
+
+    /// Accept the suggestion for an event with the chosen preparations (indices).
+    pub fn accept_suggestion(&self, uid: String, date: String, chosen: Vec<u32>) -> Result<()> {
+        let chosen: Vec<usize> = chosen.into_iter().map(|i| i as usize).collect();
+        Ok(self.data.accept(&key(uid, &date)?, &chosen, now().date())?)
+    }
+
+    /// Ignore the suggestion for an event, or take that back (`dismissed: false`).
+    pub fn dismiss_suggestion(&self, uid: String, date: String, dismissed: bool) -> Result<()> {
+        self.data.dismiss(key(uid, &date)?, dismissed);
+        Ok(())
+    }
+
+    /// A freely typed preparation for an event.
+    pub fn add_preparation(&self, uid: String, date: String, title: String) -> Result<()> {
+        Ok(self.data.add_preparation(&key(uid, &date)?, &title)?)
+    }
+
+    /// Remember an event as a type, with its preparations.
+    pub fn learn_type(&self, uid: String, date: String) -> Result<()> {
+        Ok(self.data.learn_type(&key(uid, &date)?)?)
+    }
+
+    /// Own types and the catalog types not taken over yet, as JSON.
+    pub fn types(&self) -> Result<String> {
+        json(&self.data.types())
+    }
+
+    /// Change an own type or take a catalog type over; `edit` is the JSON the desktop sends
+    /// (`{"kind":"cycleLead","id":…,"index":…}`).
+    pub fn edit_type(&self, edit: String) -> Result<()> {
+        let edit: TypeEdit =
+            serde_json::from_str(&edit).map_err(|e| DayletError::Invalid(e.to_string()))?;
+        Ok(self.data.edit_type(edit)?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_bridge_answers_with_the_view() {
+        let d = Daylet::example();
+        let day: serde_json::Value = serde_json::from_str(&d.day(None).unwrap()).unwrap();
+        assert_eq!(day["week"].as_array().unwrap().len(), 7);
+        let s = &day["suggestion"];
+        let (uid, date) = (s["uid"].as_str().unwrap(), s["date"].as_str().unwrap());
+        d.accept_suggestion(uid.into(), date.into(), vec![0])
+            .unwrap();
+        assert!(d.day(Some("kein Datum".into())).is_err());
+        d.edit_type(r#"{"kind":"copy","id":"c-car"}"#.into())
+            .unwrap();
+        assert!(d.types().unwrap().contains("Werkstatt"));
+    }
+}

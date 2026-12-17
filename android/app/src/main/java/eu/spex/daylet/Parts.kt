@@ -1,0 +1,309 @@
+package eu.spex.daylet
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+// ---- logo ---------------------------------------------------------------------------------------
+
+/** The name DAYLET as drawn by kit/tools/logo-paths.py (Noto Sans Regular, size 56, spacing 9). */
+private const val NAME =
+    "M45.46 43.62Q45.46 53.75 39.95 58.88Q34.43 64 24.58 64H13.43V24.02H25.75Q31.8 24.02 36.22 26.26Q40.65 28.5 43.06 32.84Q45.46 37.18 45.46 43.62ZM40.14 43.78Q40.14 35.78 36.2 32.05Q32.25 28.33 25.02 28.33H18.47V59.69H23.9Q40.14 59.69 40.14 43.78ZM88.4 64 83.58 51.62H67.74L62.98 64H57.88L73.5 23.85H78.04L93.61 64ZM77.59 35.05Q77.42 34.6 77.03 33.42Q76.64 32.25 76.28 30.99Q75.91 29.73 75.69 29.06Q75.3 30.79 74.79 32.44Q74.29 34.1 73.95 35.05L69.42 47.14H82.07ZM118.51 43.67 128.93 24.02H134.36L121.03 48.49V64H115.99V48.71L102.66 24.02H108.15ZM148.79 64V24.02H153.83V59.52H171.3V64ZM209.48 64H187.14V24.02H209.48V28.44H192.18V40.93H208.47V45.3H192.18V59.58H209.48ZM239.93 64H234.89V28.44H222.4V24.02H252.36V28.44H239.93Z"
+
+private val namePath: Path = PathParser().parsePathString(NAME).toPath()
+private val backPath: Path = PathParser().parsePathString("M62 22L33 51L62 80").toPath()
+
+/**
+ * The logo as on the desktop (`desktop/src/lib/ui/Logo.svelte`): before the name the sign of what a
+ * tap does, in the accent: the magnifier opens the search, on a sub-view an angle leads back. The
+ * stroke underlines "DAY". The name stands at the same place either way.
+ */
+@Composable
+fun Logo(back: Boolean, label: String, onClick: () -> Unit) {
+    val p = dl
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = "Daylet, $label" }
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+    ) {
+        Canvas(Modifier.height(30.dp).aspectRatio(372f / 112f)) {
+            val k = size.width / 372f
+            withTransform({ scale(k, k, Offset.Zero) }) {
+                val stroke = Stroke(width = 6.5f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                if (back) {
+                    drawPath(backPath, p.accent, style = stroke)
+                } else {
+                    drawCircle(p.accent, radius = 23f, center = Offset(34f, 45f), style = stroke)
+                    drawLine(p.accent, Offset(50.3f, 61.3f), Offset(66f, 77f), 6.5f, StrokeCap.Round)
+                }
+                drawLine(p.accent, Offset(84.7f, 80f), Offset(199.1f, 80f), 6.5f, StrokeCap.Round)
+                translate(68f, 0f) { drawPath(namePath, p.ink) }
+            }
+        }
+    }
+}
+
+// ---- sun ----------------------------------------------------------------------------------------
+
+/**
+ * One daylight bar: the frame in the accent, appointments as darker blocks, a line at [now]
+ * (minutes since midnight), a grey veil while shadow is open, grey for a day that is over.
+ */
+@Composable
+fun SunBar(sun: Sun, shadow: Boolean, past: Boolean = false, now: Int? = null, height: Int = 12) {
+    val p = dl
+    Canvas(Modifier.fillMaxWidth().height(height.dp)) {
+        val span = (sun.frameEnd - sun.frameStart).coerceAtLeast(1).toFloat()
+        fun x(m: Int) = ((m - sun.frameStart).coerceIn(0, span.toInt()) / span) * size.width
+        val r = CornerRadius(size.height / 2, size.height / 2)
+        val outline = Path().apply {
+            addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, 0f, size.width, size.height, r))
+        }
+        clipPath(outline) {
+            drawRect(if (past) p.lineStrong else p.accent)
+            for (b in sun.busy) {
+                val (s, e) = b[0] to b[1]
+                drawRect(
+                    if (past) p.ink3 else p.busy,
+                    topLeft = Offset(x(s), 0f),
+                    size = Size(x(e) - x(s), size.height),
+                )
+            }
+            if (now != null && now > sun.frameStart && now < sun.frameEnd) {
+                drawRect(p.ink, topLeft = Offset(x(now) - 1.dp.toPx(), 0f), size = Size(2.dp.toPx(), size.height))
+            }
+            if (shadow && !past) drawRect(p.shadow.copy(alpha = 0.22f))
+        }
+    }
+}
+
+// ---- rows ---------------------------------------------------------------------------------------
+
+/** The zone heading: HEUTE, VORAUS, with a count on the right. */
+@Composable
+fun ZoneTitle(text: String, right: String = "") {
+    val p = dl
+    Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text.uppercase(),
+            style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = p.ink2),
+            modifier = Modifier.weight(1f),
+        )
+        if (right.isNotEmpty()) Text(right, fontSize = 12.sp, color = p.ink3)
+    }
+}
+
+/** A check box drawn in the accent. */
+@Composable
+fun Check(done: Boolean, label: String, onToggle: () -> Unit) {
+    val p = dl
+    // Flush with the text above it; the touch target reaches past the box to the right.
+    Box(
+        Modifier
+            .size(width = 38.dp, height = 44.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(role = Role.Checkbox, onClick = onToggle)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(
+            Modifier
+                .size(20.dp)
+                .clip(RoundedCornerShape(5.dp))
+                .background(if (done) p.accent else Color.Transparent)
+                .border(1.5.dp, if (done) p.accent else p.lineStrong, RoundedCornerShape(5.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (done) {
+                Canvas(Modifier.size(14.dp)) {
+                    val k = size.width / 24f
+                    val tick = Path().apply {
+                        moveTo(5 * k, 12 * k); lineTo(10 * k, 17 * k); lineTo(20 * k, 7 * k)
+                    }
+                    drawPath(tick, p.onAccent, style = Stroke(3 * k, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                }
+            }
+        }
+    }
+}
+
+/**
+ * One preparation: a check box and a name, a small note below, and the one move that fits: ↑ to
+ * take it to the viewed day, ↓ to lay a resolution back to *Voraus*. On the phone both stay
+ * visible (no hover), but quiet.
+ */
+@Composable
+fun PrepRow(
+    title: String,
+    done: Boolean,
+    note: String = "",
+    noteAccent: Boolean = false,
+    up: String = "",
+    down: Boolean = false,
+    onToggle: () -> Unit,
+    onUp: () -> Unit = {},
+    onDown: () -> Unit = {},
+) {
+    val p = dl
+    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.padding(start = 0.dp)) { Check(done, title, onToggle) }
+        Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+            Text(
+                title,
+                fontSize = 15.sp,
+                color = if (done) p.ink3 else p.ink,
+                textDecoration = if (done) TextDecoration.LineThrough else null,
+            )
+            if (note.isNotEmpty()) {
+                Text(note, fontSize = 12.sp, color = if (noteAccent) p.accentInk else p.ink3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (up.isNotEmpty() && !done) Quiet("↑ $up", "Für $up vornehmen", onUp)
+        if (down) Quiet("↓", "Zurück nach Voraus", onDown)
+    }
+}
+
+/** A small text button that stays in the background until needed. */
+@Composable
+fun Quiet(text: String, label: String, onClick: () -> Unit, color: Color = dl.ink2) {
+    Box(
+        Modifier
+            .heightIn(min = 40.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label }
+            .padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, fontSize = 13.sp, color = color) }
+}
+
+/** The filled button of the accent: Übernehmen, Dazu. */
+@Composable
+fun Fill(text: String, onClick: () -> Unit, enabled: Boolean = true) {
+    val p = dl
+    Box(
+        Modifier
+            .heightIn(min = 40.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (enabled) p.accent else p.lineStrong)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = p.onAccent) }
+}
+
+// ---- suggestion ---------------------------------------------------------------------------------
+
+/**
+ * The one suggestion card (app-beschreibung.md §3): what and when, why, the type's preparations
+ * to choose, *Übernehmen* or *Ignorieren*. Nothing happens without consent.
+ */
+@Composable
+fun SuggestionCard(s: Suggestion, onAccept: (List<Int>) -> Unit, onDismiss: () -> Unit) {
+    val p = dl
+    val chosen = remember(s.uid, s.date) { mutableStateListOf<Int>().apply { addAll(s.preparations.indices) } }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(p.accentSoft)
+            .border(1.dp, p.accent.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+            .padding(start = 14.dp, end = 10.dp, top = 12.dp, bottom = 8.dp),
+    ) {
+        Text("Vorschlag · ${s.typeName}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = p.accentInk)
+        Spacer(Modifier.height(2.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(s.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = p.ink)
+            Text(" (${Words.shortDate(s.date).replace(",", "")})", fontSize = 14.sp, color = p.ink2)
+        }
+        Text(Words.reason(s.reason), fontSize = 13.sp, color = p.ink2)
+        Spacer(Modifier.height(4.dp))
+        s.preparations.forEachIndexed { i, prep ->
+            val on = i in chosen
+            Row(
+                Modifier.fillMaxWidth().padding(start = 0.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.padding(start = 0.dp)) {
+                    Check(on, prep.title) { if (on) chosen.remove(i) else chosen.add(i) }
+                }
+                Text(prep.title, fontSize = 15.sp, color = p.ink, modifier = Modifier.weight(1f, fill = false))
+                Text("  ${Words.lead(prep.lead)}", fontSize = 12.sp, color = p.ink3)
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(top = 4.dp),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Quiet("Ignorieren", "Vorschlag ignorieren", onDismiss)
+            Spacer(Modifier.width(6.dp))
+            Fill("Übernehmen", { onAccept(chosen.sorted()) }, enabled = chosen.isNotEmpty())
+        }
+    }
+}
+
+// ---- notice -------------------------------------------------------------------------------------
+
+/** The short notice at the bottom, dark in both modes, with *Rückgängig* where there is one. */
+@Composable
+fun NoticeBar(n: Notice, onUndo: () -> Unit) {
+    val p = dl
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(p.toast)
+            .padding(start = 16.dp, end = 6.dp)
+            .heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(n.text, fontSize = 14.sp, color = p.onToast, modifier = Modifier.padding(end = 10.dp))
+        if (n.undo != null) Quiet("Rückgängig", "Rückgängig", onUndo, color = p.toastAction)
+        else Spacer(Modifier.width(10.dp))
+    }
+}
