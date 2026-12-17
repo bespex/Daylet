@@ -4,7 +4,7 @@
 //! parts of the day and picks the kind of sentence ([`Phrase`]); the apps word it. Open shadow
 //! takes no time, it only lays a veil over the bar ([`crate::DayView::open_count`]).
 
-use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
+use chrono::{NaiveDate, NaiveDateTime, NaiveTime, Timelike};
 
 use crate::{Occurrence, When};
 
@@ -55,7 +55,7 @@ pub enum PartOfDay {
 
 impl PartOfDay {
     pub fn of(time: NaiveTime) -> Self {
-        let h = chrono::Timelike::hour(&time);
+        let h = time.hour();
         if h < 12 {
             PartOfDay::Morning
         } else if h < 17 {
@@ -69,7 +69,7 @@ impl PartOfDay {
 /// The kind of sentence under the bar. The apps turn it into words.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Phrase {
-    /// No appointment in the frame: „Ganzer Tag frei“.
+    /// No appointment in the frame all day: „Ganzer Tag frei“.
     WholeDay,
     /// At least [`MOSTLY_FREE_PERCENT`] free: „Fast ganzer Tag frei“.
     MostlyFree,
@@ -86,7 +86,7 @@ pub enum Phrase {
     },
     /// No free stretch of at least [`MIN_FREE_MINUTES`]: „Kaum Luft heute“.
     Busy,
-    /// Today, and the frame is over: nothing more to say.
+    /// Today, and less than [`MIN_FREE_MINUTES`] of the frame are left: nothing more to say.
     DayOver,
 }
 
@@ -111,8 +111,9 @@ pub struct SunDay {
 }
 
 /// Sunshine of `day`. All-day occurrences take no sunshine; occurrences of other days are
-/// ignored, so the caller may pass a whole week. When `day` is today, the sentence looks only at
-/// what is left of the frame after `now`; the bar still shows the whole day.
+/// ignored, so the caller may pass a whole week. When `day` is today and has appointments, the
+/// sentence looks only at what is left of the frame, from the next quarter hour after `now`; the
+/// bar still shows the whole day.
 pub fn sun_day(
     day: NaiveDate,
     frame: DayFrame,
@@ -127,23 +128,22 @@ pub fn sun_day(
         total => free_minutes * 100 / total,
     };
 
-    let phrase = if day == now.date() {
-        let from = now.time().max(frame.start);
-        if from >= frame.end {
+    let phrase = if busy.is_empty() {
+        Phrase::WholeDay
+    } else if day == now.date() && now.time() > frame.start {
+        // Today, part of the frame has passed: speak only of what is left, from the next quarter.
+        let from = quarter_up(now.time());
+        if frame.end <= from || (frame.end - from).num_minutes() < MIN_FREE_MINUTES {
             Phrase::DayOver
         } else {
             let rest = DayFrame {
                 start: from,
                 end: frame.end,
             };
-            phrase(
-                rest,
-                &complement(rest.start, rest.end, &busy),
-                busy.is_empty(),
-            )
+            phrase(rest, &complement(rest.start, rest.end, &busy), false)
         }
     } else {
-        phrase(frame, &free, busy.is_empty())
+        phrase(frame, &free, true)
     };
 
     SunDay {
@@ -211,13 +211,19 @@ fn complement(start: NaiveTime, end: NaiveTime, busy: &[Span]) -> Vec<Span> {
     free
 }
 
-fn phrase(frame: DayFrame, free: &[Span], no_appointments: bool) -> Phrase {
+/// The next full quarter hour at or after `t` (23:50 stays 23:50: no wrap past midnight).
+fn quarter_up(t: NaiveTime) -> NaiveTime {
+    let m = t.hour() * 60 + t.minute() + u32::from(t.second() > 0);
+    let q = m.div_ceil(15) * 15;
+    NaiveTime::from_hms_opt(q / 60, q % 60, 0).unwrap_or(t)
+}
+
+/// The kind of sentence for the free stretches of `frame`. `whole_day`: the frame is a whole day,
+/// so „Fast ganzer Tag frei“ may be said; for the rest of today it may not.
+fn phrase(frame: DayFrame, free: &[Span], whole_day: bool) -> Phrase {
     let free_minutes: i64 = free.iter().map(Span::minutes).sum();
     let total = frame.minutes();
-    if no_appointments || free_minutes == total {
-        return Phrase::WholeDay;
-    }
-    if total > 0 && free_minutes * 100 >= total * MOSTLY_FREE_PERCENT {
+    if whole_day && total > 0 && free_minutes * 100 >= total * MOSTLY_FREE_PERCENT {
         return Phrase::MostlyFree;
     }
     // the largest stretch; on a tie the later one, the rest of the day reads more naturally
@@ -421,8 +427,43 @@ mod tests {
     }
 
     #[test]
+    fn today_never_says_whole_day_when_the_appointments_are_past() {
+        // dentist in the afternoon, it is 20:05: the evening from 20:15 is what is left
+        let occs = [occ(17, (14, 30), (15, 30))];
+        let s = sun_day(d(17), DayFrame::default(), d(17).and_time(t(20, 5)), &occs);
+        assert_eq!(
+            s.phrase,
+            Phrase::FreeFrom {
+                from: t(20, 15),
+                part: PartOfDay::Evening
+            }
+        );
+    }
+
+    #[test]
+    fn today_with_less_than_an_hour_left_says_nothing() {
+        let occs = [occ(17, (14, 30), (15, 30))];
+        let s = sun_day(d(17), DayFrame::default(), d(17).and_time(t(21, 55)), &occs);
+        assert_eq!(s.phrase, Phrase::DayOver);
+    }
+
+    #[test]
+    fn a_day_without_appointments_stays_whole_even_late() {
+        let s = sun_day(d(20), DayFrame::default(), d(20).and_time(t(21, 55)), &[]);
+        assert_eq!(s.phrase, Phrase::WholeDay);
+    }
+
+    #[test]
+    fn quarter_up_rounds_to_the_next_quarter() {
+        assert_eq!(quarter_up(t(20, 5)), t(20, 15));
+        assert_eq!(quarter_up(t(20, 15)), t(20, 15));
+        assert_eq!(quarter_up(t(23, 50)), t(23, 50));
+    }
+
+    #[test]
     fn today_after_the_frame_is_over() {
-        let s = sun_day(d(23), DayFrame::default(), d(23).and_time(t(22, 30)), &[]);
+        let occs = [occ(23, (15, 0), (17, 0))];
+        let s = sun_day(d(23), DayFrame::default(), d(23).and_time(t(22, 30)), &occs);
         assert_eq!(s.phrase, Phrase::DayOver);
     }
 

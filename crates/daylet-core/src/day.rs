@@ -45,6 +45,8 @@ pub struct DueEntry {
     pub done: bool,
     pub occurrence: OccurrenceKey,
     pub occurrence_title: String,
+    /// Here because of a resolution (*↑*): it can be laid back to *Voraus* (*↓*).
+    pub intended: bool,
 }
 
 /// One later occurrence under *Voraus* with all its preparations.
@@ -135,6 +137,7 @@ pub fn day_view(
                         done: p.done,
                         occurrence: p.occurrence.clone(),
                         occurrence_title: occ.title.clone(),
+                        intended: p.intended.is_some(),
                     },
                 )
             })
