@@ -9,7 +9,7 @@ use ksni::{Icon, MenuItem, ToolTip, TrayMethods};
 use tauri::{AppHandle, Manager};
 
 use crate::popover;
-use crate::view::Data;
+use daylet_view::Data;
 
 struct DayletTray {
     app: AppHandle,

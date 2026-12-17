@@ -14,7 +14,7 @@ use tauri::RunEvent;
 pub fn run() {
     let today = chrono::Local::now().date_naive();
     let app = tauri::Builder::default()
-        .manage(view::Data::example(today))
+        .manage(daylet_view::Data::example(today))
         .invoke_handler(tauri::generate_handler![
             view::day,
             view::toggle_preparation,

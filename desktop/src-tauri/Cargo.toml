@@ -16,9 +16,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-daylet-core = { path = "../../crates/daylet-core" }
+daylet-view = { path = "../../crates/daylet-view" }
 tauri = { version = "2", features = ["image-png"] }
-serde = { version = "1", features = ["derive"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 ksni = "0.3"
 x11rb = "0.13"

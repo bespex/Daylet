@@ -615,10 +615,9 @@ name = "daylet"
 version = "0.1.0"
 dependencies = [
  "chrono",
- "daylet-core",
+ "daylet-view",
  "gtk",
  "ksni",
- "serde",
  "tauri",
  "tauri-build",
  "x11rb",
@@ -630,6 +629,16 @@ name = "daylet-core"
 version = "0.1.0"
 dependencies = [
  "chrono",
+]
+
+[[package]]
+name = "daylet-view"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "daylet-core",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
