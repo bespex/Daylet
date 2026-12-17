@@ -1,0 +1,29 @@
+[package]
+name = "daylet"
+description = "Daylet in the Linux tray: what an upcoming event still needs, and how much sunshine is left"
+version.workspace = true
+authors.workspace = true
+license.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[lib]
+name = "daylet_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+daylet-core = { path = "../../crates/daylet-core" }
+tauri = { version = "2", features = ["image-png"] }
+serde = { version = "1", features = ["derive"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+ksni = "0.3"
+x11rb = "0.13"
+gtk = "0.18"
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+
+[lints]
+workspace = true

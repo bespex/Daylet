@@ -1,0 +1,31 @@
+# Daylet Desktop
+
+Daylet im Linux-Tray: Tauri 2 (Rust, `src-tauri/`), Domäne in `../crates/daylet-core/`, Frontend
+Svelte 5 + TypeScript (`src/`). Konzept: `../app-beschreibung.md`, Plan: `../umsetzung.md` (Schritt 3).
+
+Stand: erster Rahmen. Tray-Symbol (ksni) mit Punkt für offenen Schatten, Popover (eine Spalte) mit
+Logo, Tagesauswahl, Sonnenband, *Heute* und *Voraus*; Daten aus dem Kern, aber Beispieldaten im
+Speicher (`src-tauri/src/view.rs`). Es fehlen: Kalender, Einzelinstanz und `--toggle`, Menü und
+Einstellungen, Wochen-Sonnenbild, Suche, i18n.
+
+## Regeln
+
+- Domänenlogik nur in `daylet-core`, mit Tests. Die Oberfläche bekommt Daten nur über
+  `src/lib/backend.ts`; jede Funktion dort hat einen Mock (`src/lib/mock.ts`) für die
+  Browser-Vorschau.
+- Der Kern sagt, *was* etwas ist (Art des Satzes, Hinweis); den Wortlaut bildet `src/lib/words.ts`.
+- Farben und Stil nur über die Rollen `--sx-*` aus `@bespex/themes` (kit); eigene Variable nur
+  `--dl-shadow` (kühles Grau des Schattens).
+- Vorlagen aus `../../Tasqlet/desktop` (Tray, Popover, Logo) übernehmen statt neu erfinden.
+- Code, Kommentare, Commits: Englisch. Konzept und Gespräch: Deutsch.
+- Commits ohne KI-Hinweise (kein `Co-Authored-By`, kein „Generated with“).
+
+## Bauen und prüfen
+
+```sh
+npm run dev          # Browser-Vorschau mit Mock: http://localhost:1440 (#search öffnet die Suche)
+./run.sh --show      # Desktop-App mit Hot Reload, Popover gleich offen
+npm run check        # svelte-check + prettier --check
+npm test             # vitest
+cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+```

@@ -1,0 +1,41 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Daylet",
+  "mainBinaryName": "daylet",
+  "version": "0.1.0",
+  "identifier": "eu.spex.daylet",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1440",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "popover",
+        "title": "Daylet",
+        "width": 600,
+        "height": 680,
+        "resizable": false,
+        "decorations": false,
+        "skipTaskbar": true,
+        "visible": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["deb", "appimage"],
+    "category": "Productivity",
+    "shortDescription": "Less on your mind, more sunshine in your day – be spex",
+    "copyright": "Copyright (c) 2026 Bert Speckels, MIT License",
+    "license": "MIT",
+    "publisher": "Bert Speckels <skrrytch@speckels.net>",
+    "icon": ["icons/32x32.png", "icons/64x64.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.png"],
+    "homepage": "https://github.com/bespex/Daylet"
+  }
+}

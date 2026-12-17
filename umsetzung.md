@@ -250,8 +250,11 @@ Wie in der Vision entschieden, zuerst Bedienung, dann Technik. Für die Technik:
    lokalen Radicale die Punkte aus 3.5 prüfen. Am Handy mit DAVx⁵ die drei Punkte aus 3.2 (UID des Termins, UID des
    Kontakts, Adresse der Sammlung am Kalender; erledigt 2026-12-16). Ergebnis als Entscheidung festhalten.
 2. **Kern ohne Netz:** Modell, Schatten, Sonne, Typen, Vorschläge in `daylet-core`, mit Tests
-   und Beispieldaten aus dem Clickdummy.
+   und Beispieldaten aus dem Clickdummy. *Stand 2026-12-17:* Vorlauf, Vorkommen, Tagesansicht und
+   Sonne fertig; Typen, Vorschläge und Suche offen.
 3. **Desktop mit Mock:** Oberfläche nach dem Clickdummy in der Browser-Vorschau, Daten aus dem Kern.
+   *Stand 2026-12-17:* erster Rahmen (Tray, Popover, Logo, Tag mit *Heute* und *Voraus*, Beispieldaten
+   im Speicher), siehe `desktop/CLAUDE.md`.
 4. **CalDAV/CardDAV lesen:** Einrichtung, Kalender wählen, Termine und Geburtstage.
 5. **Daylet-Sammlung schreiben und abgleichen**, offline mit Warteschlange.
 6. **Android:** Kalender des Handys (Stufe „Allein“), danach Abgleich über CalDAV und Kopplung.

@@ -1,0 +1,28 @@
+/* Colours and style come from @bespex/themes (../../../kit): components use the roles --sx-* and
+   nothing else. Daylet's own: the cool grey of shadow (app-beschreibung.md §7). */
+
+@import "@bespex/themes/sx.css";
+
+:root,
+[data-sx-theme] {
+  --dl-shadow: color-mix(in srgb, var(--sx-ink-3) 55%, #7d8ba0);
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--sx-bg);
+  color: var(--sx-ink);
+  font-family: "Noto Sans", "Source Sans 3", system-ui, sans-serif;
+  font-size: 13px;
+}
+
+#app {
+  height: 100%;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
