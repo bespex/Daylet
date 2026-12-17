@@ -1,11 +1,13 @@
 //! Domain logic of Daylet, free of any GUI, network or platform dependency.
 //!
 //! The behaviour is described in `app-beschreibung.md`, the technical plan in `umsetzung.md`
-//! (step 2: core without network). So far: preparations with their lead time and the rule for the
-//! day on which a preparation is due ([`schedule`]). Events, occurrences, shadow, sunshine, types
-//! and suggestions follow.
+//! (step 2: core without network). So far: occurrences and preparations with their lead time, the
+//! rule for the day on which a preparation is due ([`schedule`]) and the main view of a day
+//! ([`day`]). Sunshine, types and suggestions follow.
 
+pub mod day;
 mod model;
 pub mod schedule;
 
-pub use model::{Lead, Preparation};
+pub use day::{AgendaEntry, AheadEntry, AheadGroup, AheadHint, DayView, DueEntry, day_view};
+pub use model::{Lead, Occurrence, OccurrenceKey, Preparation, When};

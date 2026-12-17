@@ -58,9 +58,14 @@ mod tests {
     /// Wednesday, 16 December 2026, as in the click dummy.
     const TODAY: u32 = 16;
 
+    /// The event day does not matter to the schedule functions; they get it as argument.
+    fn prep(title: &str, lead: Lead) -> Preparation {
+        Preparation::new(title, crate::OccurrenceKey::new("ev", d(1)), title, lead)
+    }
+
     #[test]
     fn same_day_is_due_on_the_event_day() {
-        let p = Preparation::new("Versichertenkarte einstecken", Lead::SameDay);
+        let p = prep("Versichertenkarte einstecken", Lead::SameDay);
         assert_eq!(due_day(&p, d(18), d(TODAY)), d(18));
         // not even „possible“ before: it belongs to the day itself
         assert!(!is_possible_on(&p, d(18), d(TODAY), d(TODAY)));
@@ -68,7 +73,7 @@ mod tests {
 
     #[test]
     fn day_before_puts_the_bin_out_on_the_eve() {
-        let p = Preparation::new("Tonne an die Straße stellen", Lead::DayBefore);
+        let p = prep("Tonne an die Straße stellen", Lead::DayBefore);
         assert!(is_due_on(&p, d(17), d(TODAY), d(TODAY)));
         assert!(!is_due_on(&p, d(17), d(TODAY), d(17)));
     }
@@ -76,7 +81,7 @@ mod tests {
     #[test]
     fn longer_lead_is_possible_early_and_due_the_day_before() {
         // birthday on Saturday the 19th, gift from one week before
-        let p = Preparation::new("Geschenk besorgen", Lead::OneWeek);
+        let p = prep("Geschenk besorgen", Lead::OneWeek);
         assert_eq!(due_day(&p, d(19), d(TODAY)), d(18));
         assert!(is_possible_on(&p, d(19), d(TODAY), d(TODAY)));
         assert!(!is_possible_on(&p, d(19), d(TODAY), d(18)));
@@ -84,21 +89,21 @@ mod tests {
 
     #[test]
     fn longer_lead_is_not_possible_before_it_begins() {
-        let p = Preparation::new("Wichtelgeschenk einpacken", Lead::ThreeDays);
+        let p = prep("Wichtelgeschenk einpacken", Lead::ThreeDays);
         assert!(!is_possible_on(&p, d(21), d(TODAY), d(TODAY)));
         assert!(is_possible_on(&p, d(21), d(TODAY), d(18)));
     }
 
     #[test]
     fn resolution_wins_over_lead() {
-        let mut p = Preparation::new("Koffer packen", Lead::DayBefore);
+        let mut p = prep("Koffer packen", Lead::DayBefore);
         p.intended = Some(d(TODAY));
         assert_eq!(due_day(&p, d(18), d(TODAY)), d(TODAY));
     }
 
     #[test]
     fn missed_resolution_moves_along() {
-        let mut p = Preparation::new("Bahnticket herunterladen", Lead::SameDay);
+        let mut p = prep("Bahnticket herunterladen", Lead::SameDay);
         p.intended = Some(d(14));
         assert_eq!(due_day(&p, d(18), d(TODAY)), d(TODAY));
     }
@@ -106,13 +111,13 @@ mod tests {
     #[test]
     fn open_preparation_stays_until_the_event() {
         // due on the 20th, still open on the event day
-        let p = Preparation::new("Wichtelgeschenk einpacken", Lead::ThreeDays);
+        let p = prep("Wichtelgeschenk einpacken", Lead::ThreeDays);
         assert_eq!(due_day(&p, d(21), d(21)), d(21));
     }
 
     #[test]
     fn done_preparation_stays_on_its_day() {
-        let mut p = Preparation::new("Tischreservierung bestätigen", Lead::ThreeDays);
+        let mut p = prep("Tischreservierung bestätigen", Lead::ThreeDays);
         p.done = true;
         assert_eq!(due_day(&p, d(21), d(21)), d(20));
         assert!(!is_possible_on(&p, d(21), d(TODAY), d(19)));
@@ -120,13 +125,13 @@ mod tests {
 
     #[test]
     fn nothing_moves_after_the_event() {
-        let p = Preparation::new("Versichertenkarte einstecken", Lead::SameDay);
+        let p = prep("Versichertenkarte einstecken", Lead::SameDay);
         assert_eq!(due_day(&p, d(15), d(TODAY)), d(15));
     }
 
     #[test]
     fn resolution_after_the_event_counts_as_event_day() {
-        let mut p = Preparation::new("Raclette-Zutaten besorgen", Lead::DayBefore);
+        let mut p = prep("Raclette-Zutaten besorgen", Lead::DayBefore);
         p.intended = Some(d(31));
         assert_eq!(due_day(&p, d(28), d(TODAY)), d(28));
     }

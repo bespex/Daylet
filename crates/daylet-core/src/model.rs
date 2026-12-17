@@ -1,4 +1,4 @@
-use chrono::{Days, NaiveDate};
+use chrono::{Days, NaiveDate, NaiveDateTime, NaiveTime};
 
 /// How long before its event a preparation becomes due (`app-beschreibung.md` §2).
 ///
@@ -59,9 +59,67 @@ fn sub_days(day: NaiveDate, n: u64) -> NaiveDate {
     day.checked_sub_days(Days::new(n)).unwrap_or(NaiveDate::MIN)
 }
 
-/// One thing to do before an event: a name and a check box, nothing more.
+/// Identifies one occurrence of an event: the UID from the calendar or address book and the day
+/// of the occurrence (for a recurring event the day of its `RECURRENCE-ID`).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct OccurrenceKey {
+    pub uid: String,
+    pub day: NaiveDate,
+}
+
+impl OccurrenceKey {
+    pub fn new(uid: impl Into<String>, day: NaiveDate) -> Self {
+        Self {
+            uid: uid.into(),
+            day,
+        }
+    }
+}
+
+/// When an occurrence takes place on its day.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum When {
+    /// All day, e.g. a birthday or the bin collection. Sorts before timed entries.
+    AllDay,
+    /// From `start` to `end` on the day of the occurrence.
+    Timed { start: NaiveTime, end: NaiveTime },
+}
+
+/// One concrete occurrence of an event, recurrences already resolved by the event source.
+///
+/// Events spanning several days are not modelled yet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Occurrence {
+    pub key: OccurrenceKey,
+    pub title: String,
+    pub when: When,
+}
+
+impl Occurrence {
+    pub fn day(&self) -> NaiveDate {
+        self.key.day
+    }
+
+    /// Whether the occurrence is over at `now`. All-day entries are over once their day is.
+    pub fn is_past(&self, now: NaiveDateTime) -> bool {
+        match self.when {
+            When::AllDay => self.day() < now.date(),
+            When::Timed { end, .. } => self.day().and_time(end) <= now,
+        }
+    }
+
+    /// Sort key: day, then all-day before timed, then start time, then title.
+    pub fn sort_key(&self) -> (NaiveDate, When, &str) {
+        (self.day(), self.when, &self.title)
+    }
+}
+
+/// One thing to do before an occurrence: a name and a check box, nothing more.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Preparation {
+    /// Stable id; later derived from occurrence and preparation (`umsetzung.md` §3.3).
+    pub id: String,
+    pub occurrence: OccurrenceKey,
     pub title: String,
     pub done: bool,
     /// The day the user has resolved to do it (*↑ Heute*). A resolution, not a deadline.
@@ -71,8 +129,15 @@ pub struct Preparation {
 
 impl Preparation {
     /// A new open preparation without resolution.
-    pub fn new(title: impl Into<String>, lead: Lead) -> Self {
+    pub fn new(
+        id: impl Into<String>,
+        occurrence: OccurrenceKey,
+        title: impl Into<String>,
+        lead: Lead,
+    ) -> Self {
         Self {
+            id: id.into(),
+            occurrence,
             title: title.into(),
             done: false,
             intended: None,
