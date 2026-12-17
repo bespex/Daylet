@@ -23,11 +23,19 @@ export type Phrase =
   | { kind: "busy" }
   | { kind: "dayOver" };
 
+export interface Sun {
+  frameStart: number;
+  frameEnd: number;
+  busy: [number, number][];
+  freePercent: number;
+  phrase: Phrase;
+}
+
 export interface Day {
   date: string;
   today: string;
   weekNumber: number;
-  week: { date: string; freePercent: number; open: number }[];
+  week: { date: string; sun: Sun; open: number; agenda: string[] }[];
   agenda: { title: string; slot: Slot; past: boolean }[];
   due: { id: string; title: string; done: boolean; event: string; eventDate: string; intended: boolean }[];
   ahead: {
@@ -38,11 +46,5 @@ export interface Day {
     preparations: { id: string; title: string; done: boolean; hint: Hint }[];
   }[];
   open: number;
-  sun: {
-    frameStart: number;
-    frameEnd: number;
-    busy: [number, number][];
-    freePercent: number;
-    phrase: Phrase;
-  };
+  sun: Sun;
 }

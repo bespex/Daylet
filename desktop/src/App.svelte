@@ -9,12 +9,15 @@
   import Logo from "./lib/ui/Logo.svelte";
   import DayBar from "./lib/ui/DayBar.svelte";
   import SunBand from "./lib/ui/SunBand.svelte";
+  import WeekSun from "./lib/ui/WeekSun.svelte";
   import PrepRow from "./lib/ui/PrepRow.svelte";
 
   let day = $state<Day | null>(null);
   let selected = $state<string | undefined>(undefined);
   // `#search` opens the search at once (browser preview, screenshots).
-  let view = $state<"day" | "search">(location.hash === "#search" ? "search" : "day");
+  let view = $state<"day" | "week" | "search">(
+    location.hash === "#search" ? "search" : location.hash === "#week" ? "week" : "day",
+  );
   let query = $state("");
   let error = $state("");
   let nowMinutes = $state(minutesNow());
@@ -33,8 +36,18 @@
     }
   }
 
+  /** Another week: the same weekday there, the view stays (day or week). */
+  function step(date: string): void {
+    const offset = day ? day.week.findIndex((d) => d.date === day!.date) : 0;
+    const [y, m, d] = date.split("-").map(Number);
+    const t = new Date(y, m - 1, d + Math.max(0, offset));
+    selected = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+    void load();
+  }
+
   function select(date: string): void {
     selected = date;
+    if (view === "week") view = "day";
     void load();
   }
 
@@ -74,9 +87,15 @@
 
 <div class="shell">
   <header class="head sx-chrome">
-    {#if view === "day"}
+    {#if view !== "search"}
       <Logo label="Suchen" onclick={() => (view = "search")} />
-      {#if day}<DayBar {day} onselect={select} />{/if}
+      {#if day}<DayBar
+          {day}
+          week={view === "week"}
+          onselect={select}
+          onstep={step}
+          onweek={() => (view = view === "week" ? "day" : "week")}
+        />{/if}
     {:else}
       <Logo back label="Zurück zum Tag" onclick={() => (view = "day")} />
       <span class="view-title">Suche</span>
@@ -94,6 +113,10 @@
         autofocus
       />
       <p class="empty">Die Suche kommt mit dem nächsten Schritt im Kern.</p>
+    </main>
+  {:else if day && view === "week"}
+    <main class="scroll flush">
+      <WeekSun {day} {nowMinutes} onselect={select} />
     </main>
   {:else if day}
     <SunBand {day} {nowMinutes} />
@@ -156,7 +179,7 @@
 
   <footer class="foot sx-chrome">
     <span><i class="dot"></i>Beispieldaten</span>
-    <span class="hint">{view === "day" ? "Esc schließt" : "Esc zurück"}</span>
+    <span class="hint">{view === "day" ? "Klick auf KW: Woche · Esc schließt" : "Esc zurück"}</span>
   </footer>
 </div>
 
@@ -190,6 +213,9 @@
     display: flex;
     flex-direction: column;
     gap: 18px;
+  }
+  .flush {
+    padding: 0;
   }
   .agenda {
     list-style: none;

@@ -11,7 +11,8 @@ describe("words", () => {
   it("names the sentence of the day", () => {
     expect(phrase({ kind: "freeFrom", from: "16:00", part: "afternoon" }, true)).toBe("Freier Nachmittag ab 16 Uhr");
     expect(phrase({ kind: "freeFrom", from: "11:00", part: "morning" }, false)).toBe("Ab 11 Uhr alles frei");
-    expect(phrase({ kind: "freeUntil", until: "15:00", part: "morning" }, false)).toBe("Vormittag frei bis 15 Uhr");
+    expect(phrase({ kind: "freeUntil", until: "12:30", part: "morning" }, false)).toBe("Vormittag frei bis 12:30 Uhr");
+    expect(phrase({ kind: "freeUntil", until: "18:00", part: "morning" }, false)).toBe("Frei bis 18 Uhr");
     expect(phrase({ kind: "busy" }, true)).toBe("Kaum Luft heute");
     expect(phrase({ kind: "dayOver" }, true)).toBe("");
   });

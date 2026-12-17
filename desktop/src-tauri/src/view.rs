@@ -128,10 +128,21 @@ impl Data {
             .unwrap_or(day);
         let week = (0..7)
             .filter_map(|i| week_start.checked_add_days(Days::new(i)))
-            .map(|d| WeekDayDto {
-                date: d.to_string(),
-                free_percent: sun_day(d, self.frame, now, &self.occurrences).free_percent,
-                open: day_view(d, now, &self.occurrences, &preps).open_count(),
+            .map(|d| {
+                let v = day_view(d, now, &self.occurrences, &preps);
+                WeekDayDto {
+                    date: d.to_string(),
+                    sun: SunDto::of(&sun_day(d, self.frame, now, &self.occurrences)),
+                    open: v.open_count(),
+                    agenda: v
+                        .agenda
+                        .iter()
+                        .map(|a| match a.when {
+                            When::AllDay => a.title.clone(),
+                            When::Timed { start, .. } => format!("{} {}", hhmm(start), a.title),
+                        })
+                        .collect(),
+                }
             })
             .collect();
         DayDto {
@@ -181,17 +192,7 @@ impl Data {
                 })
                 .collect(),
             open: view.open_count(),
-            sun: SunDto {
-                frame_start: minutes(sun.frame.start),
-                frame_end: minutes(sun.frame.end),
-                busy: sun
-                    .busy
-                    .iter()
-                    .map(|s| [minutes(s.start), minutes(s.end)])
-                    .collect(),
-                free_percent: sun.free_percent,
-                phrase: PhraseDto::of(sun.phrase),
-            },
+            sun: SunDto::of(&sun),
         }
     }
 }
@@ -236,8 +237,10 @@ pub struct DayDto {
 #[serde(rename_all = "camelCase")]
 struct WeekDayDto {
     date: String,
-    free_percent: i64,
+    sun: SunDto,
     open: usize,
+    /// The day's appointments as one line each (`10:00 Projekt-Sync`), for the tooltip.
+    agenda: Vec<String>,
 }
 
 /// `null` for all day, else start and end as `HH:MM`.
@@ -338,6 +341,22 @@ struct SunDto {
     busy: Vec<[u32; 2]>,
     free_percent: i64,
     phrase: PhraseDto,
+}
+
+impl SunDto {
+    fn of(sun: &daylet_core::SunDay) -> Self {
+        Self {
+            frame_start: minutes(sun.frame.start),
+            frame_end: minutes(sun.frame.end),
+            busy: sun
+                .busy
+                .iter()
+                .map(|s| [minutes(s.start), minutes(s.end)])
+                .collect(),
+            free_percent: sun.free_percent,
+            phrase: PhraseDto::of(sun.phrase),
+        }
+    }
 }
 
 #[derive(Serialize)]

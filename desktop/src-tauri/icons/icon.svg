@@ -1,7 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Daylet: gold tile (tray style A, as Tasqlet and Maillet), the sun rising over a line: the day
+       begins; the line echoes the stroke under "DAY" in the logo. -->
   <rect x="32" y="32" width="448" height="448" rx="104" fill="#c97b08"/>
-  <circle cx="256" cy="256" r="76" fill="none" stroke="#fff8ec" stroke-width="36"/>
-  <g stroke="#fff8ec" stroke-width="36" stroke-linecap="round">
-    <path d="M256 92v34M256 386v34M92 256h34M386 256h34M140 140l24 24M348 348l24 24M140 372l24-24M348 164l24-24"/>
+  <g fill="none" stroke="#fff8ec" stroke-width="36" stroke-linecap="round">
+    <path d="M120 322H392"/>
+    <path d="M180 322A76 76 0 0 1 332 322"/>
+    <path d="M361.7 261.0 L391.1 244.0 M317.0 216.3 L334.0 186.9 M256.0 200.0 L256.0 166.0 M195.0 216.3 L178.0 186.9 M150.3 261.0 L120.9 244.0" stroke-width="34"/>
   </g>
 </svg>

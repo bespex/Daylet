@@ -11,13 +11,69 @@ const snapshot: Day = {
   today: TODAY,
   weekNumber: 51,
   week: [
-    { date: "2026-12-14", freePercent: 100, open: 0 },
-    { date: "2026-12-15", freePercent: 100, open: 0 },
-    { date: "2026-12-16", freePercent: 86, open: 3 },
-    { date: "2026-12-17", freePercent: 96, open: 1 },
-    { date: "2026-12-18", freePercent: 33, open: 1 },
-    { date: "2026-12-19", freePercent: 73, open: 1 },
-    { date: "2026-12-20", freePercent: 100, open: 1 },
+    {
+      date: "2026-12-14",
+      sun: { frameStart: 420, frameEnd: 1320, busy: [], freePercent: 100, phrase: { kind: "wholeDay" } },
+      open: 0,
+      agenda: [],
+    },
+    {
+      date: "2026-12-15",
+      sun: { frameStart: 420, frameEnd: 1320, busy: [], freePercent: 100, phrase: { kind: "wholeDay" } },
+      open: 0,
+      agenda: [],
+    },
+    {
+      date: "2026-12-16",
+      sun: {
+        frameStart: 420,
+        frameEnd: 1320,
+        busy: [
+          [600, 660],
+          [870, 930],
+        ],
+        freePercent: 86,
+        phrase: { kind: "freeFrom", from: "15:30", part: "afternoon" },
+      },
+      open: 3,
+      agenda: ["10:00 Projekt-Sync", "14:30 Zahnarzt"],
+    },
+    {
+      date: "2026-12-17",
+      sun: { frameStart: 420, frameEnd: 1320, busy: [[960, 990]], freePercent: 96, phrase: { kind: "mostlyFree" } },
+      open: 1,
+      agenda: ["Müllabfuhr (Restmüll)", "16:00 Kurzes Telefonat"],
+    },
+    {
+      date: "2026-12-18",
+      sun: {
+        frameStart: 420,
+        frameEnd: 1320,
+        busy: [[510, 1110]],
+        freePercent: 33,
+        phrase: { kind: "freeFrom", from: "18:30", part: "evening" },
+      },
+      open: 1,
+      agenda: ["08:30 Kurzreise nach Hamburg"],
+    },
+    {
+      date: "2026-12-19",
+      sun: {
+        frameStart: 420,
+        frameEnd: 1320,
+        busy: [[1080, 1320]],
+        freePercent: 73,
+        phrase: { kind: "freeUntil", until: "18:00", part: "morning" },
+      },
+      open: 1,
+      agenda: ["18:00 Leas Geburtstag"],
+    },
+    {
+      date: "2026-12-20",
+      sun: { frameStart: 420, frameEnd: 1320, busy: [], freePercent: 100, phrase: { kind: "wholeDay" } },
+      open: 1,
+      agenda: [],
+    },
   ],
   agenda: [
     { title: "Projekt-Sync", slot: { start: "10:00", end: "11:00" }, past: true },
@@ -121,12 +177,16 @@ export function day(date?: string): Day {
   const copy: Day = structuredClone(snapshot);
   if (!date || date === TODAY) return copy;
   const entry = copy.week.find((d) => d.date === date);
+  if (entry) {
+    copy.sun = structuredClone(entry.sun);
+    copy.open = 0;
+  }
   copy.date = date;
   copy.agenda = [];
   copy.due = [];
   copy.open = 0;
   copy.ahead = copy.ahead.filter((g) => g.date > date);
-  copy.sun = { ...copy.sun, busy: [], freePercent: entry?.freePercent ?? 100, phrase: { kind: "wholeDay" } };
+  if (!entry) copy.sun = { ...copy.sun, busy: [], freePercent: 100, phrase: { kind: "wholeDay" } };
   return copy;
 }
 

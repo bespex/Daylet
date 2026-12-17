@@ -59,7 +59,10 @@ export function phrase(p: Phrase, today: boolean): string {
       if (p.part === "evening") return `Freier Abend ab ${clock(p.from)} Uhr`;
       return `Ab ${clock(p.from)} Uhr alles frei`;
     case "freeUntil":
-      return p.part === "morning" ? `Vormittag frei bis ${clock(p.until)} Uhr` : `Frei bis ${clock(p.until)} Uhr`;
+      // "Vormittag" only when it is one: free until early afternoon at most
+      return p.part === "morning" && p.until <= "13:00"
+        ? `Vormittag frei bis ${clock(p.until)} Uhr`
+        : `Frei bis ${clock(p.until)} Uhr`;
     case "freeBetween":
       return `Frei von ${clock(p.from)} bis ${clock(p.until)} Uhr`;
     case "busy":

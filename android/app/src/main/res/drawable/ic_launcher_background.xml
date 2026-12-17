@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Daylet's sun gold (app-beschreibung.md §7, light). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="#C97B08" />
+</shape>

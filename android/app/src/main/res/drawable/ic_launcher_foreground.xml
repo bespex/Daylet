@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The desktop's mark (desktop/src-tauri/icons/icon.svg): the sun rising over a line,
+     scaled from its 512 grid into the 66 dp safe zone of an adaptive icon (as Tasqlet). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.16" android:scaleY="0.16" android:translateX="13.04" android:translateY="13.04">
+        <path android:strokeColor="#FFF8EC" android:strokeWidth="36" android:strokeLineCap="round"
+            android:pathData="M120,322 H392" />
+        <path android:strokeColor="#FFF8EC" android:strokeWidth="36" android:strokeLineCap="round"
+            android:pathData="M180,322 A76,76 0 0 1 332,322" />
+        <path android:strokeColor="#FFF8EC" android:strokeWidth="34" android:strokeLineCap="round"
+            android:pathData="M361.7,261.0 L391.1,244.0 M317.0,216.3 L334.0,186.9 M256.0,200.0 L256.0,166.0 M195.0,216.3 L178.0,186.9 M150.3,261.0 L120.9,244.0" />
+    </group>
+</vector>

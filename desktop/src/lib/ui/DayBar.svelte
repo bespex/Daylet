@@ -5,7 +5,19 @@
   import type { Day } from "../types";
   import { dayOfMonth, weekday } from "../words";
 
-  let { day, onselect }: { day: Day; onselect: (date: string) => void } = $props();
+  let {
+    day,
+    week = false,
+    onselect,
+    onstep,
+    onweek,
+  }: {
+    day: Day;
+    week?: boolean;
+    onselect: (date: string) => void;
+    onstep: (date: string) => void;
+    onweek: () => void;
+  } = $props();
 
   function shift(date: string, days: number): string {
     const [y, m, d] = date.split("-").map(Number);
@@ -19,15 +31,23 @@
     class="step"
     title="Vorige Woche"
     aria-label="Vorige Woche"
-    onclick={() => onselect(shift(day.week[0].date, -7))}
+    onclick={() => onstep(shift(day.week[0].date, -7))}
   >
     ‹
   </button>
-  <span class="kw">KW {day.weekNumber}</span>
+  <button
+    class="kw"
+    class:on={week}
+    aria-pressed={week}
+    title={week ? "Zurück zum Tag" : "Ganze Woche ansehen"}
+    onclick={onweek}
+  >
+    KW {day.weekNumber}
+  </button>
   {#each day.week as d (d.date)}
     <button
       class="day"
-      class:selected={d.date === day.date}
+      class:selected={!week && d.date === day.date}
       class:today={d.date === day.today}
       class:past={d.date < day.today}
       onclick={() => onselect(d.date)}
@@ -37,14 +57,14 @@
         {weekday(d.date)}{#if d.open > 0}<i class="dot" aria-label="Schatten"></i>{/if}
       </span>
       <span class="num">{dayOfMonth(d.date)}</span>
-      <span class="sun" style:width={`${Math.max(25, d.freePercent)}%`}></span>
+      <span class="sun" style:width={`${Math.max(25, d.sun.freePercent)}%`}></span>
     </button>
   {/each}
   <button
     class="step"
     title="Nächste Woche"
     aria-label="Nächste Woche"
-    onclick={() => onselect(shift(day.week[0].date, 7))}
+    onclick={() => onstep(shift(day.week[0].date, 7))}
   >
     ›
   </button>
@@ -60,7 +80,20 @@
     font-size: 11px;
     font-weight: 600;
     color: var(--sx-ink-2);
-    margin: 0 6px 0 2px;
+    margin: 0 4px 0 0;
+    padding: 4px 6px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: none;
+    cursor: pointer;
+    border-radius: var(--sx-radius-s) var(--sx-radius-s) 0 0;
+  }
+  .kw:hover {
+    background: var(--sx-hover);
+  }
+  .kw.on {
+    color: var(--sx-ink);
+    border-bottom-color: var(--sx-accent);
   }
   .step {
     border: 0;
