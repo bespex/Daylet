@@ -1,0 +1,28 @@
+{
+  "id": "venus",
+  "name": {
+    "de": "Venus",
+    "en": "Venus"
+  },
+  "scheme": "dark",
+  "bg": "#17152a",
+  "fg": "#ebe3d4",
+  "accent": "#f2b33d",
+  "onAccent": "#17152a",
+  "accentSoft": "#3b2d18",
+  "ok": "#6fcf97",
+  "warn": "#ff8f5a",
+  "danger": "#ff6b81",
+  "info": "#7cb7ff",
+  "ai": "#c3a6ff",
+  "done": "#4fd6c4",
+  "tint": "#5b4f8a",
+  "surfaces": {
+    "panel": "#1d1a33",
+    "raised": "#25213f",
+    "field": "#121022",
+    "hover": "#2a2545",
+    "line": "#332e4f",
+    "overlay": "#27233f"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "id": "sonne",
+  "name": { "de": "Sonne", "en": "Sun" },
+  "scheme": "light",
+  "bg": "#fdf8ee",
+  "fg": "#33281d",
+  "accent": "#bb7700",
+  "onAccent": "#2a1f12",
+  "ok": "#3a7d44",
+  "warn": "#c4420e",
+  "danger": "#b0204f",
+  "info": "#2f6db5",
+  "ai": "#7a4fc2",
+  "done": "#0f7b74",
+  "tint": "#c9a46a",
+  "surfaces": {
+    "panel": "#f7eedd",
+    "raised": "#fffcf5",
+    "field": "#fffdf8",
+    "hover": "#f3e8d3",
+    "line": "#eadcc4"
+  }
+}

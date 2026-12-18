@@ -230,7 +230,7 @@ fun Fill(text: String, onClick: () -> Unit, enabled: Boolean = true) {
         Modifier
             .heightIn(min = 40.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(if (enabled) p.accent else p.lineStrong)
+            .background(if (enabled) p.accentFill else p.lineStrong)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,

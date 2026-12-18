@@ -21,8 +21,11 @@ Icon: `src-tauri/icons/icon.svg` (aufgehende Sonne über einer Linie); die PNGs 
   `src/lib/backend.ts`; jede Funktion dort hat einen Mock (`src/lib/mock.ts`) für die
   Browser-Vorschau.
 - Der Kern sagt, *was* etwas ist (Art des Satzes, Hinweis); den Wortlaut bildet `src/lib/words.ts`.
-- Farben und Stil nur über die Rollen `--sx-*` aus `@bespex/themes` (kit); eigene Variable nur
-  `--dl-shadow` (kühles Grau des Schattens).
+- Farben und Stil nur über die Rollen `--sx-*` aus `@bespex/themes` (kit); eigene Variablen nur
+  `--dl-shadow` (kühles Grau des Schattens) und `--dl-busy` (Termine im Sonnenbalken).
+- Die Themes **Sonne** (hell) und **Venus** (dunkel) stehen in `themes/*.json`; `node tools/themes.mjs`
+  prüft sie mit den Regeln des Kits und schreibt `src/themes.css` und die Handy-Farben
+  (`../android/.../Palette.gen.kt`). Später wandern sie ins Kit.
 - Vorlagen aus `../../Tasqlet/desktop` (Tray, Popover, Logo) übernehmen statt neu erfinden.
 - Code, Kommentare, Commits: Englisch. Konzept und Gespräch: Deutsch.
 - Commits ohne KI-Hinweise (kein `Co-Authored-By`, kein „Generated with“).

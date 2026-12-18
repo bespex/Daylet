@@ -40,7 +40,7 @@
     position: absolute;
     top: 0;
     bottom: 0;
-    background: color-mix(in srgb, var(--sx-accent) 55%, var(--sx-ink));
+    background: var(--dl-busy);
   }
   .past .busy {
     background: var(--sx-ink-3);
