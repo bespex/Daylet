@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -46,8 +48,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// The sub-views of the menu (app-beschreibung.md §8) and the search. Verbindungen and
-// Einstellungen are placeholders until the calendar and the theme come; Typen & Katalog works.
+// The sub-views of the menu (app-beschreibung.md §8) and the search. Verbindungen shows the phone's
+// calendars to choose from (the CalDAV account for Daylet's own list follows); Einstellungen is a
+// placeholder until the theme comes; Typen & Katalog works.
 
 /** "nur hier" or "alle Geräte": where a setting applies. */
 @Composable
@@ -87,17 +90,58 @@ private fun Body(text: String, quiet: Boolean = false) {
 }
 
 @Composable
-fun ConnectionsPage() {
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        HorizontalDivider(color = dl.line)
-        Section("Konto", shared = false) {
-            Body(
-                "Noch keine Verbindung: Daylet zeigt Beispieldaten. Kalender und Kontakte kommen später vom " +
-                    "Handy (DAVx⁵), die eigene Daylet-Liste über CalDAV.",
-            )
+fun ConnectionsPage(model: DayletModel) {
+    val p = dl
+    LaunchedEffect(Unit) { model.loadCalendars() }
+    val calendars = model.calendars?.calendars.orEmpty()
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = PaddingValues(bottom = 48.dp)) {
+        item {
+            HorizontalDivider(color = p.line)
+            Section("Termine und Geburtstage", shared = false) {
+                when {
+                    !model.usesPhone -> Body("Daylets Daten ließen sich nicht öffnen: Daylet zeigt Beispieldaten.")
+                    model.access == false -> {
+                        Body("Daylet darf Kalender und Kontakte des Handys noch nicht lesen.")
+                        Spacer(Modifier.height(12.dp))
+                        Fill("Zugriff erlauben", LocalAskAccess.current)
+                    }
+                    else -> Body(
+                        "Aus den Kalendern und Kontakten des Handys, etwa von DAVx⁵ abgeglichen. Daylet liest " +
+                            "nur und ändert dort nichts.",
+                    )
+                }
+            }
+            Section("Daylet-Liste", shared = false) {
+                Body("Der Abgleich mit dem Desktop über CalDAV folgt. Bis dahin bleibt alles auf dem Handy.", quiet = true)
+            }
         }
-        Section("Kalender, die zählen", shared = true) {
-            Body("Erscheint, sobald Kalender da sind.", quiet = true)
+        item {
+            Section("Kalender, die zählen", shared = true) {
+                if (calendars.isEmpty()) Body("Keine Kalender gefunden.", quiet = true)
+            }
+        }
+        items(calendars, key = { it.address }) { c ->
+            CalendarRow(c) { model.choose(c.address, !c.chosen) }
+        }
+    }
+}
+
+/** One calendar with its colour, name and account, and whether it counts. */
+@Composable
+private fun CalendarRow(c: PhoneCalendar, onToggle: () -> Unit) {
+    val p = dl
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Check(c.chosen, c.name, onToggle)
+        Box(
+            Modifier
+                .padding(end = 10.dp)
+                .size(10.dp)
+                .clip(RoundedCornerShape(50))
+                .background(c.color?.let { Color(it.toInt()) } ?: p.ink3),
+        )
+        Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+            Text(c.name, fontSize = 15.sp, color = if (c.chosen) p.ink else p.ink3)
+            if (c.account.isNotEmpty()) Text(c.account, fontSize = 12.sp, color = p.ink3)
         }
     }
 }

@@ -6,18 +6,6 @@
 <!-- Fragestellungen, offene Entscheidungen, notwendige Abklärungen -->
 
 ## Aufgaben
-- [ ] T6 Android: Kalender und Kontakte des Handys lesen (Stufe „Allein“)
-  - Warum: Das Handy zeigt bisher nur Beispieldaten.
-  - Fertig, wenn: Nach erteilter Berechtigung die echten Termine und Geburtstage im Tag stehen und
-    Haken im lokalen Speicher erhalten bleiben.
-  - [ ] Berechtigungen `READ_CALENDAR`, `READ_CONTACTS`, freundliche Ablehnung
-  - [ ] Vorkommen aus `CalendarContract.Instances`, UID aus `Events.UID_2445`, Ersatz über Titel und
-    Beginn ohne UID (§3.4)
-  - [ ] Geburtstage aus `ContactsContract` (Typ 3), vCard-UID aus `RawContacts.SYNC1`; einen
-    Geburtstagskalender vom Server ausblenden
-  - [ ] Kalender wählen („welche Kalender zählen“), Adresse der Sammlung aus `CAL_SYNC1` merken
-  - [ ] Kotlin liest nur roh und übergibt an den Kern; Erkennung und Ansicht bleiben in Rust
-  - Siehe: umsetzung.md#32-android-kalender-des-handys-caldav-für-den-abgleich
 - [ ] T7 CalDAV-Client `daylet-dav`
   - Warum: Grundlage für den Abgleich auf beiden Geräten.
   - Fertig, wenn: Erkennung aus der Adresse, beide Listen anlegen oder auswählen (Pfad merken),

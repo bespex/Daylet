@@ -5,6 +5,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import eu.spex.daylet.core.Daylet
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -111,6 +115,8 @@ data class Suggestion(
 
 @Serializable
 data class Day(
+    /** Where the events come from: `example` or `phone`. */
+    val source: String = "example",
     val date: String,
     val today: String,
     val weekNumber: Int,
@@ -128,6 +134,19 @@ data class EventType(val id: String, val name: String, val cues: List<String>, v
 
 @Serializable
 data class Types(val own: List<EventType>, val catalog: List<EventType>)
+
+/** A calendar of the phone and whether it counts (*Kalender, die zählen*). */
+@Serializable
+data class PhoneCalendar(
+    val address: String,
+    val name: String,
+    val account: String = "",
+    val color: Long? = null,
+    val chosen: Boolean,
+)
+
+@Serializable
+data class Calendars(val source: String, val calendars: List<PhoneCalendar>)
 
 private val json = Json {
     classDiscriminator = "kind"
@@ -167,9 +186,48 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
 
     private var viewed: String? = null
 
+    /** Whether the events come from the phone (not the example in memory). */
+    val usesPhone get() = openError == null
+
+    /** Whether Daylet may read calendars and contacts; `null` until asked. */
+    var access by mutableStateOf<Boolean?>(null)
+        private set
+    var calendars by mutableStateOf<Calendars?>(null)
+        private set
+
     init {
         load()
         openError?.let { error = it }
+    }
+
+    /**
+     * Read the phone's calendars and contacts anew (at start, when the app comes back, after the
+     * permission was granted). Reading happens off the main thread.
+     */
+    fun refreshPhone() {
+        if (!usesPhone) return
+        val app = getApplication<Application>()
+        access = hasPhoneAccess(app)
+        viewModelScope.launch {
+            try {
+                val phone = withContext(Dispatchers.IO) { readPhone(app) }
+                attempt {
+                    core.setPhone(phone)
+                    load()
+                    loadCalendars()
+                }
+            } catch (e: Exception) {
+                error = e.message ?: e.toString()
+            }
+        }
+    }
+
+    fun loadCalendars() = attempt { calendars = json.decodeFromString<Calendars>(core.calendars()) }
+
+    fun choose(address: String, chosen: Boolean) = attempt {
+        core.chooseCalendar(address, chosen)
+        loadCalendars()
+        load()
     }
 
     private fun attempt(block: () -> Unit) {

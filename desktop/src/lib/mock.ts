@@ -8,6 +8,7 @@ import type { Day, EventType, TypeEdit, Types } from "./types";
 const TODAY = "2026-12-16";
 
 const snapshot: Day = {
+  source: "example",
   date: TODAY,
   today: TODAY,
   weekNumber: 51,

@@ -316,6 +316,7 @@ dependencies = [
  "daylet-core",
  "daylet-store",
  "serde",
+ "serde_json",
 ]
 
 [[package]]

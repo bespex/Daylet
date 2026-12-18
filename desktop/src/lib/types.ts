@@ -32,6 +32,8 @@ export interface Sun {
 }
 
 export interface Day {
+  /** Where the events come from. */
+  source: "example" | "phone";
   date: string;
   today: string;
   weekNumber: number;

@@ -11,10 +11,8 @@ repository.workspace = true
 [dependencies]
 daylet-core = { path = "../daylet-core" }
 daylet-store = { path = "../daylet-store" }
-chrono = { version = "0.4", default-features = false, features = ["std"] }
+chrono = { version = "0.4", default-features = false, features = ["std", "serde"] }
 serde = { version = "1", features = ["derive"] }
-
-[dev-dependencies]
 serde_json = "1"
 
 [lints]

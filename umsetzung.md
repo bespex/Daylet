@@ -266,6 +266,9 @@ Wie in der Vision entschieden, zuerst Bedienung, dann Technik. Für die Technik:
    wird als `VTODO` geschrieben und gelesen (`Record::to_ics`, `from_ics`, mit `calcard`); die
    `UID` ist `daylet-<Art>-<Id>`, Namen ohne Daylet-Block gehören anderen Apps. Plan: `ROADMAP.md`.
 6. **Android:** Kalender des Handys (Stufe „Allein“), danach Abgleich über CalDAV und Kopplung.
+   *Stand 2026-12-18:* Stufe „Allein“ läuft (siehe `android/CLAUDE.md`), im Emulator geprüft, mit
+   DAVx⁵ am Handy noch nicht. Ein verschobenes Vorkommen einer Serie gilt als eigenes Vorkommen an
+   seinem neuen Tag; mehrtägige Termine stehen nur an ihrem ersten Tag.
 7. **Typ-Katalog** in `bespex/Data`, Übergabe an Tasqlet, später das Widget.
 
 ## 5. Offene Fragen

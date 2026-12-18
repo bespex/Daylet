@@ -2,8 +2,9 @@
 //! day with its week, the suggestion card and the types. The desktop hands it to its webview, the
 //! Android app gets it through `android/ffi`, so both show the same and behave the same.
 //!
-//! Until the calendar is connected (umsetzung.md step 4) the events are the example of the click
-//! dummy, placed around today. What the user adds and changes (preparations, own types, ignored
+//! The events are either the example of the click dummy, placed around today (the desktop until
+//! its CalDAV client comes, umsetzung.md step 4), or what the phone's calendars and contacts hold
+//! ([`phone`], set by the Android app). What the user adds and changes (preparations, own types, ignored
 //! suggestions) is kept in `daylet-store` when the app opens one ([`Data::open`]), else in memory
 //! ([`Data::example`], the browser preview and tests). The rules are in `daylet-core`; this crate
 //! only assembles and translates.
@@ -14,12 +15,25 @@ use std::sync::Mutex;
 
 use chrono::{Days, NaiveDate, NaiveDateTime, NaiveTime, Timelike};
 use daylet_core::{
-    AheadHint, Cue, DayFrame, EventType, Lead, Occurrence, OccurrenceKey, Origin, PartOfDay,
-    Phrase, Preparation, Reason, TypePreparation, When, accept, day_view, offers_type, suggestions,
+    AheadHint, Cue, EventType, Lead, Occurrence, OccurrenceKey, Origin, PartOfDay, Phrase,
+    Preparation, Reason, TypePreparation, When, accept, day_view, offers_type, suggestions,
     sun_day, type_from_event, types::preparation_id,
 };
-use daylet_store::{Kind, Record, Store, dismissed_id};
+use daylet_store::{Kind, Record, Settings, Store, dismissed_id};
 use serde::{Deserialize, Serialize};
+
+pub mod phone;
+
+use phone::{PhoneCalendar, PhoneData};
+
+/// Where the events come from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Events {
+    /// The example of the click dummy around today.
+    Example,
+    /// The phone's calendars and contacts, handed over with [`Data::set_phone`].
+    Phone,
+}
 
 /// The key of an occurrence from its UID and day (`YYYY-MM-DD`), as the frontends send it.
 pub fn key(uid: impl Into<String>, date: &str) -> Result<OccurrenceKey, String> {
@@ -33,13 +47,17 @@ pub fn parse_date(date: &str) -> Result<NaiveDate, String> {
 
 /// Occurrences and what Daylet keeps about them.
 pub struct Data {
-    occurrences: Vec<Occurrence>,
     state: Mutex<State>,
-    frame: DayFrame,
 }
 
-/// What the user changes: preparations, own types, ignored suggestions. The catalog is read-only.
+/// The events and what the user changes: preparations, own types, ignored suggestions, shared
+/// settings. The catalog is read-only.
 struct State {
+    events: Events,
+    occurrences: Vec<Occurrence>,
+    /// What the phone handed over last; kept to choose calendars anew.
+    phone: PhoneData,
+    settings: Settings,
     preparations: Vec<Preparation>,
     types: Vec<EventType>,
     catalog: Vec<EventType>,
@@ -246,28 +264,36 @@ impl Data {
             ),
         ];
         Self {
-            occurrences,
             state: Mutex::new(State {
+                events: Events::Example,
+                occurrences,
+                phone: PhoneData::default(),
+                settings: Settings::default(),
                 preparations,
                 types,
                 catalog,
                 dismissed: HashSet::new(),
                 store: None,
             }),
-            frame: DayFrame::default(),
         }
     }
 
-    /// The data kept in the database in `dir`. At the very first start the example's preparations
-    /// and types are placed there (not queued for sync); entries of past days are dropped.
-    pub fn open(dir: &Path, today: NaiveDate) -> Result<Self, String> {
-        Self::with_store(Store::open_in(dir)?, today)
+    /// The data kept in the database in `dir`, over the given events. At the very first start the
+    /// example's types are placed there, with the example events also its preparations (neither
+    /// queued for sync); entries of past days are dropped.
+    pub fn open(dir: &Path, today: NaiveDate, events: Events) -> Result<Self, String> {
+        Self::with_store(Store::open_in(dir)?, today, events)
     }
 
     /// Like [`Data::open`] over a given store.
-    pub fn with_store(store: Store, today: NaiveDate) -> Result<Self, String> {
+    pub fn with_store(store: Store, today: NaiveDate, events: Events) -> Result<Self, String> {
         let mut data = Self::example(today);
         let st = data.state.get_mut().unwrap_or_else(|e| e.into_inner());
+        if events == Events::Phone {
+            st.events = Events::Phone;
+            st.occurrences.clear();
+            st.preparations.clear();
+        }
         if store.meta("seeded")?.is_none() {
             if store.is_empty()? {
                 for p in &st.preparations {
@@ -289,7 +315,7 @@ impl Data {
                 Record::Dismissed(k) => {
                     st.dismissed.insert(k);
                 }
-                Record::Settings(s) => data.frame = s.frame,
+                Record::Settings(s) => st.settings = s,
             }
         }
         st.store = Some(store);
@@ -300,22 +326,86 @@ impl Data {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn occurrence(&self, key: &OccurrenceKey) -> Result<&Occurrence, String> {
-        self.occurrences
+    fn occurrence(&self, key: &OccurrenceKey) -> Result<Occurrence, String> {
+        self.state()
+            .occurrences
             .iter()
             .find(|o| &o.key == key)
+            .cloned()
             .ok_or_else(|| format!("unknown event {}@{}", key.uid, key.day))
     }
 
     /// Open preparations under *Heute* today: the dot on the tray icon.
     pub fn open_today(&self, now: NaiveDateTime) -> usize {
-        day_view(
-            now.date(),
-            now,
-            &self.occurrences,
-            &self.state().preparations,
-        )
-        .open_count()
+        let st = self.state();
+        day_view(now.date(), now, &st.occurrences, &st.preparations).open_count()
+    }
+
+    /// What the phone's calendars and contacts hold now (JSON of [`PhoneData`]); replaces the
+    /// events if they come from the phone.
+    pub fn set_phone(&self, json: &str) -> Result<(), String> {
+        let phone: PhoneData = serde_json::from_str(json).map_err(|e| e.to_string())?;
+        let mut st = self.state();
+        if st.events != Events::Phone {
+            return Err("the events do not come from the phone".into());
+        }
+        st.occurrences = phone.occurrences(&st.settings.calendars);
+        st.phone = phone;
+        Ok(())
+    }
+
+    /// The calendars there are and whether each counts.
+    pub fn calendars(&self) -> CalendarsDto {
+        let st = self.state();
+        let chosen = &st.settings.calendars;
+        CalendarsDto {
+            source: source_name(st.events),
+            calendars: st
+                .phone
+                .calendars
+                .iter()
+                .map(|c| CalendarDto {
+                    chosen: chosen.is_empty() || chosen.contains(&c.address),
+                    calendar: c.clone(),
+                })
+                .collect(),
+        }
+    }
+
+    /// Let a calendar count or not (*Kalender, die zählen*, shared by both devices).
+    pub fn choose_calendar(&self, address: &str, chosen: bool) -> Result<(), String> {
+        let mut st = self.state();
+        let all: Vec<String> = st
+            .phone
+            .calendars
+            .iter()
+            .map(|c| c.address.clone())
+            .collect();
+        let mut list = if st.settings.calendars.is_empty() {
+            all.clone()
+        } else {
+            st.settings.calendars.clone()
+        };
+        list.retain(|a| a != address);
+        if chosen {
+            list.push(address.to_string());
+        }
+        if list.is_empty() {
+            return Err("at least one calendar must count".into());
+        }
+        // all of them again: keep it open for calendars yet to come
+        let settings = Settings {
+            calendars: if all.iter().all(|a| list.contains(a)) {
+                Vec::new()
+            } else {
+                list
+            },
+            ..st.settings.clone()
+        };
+        st.save(Record::Settings(settings.clone()))?;
+        st.occurrences = st.phone.occurrences(&settings.calendars);
+        st.settings = settings;
+        Ok(())
     }
 
     pub fn preparation(
@@ -338,7 +428,7 @@ impl Data {
         let st = self.state();
         suggestions(
             today,
-            &self.occurrences,
+            &st.occurrences,
             &st.preparations,
             &st.types,
             &st.dismissed,
@@ -401,7 +491,7 @@ impl Data {
 
     /// *Als Typ merken*.
     pub fn learn_type(&self, key: &OccurrenceKey) -> Result<(), String> {
-        let occ = self.occurrence(key)?.clone();
+        let occ = self.occurrence(key)?;
         let mut st = self.state();
         let id = st.new_id("t");
         let learned = type_from_event(id, &occ, &st.preparations);
@@ -480,18 +570,19 @@ impl Data {
         let suggestion = self.suggestion(now.date()).map(|s| SuggestionDto::of(&s));
         let st = self.state();
         let preps = &st.preparations;
-        let view = day_view(day, now, &self.occurrences, preps);
-        let sun = sun_day(day, self.frame, now, &self.occurrences);
+        let (occurrences, frame) = (&st.occurrences, st.settings.frame);
+        let view = day_view(day, now, occurrences, preps);
+        let sun = sun_day(day, frame, now, occurrences);
         let week_start = day
             .checked_sub_days(Days::new(day.weekday_from_monday()))
             .unwrap_or(day);
         let week = (0..7)
             .filter_map(|i| week_start.checked_add_days(Days::new(i)))
             .map(|d| {
-                let v = day_view(d, now, &self.occurrences, preps);
+                let v = day_view(d, now, occurrences, preps);
                 WeekDayDto {
                     date: d.to_string(),
-                    sun: SunDto::of(&sun_day(d, self.frame, now, &self.occurrences)),
+                    sun: SunDto::of(&sun_day(d, frame, now, occurrences)),
                     open: v.open_count(),
                     agenda: v
                         .agenda
@@ -505,6 +596,7 @@ impl Data {
             })
             .collect();
         DayDto {
+            source: source_name(st.events),
             date: day.to_string(),
             today: now.date().to_string(),
             week_number: chrono::Datelike::iso_week(&day).week(),
@@ -535,8 +627,7 @@ impl Data {
                 .iter()
                 .map(|g| AheadDto {
                     uid: g.occurrence.uid.clone(),
-                    learn: self
-                        .occurrences
+                    learn: occurrences
                         .iter()
                         .find(|o| o.key == g.occurrence)
                         .is_some_and(|o| offers_type(o, preps, &st.types)),
@@ -587,6 +678,8 @@ fn hhmm(t: NaiveTime) -> String {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DayDto {
+    /// Where the events come from: `example` or `phone`.
+    pub source: &'static str,
     pub date: String,
     pub today: String,
     pub week_number: u32,
@@ -692,6 +785,27 @@ impl HintDto {
             },
         }
     }
+}
+
+fn source_name(events: Events) -> &'static str {
+    match events {
+        Events::Example => "example",
+        Events::Phone => "phone",
+    }
+}
+
+/// The calendars for *Kalender, die zählen*.
+#[derive(Serialize)]
+pub struct CalendarsDto {
+    pub source: &'static str,
+    pub calendars: Vec<CalendarDto>,
+}
+
+#[derive(Serialize)]
+pub struct CalendarDto {
+    #[serde(flatten)]
+    pub calendar: PhoneCalendar,
+    pub chosen: bool,
 }
 
 fn lead_name(lead: Lead) -> &'static str {
@@ -967,7 +1081,7 @@ mod tests {
         let noon = today.and_hms_opt(12, 0, 0).unwrap();
         let dir = std::env::temp_dir().join(format!("daylet-view-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let first = Data::open(&dir, today).unwrap();
+        let first = Data::open(&dir, today, Events::Example).unwrap();
         // the example was placed, but is nothing to sync
         assert_eq!(first.open_today(noon), 3);
         let id = first.day(today, noon).due[0].id.clone();
@@ -979,7 +1093,7 @@ mod tests {
             .unwrap();
         drop(first);
 
-        let again = Data::open(&dir, today).unwrap();
+        let again = Data::open(&dir, today, Events::Example).unwrap();
         assert_eq!(again.open_today(noon), 2);
         assert_eq!(
             again.suggestion(today).unwrap().title,
@@ -993,12 +1107,60 @@ mod tests {
 
         // the next day the entries of the past day are gone, the example is not placed again
         let tomorrow = today.succ_opt().unwrap();
-        let later = Data::open(&dir, tomorrow).unwrap();
+        let later = Data::open(&dir, tomorrow, Events::Example).unwrap();
         let st = later.state();
         assert!(st.preparations.iter().all(|p| p.occurrence.day >= tomorrow));
         assert!(!st.preparations.is_empty());
         drop(st);
         drop(later);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_phone_brings_its_calendars_and_the_choice_is_kept() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 18).unwrap();
+        let noon = today.and_hms_opt(12, 0, 0).unwrap();
+        let dir = std::env::temp_dir().join(format!("daylet-phone-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let phone = r#"{"from":"2026-12-14","to":"2027-01-31",
+            "calendars":[{"address":"/dav/privat/","name":"Privat"},{"address":"android:7","name":"Arbeit"}],
+            "events":[
+              {"uid":"a1","calendar":"/dav/privat/","title":"Zahnarzt","date":"2026-12-18","start":"14:30","end":"15:30"},
+              {"uid":"w1","calendar":"android:7","title":"Projekt-Sync","date":"2026-12-18","start":"10:00","end":"11:00"}],
+            "birthdays":[{"uid":"lea","name":"Lea","date":"--12-19"}]}"#;
+
+        let data = Data::open(&dir, today, Events::Phone).unwrap();
+        // no example events and preparations, but the example's types
+        assert!(data.day(today, noon).agenda.is_empty());
+        assert_eq!(data.day(today, noon).source, "phone");
+        assert_eq!(data.types().own.len(), 4);
+        data.set_phone(phone).unwrap();
+        assert_eq!(data.day(today, noon).agenda.len(), 2);
+        // the dentist is recognised by its keyword, after it Lea as a birthday from the contacts
+        let dentist = data.suggestion(today).unwrap();
+        assert_eq!(dentist.title, "Zahnarzt");
+        data.dismiss(dentist.occurrence, true).unwrap();
+        let lea = data.suggestion(today).unwrap();
+        assert_eq!(
+            (lea.title.as_str(), lea.reason),
+            ("Lea hat Geburtstag", Reason::Contacts)
+        );
+
+        data.choose_calendar("android:7", false).unwrap();
+        assert_eq!(data.day(today, noon).agenda.len(), 1);
+        assert!(data.choose_calendar("/dav/privat/", false).is_err());
+        let cals = data.calendars().calendars;
+        assert_eq!((cals[0].chosen, cals[1].chosen), (true, false));
+        drop(data);
+
+        let again = Data::open(&dir, today, Events::Phone).unwrap();
+        again.set_phone(phone).unwrap();
+        assert_eq!(again.day(today, noon).agenda[0].title, "Zahnarzt");
+        again.choose_calendar("android:7", true).unwrap();
+        // all chosen again: stored as "all", so new calendars count too
+        assert_eq!(again.state().settings.calendars, Vec::<String>::new());
+        assert!(Data::example(today).set_phone(phone).is_err());
+        drop(again);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

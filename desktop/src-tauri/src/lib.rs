@@ -30,7 +30,7 @@ fn data_dir() -> Option<PathBuf> {
 fn open_data(today: chrono::NaiveDate) -> daylet_view::Data {
     let opened = data_dir()
         .ok_or_else(|| "no data folder".to_string())
-        .and_then(|dir| daylet_view::Data::open(&dir, today));
+        .and_then(|dir| daylet_view::Data::open(&dir, today, daylet_view::Events::Example));
     opened.unwrap_or_else(|e| {
         eprintln!("daylet: own data not available, nothing will be kept: {e}");
         daylet_view::Data::example(today)

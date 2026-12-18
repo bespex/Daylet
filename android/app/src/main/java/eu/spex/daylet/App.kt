@@ -1,10 +1,17 @@
 package eu.spex.daylet
 
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -43,6 +50,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,6 +79,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
 import java.time.LocalTime
@@ -89,10 +100,50 @@ private val TITLES = mapOf(
  */
 @Composable
 fun App(model: DayletModel = viewModel()) {
+    BackHandler(enabled = model.page != Page.Day) { model.page = Page.Day }
+
+    // Calendars and contacts: ask once at the first start, read anew whenever the app comes back.
+    // Once Android no longer asks, "Zugriff erlauben" leads to the app's system settings.
+    val context = LocalContext.current
+    var asked by rememberSaveable { mutableStateOf(false) }
+    val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        model.refreshPhone()
+    }
+    val askAccess: () -> Unit = {
+        // Android asks again after one "no"; after the second only the settings help
+        val activity = context as? Activity
+        val blocked = asked && activity != null &&
+            phonePermissions.none { activity.shouldShowRequestPermissionRationale(it) }
+        if (blocked) {
+            context.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
+            )
+        } else {
+            asked = true
+            permissions.launch(phonePermissions)
+        }
+    }
+    LaunchedEffect(Unit) {
+        // only unasked: whoever said "no" once sees the card instead of the dialog at every start
+        val activity = context as? Activity
+        val unasked = activity == null || phonePermissions.none { activity.shouldShowRequestPermissionRationale(it) }
+        if (model.usesPhone && !hasPhoneAccess(context) && unasked) askAccess()
+    }
+    LifecycleResumeEffect(Unit) {
+        model.refreshPhone()
+        onPauseOrDispose {}
+    }
+
+    CompositionLocalProvider(LocalAskAccess provides askAccess) { Frame(model) }
+}
+
+/** What leads to the system's permission dialog or settings (see [App]). */
+val LocalAskAccess = staticCompositionLocalOf<() -> Unit> { {} }
+
+@Composable
+private fun Frame(model: DayletModel) {
     val p = dl
     val page = model.page
-    BackHandler(enabled = page != Page.Day) { model.page = Page.Day }
-
     // Minutes since midnight for the line in today's bar; once a minute is enough.
     var nowMinutes by remember { mutableStateOf(minutesNow()) }
     LaunchedEffect(Unit) {
@@ -114,7 +165,7 @@ fun App(model: DayletModel = viewModel()) {
             val day = model.day
             when {
                 page == Page.Types -> TypesPage(model)
-                page == Page.Connections -> ConnectionsPage()
+                page == Page.Connections -> ConnectionsPage(model)
                 page == Page.Settings -> SettingsPage()
                 page == Page.Search -> SearchPage()
                 day != null -> DayPage(model, day, page == Page.Week, nowMinutes)
@@ -452,6 +503,11 @@ private fun DayList(model: DayletModel, day: Day) {
             .imePadding(),
         contentPadding = PaddingValues(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 96.dp),
     ) {
+        if (day.source == "phone" && model.access == false) {
+            item(key = "access") {
+                Box(Modifier.padding(end = 8.dp, bottom = 12.dp)) { AccessCard() }
+            }
+        }
         day.suggestion?.let { s ->
             item(key = "suggestion") {
                 Box(Modifier.padding(end = 8.dp, bottom = 4.dp)) {
@@ -503,7 +559,11 @@ private fun DayList(model: DayletModel, day: Day) {
             Row(Modifier.padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(6.dp).clip(CircleShape).background(p.ink3))
                 Text(
-                    "  Beispieldaten · noch kein Kalender verbunden",
+                    when {
+                        day.source == "example" -> "  Beispieldaten · noch kein Kalender verbunden"
+                        model.access == false -> "  Kein Zugriff auf Kalender und Kontakte"
+                        else -> "  Kalender und Kontakte des Handys"
+                    },
                     fontSize = 12.sp,
                     color = p.ink3,
                     modifier = Modifier.clickable { model.page = Page.Connections },
@@ -598,5 +658,31 @@ fun InlineAdd(placeholder: String = "Neue Vorbereitung …", onAdd: (String) -> 
         )
         Spacer(Modifier.width(8.dp))
         Fill("Dazu", { onAdd(text.trim()) }, enabled = text.isNotBlank())
+    }
+}
+
+/** Daylet may not read calendars and contacts yet: why it needs them, and the way there. */
+@Composable
+private fun AccessCard() {
+    val p = dl
+    val ask = LocalAskAccess.current
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(p.raised)
+            .border(1.dp, p.line, RoundedCornerShape(14.dp))
+            .padding(16.dp),
+    ) {
+        Text("Kalender und Kontakte", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = p.ink)
+        Text(
+            "Daylet liest Termine und Geburtstage vom Handy, um zu zeigen, was sie noch brauchen. " +
+                "Es ändert dort nichts.",
+            fontSize = 14.sp,
+            color = p.ink2,
+            lineHeight = 20.sp,
+            modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
+        )
+        Fill("Zugriff erlauben", ask)
     }
 }

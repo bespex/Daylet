@@ -19,13 +19,13 @@ Prüfung: Tests im Kern grün; Desktop-Vorschau und Handy behalten einen Haken n
 
 ## E2: Android allein
 
-Status: offen
+Status: in Arbeit
 
 Ziel: Das Handy zeigt die echten Termine und Geburtstage und speichert Daylets Daten lokal.
 
 Voraussetzung: E1
 
-- [ ] T6 Android: Kalender und Kontakte des Handys lesen (Stufe „Allein“)
+- [x] T6 Android: Kalender und Kontakte des Handys lesen (Stufe „Allein“)
 
 Prüfung: Auf dem Handy mit DAVx⁵ erscheinen Termine und Geburtstage ohne Doppel, ein Haken bleibt erhalten.
 

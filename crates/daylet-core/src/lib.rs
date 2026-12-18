@@ -3,16 +3,19 @@
 //! The behaviour is described in `app-beschreibung.md`, the technical plan in `umsetzung.md`
 //! (step 2: core without network). So far: occurrences and preparations with their lead time, the
 //! rule for the day on which a preparation is due ([`schedule`]) and the main view of a day
-//! ([`day`]), its sunshine ([`sun`]), and types with their suggestions ([`types`]). Search follows.
+//! ([`day`]), its sunshine ([`sun`]), types with their suggestions ([`types`]) and what the event sources
+//! deliver ([`sources`]). Search follows.
 
 pub mod day;
 mod model;
 pub mod schedule;
+pub mod sources;
 pub mod sun;
 pub mod types;
 
 pub use day::{AgendaEntry, AheadEntry, AheadGroup, AheadHint, DayView, DueEntry, day_view};
 pub use model::{Lead, Occurrence, OccurrenceKey, Origin, Preparation, When};
+pub use sources::{Birthday, with_birthdays};
 pub use sun::{DayFrame, PartOfDay, Phrase, Span, SunDay, sun_day};
 pub use types::{
     Cue, EventType, Reason, Suggestion, TypePreparation, accept, offers_type, recognise,

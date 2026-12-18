@@ -9,7 +9,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use chrono::{Local, NaiveDateTime};
-use daylet_view::{Data, TypeEdit, key, parse_date};
+use daylet_view::{Data, Events, TypeEdit, key, parse_date};
 
 /// Something the app asked for could not be done (unknown id, empty title, a bad date).
 #[derive(Debug, thiserror::Error, uniffi::Error)]
@@ -35,7 +35,8 @@ fn json(value: &impl serde::Serialize) -> Result<String> {
     serde_json::to_string(value).map_err(|e| DayletError::Invalid(e.to_string()))
 }
 
-/// Daylet's data for the app's lifetime: the stored own data over the example events around today.
+/// Daylet's data for the app's lifetime: the stored own data over the phone's events (or, without
+/// storage, the example in memory).
 #[derive(uniffi::Object)]
 pub struct Daylet {
     data: Data,
@@ -51,12 +52,29 @@ impl Daylet {
         })
     }
 
-    /// Daylet's own data in the folder `dir` (the app's files), the events still the example.
+    /// Daylet's own data in the folder `dir` (the app's files); the events come from the phone
+    /// ([`Daylet::set_phone`]).
     #[uniffi::constructor]
     pub fn open(dir: String) -> Result<Arc<Self>> {
         Ok(Arc::new(Self {
-            data: Data::open(Path::new(&dir), now().date())?,
+            data: Data::open(Path::new(&dir), now().date(), Events::Phone)?,
         }))
+    }
+
+    /// What the phone's calendars and contacts hold, read by the app (JSON of
+    /// `daylet_view::phone::PhoneData`).
+    pub fn set_phone(&self, json: String) -> Result<()> {
+        Ok(self.data.set_phone(&json)?)
+    }
+
+    /// The calendars and whether each counts, as JSON.
+    pub fn calendars(&self) -> Result<String> {
+        json(&self.data.calendars())
+    }
+
+    /// Let a calendar count or not.
+    pub fn choose_calendar(&self, address: String, chosen: bool) -> Result<()> {
+        Ok(self.data.choose_calendar(&address, chosen)?)
     }
 
     /// The view of a day (`YYYY-MM-DD`, or today) as JSON.

@@ -1,0 +1,215 @@
+//! The phone's calendars and contacts as the Android app reads them (`umsetzung.md` §3.2), and the
+//! occurrences made from them.
+//!
+//! The app only reads the system's tables and hands them over as JSON: calendars, the occurrences
+//! of their events in a range (recurrences already resolved by Android's `Instances`) and the
+//! birthdays of the contacts. Choosing calendars, birthdays per year and dropping doubles happen
+//! here and in `daylet-core`, the same as on the desktop.
+
+use chrono::{NaiveDate, NaiveTime};
+use daylet_core::{Birthday, Occurrence, OccurrenceKey, Origin, When, with_birthdays};
+use serde::{Deserialize, Serialize};
+
+/// What the app read, for the days `from` to `to`.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhoneData {
+    pub from: Option<NaiveDate>,
+    pub to: Option<NaiveDate>,
+    #[serde(default)]
+    pub calendars: Vec<PhoneCalendar>,
+    #[serde(default)]
+    pub events: Vec<PhoneEvent>,
+    #[serde(default)]
+    pub birthdays: Vec<PhoneBirthday>,
+}
+
+/// A calendar on the phone. `address` is the address of the collection on the server for calendars
+/// synced by DAVx⁵ (the same on the desktop), else a local name the app makes up.
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PhoneCalendar {
+    pub address: String,
+    pub name: String,
+    #[serde(default)]
+    pub account: String,
+    /// ARGB as Android gives it.
+    #[serde(default)]
+    pub color: Option<i64>,
+}
+
+/// One occurrence of an event, in local time.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhoneEvent {
+    /// `UID` of the event (`Events.UID_2445`); empty for some local calendars.
+    #[serde(default)]
+    pub uid: String,
+    /// `address` of its calendar.
+    pub calendar: String,
+    #[serde(default)]
+    pub title: String,
+    pub date: NaiveDate,
+    #[serde(default)]
+    pub all_day: bool,
+    /// `HH:MM`, not for all-day events.
+    #[serde(default)]
+    pub start: Option<String>,
+    #[serde(default)]
+    pub end: Option<String>,
+    /// The day it ends, when that is a later one.
+    #[serde(default)]
+    pub end_date: Option<NaiveDate>,
+}
+
+/// A birthday from the contacts: `date` as Android keeps it, `yyyy-MM-dd` or `--MM-dd`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhoneBirthday {
+    /// The contact's vCard `UID` (DAVx⁵: `RawContacts.SYNC1`), else a local key.
+    pub uid: String,
+    pub name: String,
+    pub date: String,
+}
+
+impl PhoneBirthday {
+    fn birthday(&self) -> Option<Birthday> {
+        let md = self.date.trim().trim_start_matches('-');
+        let parts: Vec<&str> = md.split('-').collect();
+        // `yyyy-MM-dd` leaves three parts, `--MM-dd` two
+        let (m, d) = match parts[..] {
+            [_, m, d] | [m, d] => (m.parse().ok()?, d.parse().ok()?),
+            _ => return None,
+        };
+        NaiveDate::from_ymd_opt(2024, m, d)?; // a valid day in a leap year
+        Some(Birthday {
+            uid: self.uid.clone(),
+            name: self.name.clone(),
+            month: m,
+            day: d,
+        })
+    }
+}
+
+fn time(s: Option<&str>) -> Option<NaiveTime> {
+    NaiveTime::parse_from_str(s?.trim(), "%H:%M").ok()
+}
+
+impl PhoneEvent {
+    fn occurrence(&self) -> Occurrence {
+        let when = match (self.all_day, time(self.start.as_deref())) {
+            (false, Some(start)) => {
+                let last = NaiveTime::from_hms_opt(23, 59, 0).unwrap_or(start);
+                // events running into a later day end at midnight here (several days: later)
+                let end = match self.end_date {
+                    Some(d) if d > self.date => last,
+                    _ => time(self.end.as_deref()).unwrap_or(start),
+                };
+                When::Timed {
+                    start,
+                    end: end.max(start),
+                }
+            }
+            _ => When::AllDay,
+        };
+        // Without a UID, title and start stand in (§3.4).
+        let uid = if self.uid.trim().is_empty() {
+            let start = self.start.as_deref().unwrap_or("");
+            format!("{}@{}{}", self.title.trim(), self.date, start)
+        } else {
+            self.uid.clone()
+        };
+        Occurrence {
+            key: OccurrenceKey::new(uid, self.date),
+            title: self.title.clone(),
+            when,
+            origin: Origin::Calendar(self.calendar.clone()),
+        }
+    }
+}
+
+impl PhoneData {
+    /// The occurrences of the chosen calendars (`chosen` empty: all) and the birthdays.
+    pub fn occurrences(&self, chosen: &[String]) -> Vec<Occurrence> {
+        let events = self
+            .events
+            .iter()
+            .filter(|e| chosen.is_empty() || chosen.contains(&e.calendar))
+            .map(PhoneEvent::occurrence)
+            .collect();
+        let birthdays: Vec<Birthday> = self
+            .birthdays
+            .iter()
+            .filter_map(PhoneBirthday::birthday)
+            .collect();
+        let dates = self.events.iter().map(|e| e.date);
+        let from = self.from.or_else(|| dates.clone().min());
+        let to = self.to.or_else(|| dates.max());
+        match (from, to) {
+            (Some(from), Some(to)) => with_birthdays(events, &birthdays, from, to),
+            _ => with_birthdays(events, &[], NaiveDate::MIN, NaiveDate::MIN),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn data() -> PhoneData {
+        serde_json::from_str(
+            r#"{
+              "from": "2026-12-14", "to": "2027-01-31",
+              "calendars": [
+                {"address": "/dav/privat/", "name": "Privat", "account": "ich@example.org", "color": -16776961},
+                {"address": "android:7", "name": "Feiertage"}
+              ],
+              "events": [
+                {"uid": "a1", "calendar": "/dav/privat/", "title": "Zahnarzt", "date": "2026-12-18",
+                 "start": "14:30", "end": "15:30"},
+                {"uid": "", "calendar": "android:7", "title": "4. Advent", "date": "2026-12-20", "allDay": true},
+                {"uid": "n1", "calendar": "/dav/privat/", "title": "Nachtzug", "date": "2026-12-19",
+                 "start": "22:00", "end": "07:00", "endDate": "2026-12-20"}
+              ],
+              "birthdays": [
+                {"uid": "lea", "name": "Lea", "date": "1990-12-19"},
+                {"uid": "tom", "name": "Tom", "date": "--01-05"},
+                {"uid": "bad", "name": "Kaputt", "date": "irgendwann"}
+              ]
+            }"#,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn events_and_birthdays_become_occurrences() {
+        let occ = data().occurrences(&[]);
+        let titles: Vec<&str> = occ.iter().map(|o| o.title.as_str()).collect();
+        assert_eq!(
+            titles,
+            [
+                "Zahnarzt",
+                "Lea hat Geburtstag",
+                "Nachtzug",
+                "4. Advent",
+                "Tom hat Geburtstag"
+            ]
+        );
+        let night = &occ[2];
+        assert!(matches!(night.when, When::Timed { start, end }
+            if start.to_string() == "22:00:00" && end.to_string() == "23:59:00"));
+        // without a UID, title and day stand in
+        assert_eq!(occ[3].key.uid, "4. Advent@2026-12-20");
+        assert_eq!(occ[4].key.day, NaiveDate::from_ymd_opt(2027, 1, 5).unwrap());
+    }
+
+    #[test]
+    fn only_chosen_calendars_count_but_birthdays_always() {
+        let occ = data().occurrences(&["android:7".into()]);
+        let titles: Vec<&str> = occ.iter().map(|o| o.title.as_str()).collect();
+        assert_eq!(
+            titles,
+            ["Lea hat Geburtstag", "4. Advent", "Tom hat Geburtstag"]
+        );
+    }
+}
