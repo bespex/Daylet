@@ -31,13 +31,13 @@ Prüfung: Auf dem Handy mit DAVx⁵ erscheinen Termine und Geburtstage ohne Dopp
 
 ## E3: Abgleich über CalDAV
 
-Status: offen
+Status: in Arbeit
 
 Ziel: Der Desktop liest seine Kalender über CalDAV/CardDAV und gleicht die Daylet-Listen mit dem Server ab.
 
 Voraussetzung: E1
 
-- [ ] T7 CalDAV-Client `daylet-dav`
+- [x] T7 CalDAV-Client `daylet-dav`
 - [ ] T11 Desktop: Termine und Geburtstage über CalDAV/CardDAV lesen
 - [ ] T8 Abgleich der Daylet-Sammlung
 - [ ] T9 Desktop: Verbindung einrichten und regelmäßig abgleichen

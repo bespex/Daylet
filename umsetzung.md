@@ -42,8 +42,9 @@ geschrieben und getestet werden.
 Daylet/
 ├── crates/
 │   ├── daylet-core/   Domäne: Ereignis, Vorkommen, Typ, Vorbereitung, Schatten, Sonne, Vorschläge
-│   ├── daylet-view/   Was beide Apps zeigen: Tag, Woche, Vorschlag, Typen als JSON (bis Schritt 4 über Beispieldaten)
-│   └── daylet-dav/    CalDAV/CardDAV: Erkennung, Abgleich, Abbildung auf iCalendar
+│   ├── daylet-store/  Daylets eigene Daten auf dem Gerät (SQLite), Warteschlange, Daylet-Block in `VTODO`
+│   ├── daylet-view/   Was beide Apps zeigen: Tag, Woche, Vorschlag, Typen als JSON
+│   └── daylet-dav/    CalDAV/CardDAV-Client: Erkennung, Sammlungen, Einträge mit ETag, Änderungen
 ├── desktop/           Tauri-App (src-tauri/, src/)
 ├── android/           Android-App (app/, ffi/ mit UniFFI)
 └── docs/              Konzept, Entscheidungen, Clickdummy als Zielbild
@@ -241,8 +242,12 @@ Anwendungspasswort für CalDAV/CardDAV, Testliste danach gelöscht):
   Abfrage. Daylet darf Geburtstage nicht doppelt zeigen, wenn es zusätzlich `BDAY` aus CardDAV liest.
 - Ratenbegrenzung laut Server: 500 Anfragen pro Minute, 2500 pro Stunde je Konto.
 
-Die Werte stehen als Eintrag `mailbox-org` in `bespex/Data/dav-providers/v1/`. Offen: derselbe Test
-gegen einen lokalen Radicale zum Vergleich.
+Die Werte stehen als Eintrag `mailbox-org` in `bespex/Data/dav-providers/v1/`.
+
+**Radicale** (3.9, 2026-12-18) läuft in den Tests von `daylet-dav` (`tests/radicale.rs`, je Test ein
+eigener Server über `pipx run`): Erkennung über `/.well-known/caldav`, `MKCALENDAR` mit `VTODO` behält
+den Pfad, `If-Match`/`If-None-Match: *` werden mit 412 abgelehnt, `sync-collection` meldet Änderungen
+und Löschungen, ein unbekanntes Token wird abgelehnt (dann ganze Liste).
 
 ## 4. Reihenfolge
 

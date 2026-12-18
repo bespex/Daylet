@@ -6,13 +6,6 @@
 <!-- Fragestellungen, offene Entscheidungen, notwendige Abklärungen -->
 
 ## Aufgaben
-- [ ] T7 CalDAV-Client `daylet-dav`
-  - Warum: Grundlage für den Abgleich auf beiden Geräten.
-  - Fertig, wenn: Erkennung aus der Adresse, beide Listen anlegen oder auswählen (Pfad merken),
-    `PUT` mit `If-Match`/`If-None-Match`, `DELETE`, `sync-collection` mit Rückfall auf ctag.
-  - Getestet automatisch gegen einen lokalen Radicale, gegen mailbox.org nur von Hand (entschieden
-    2026-12-18).
-  - Läuft auf Desktop und Handy (über `android/ffi`): Das Handy braucht ihn für Daylets eigene Listen.
 - [ ] T11 Desktop: Termine und Geburtstage über CalDAV/CardDAV lesen
   - Warum: Der Desktop liest dieselben Kalender wie das Handy, nur direkt vom Server statt über
     DAVx⁵ und das System.

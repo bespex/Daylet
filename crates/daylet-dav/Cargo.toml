@@ -1,0 +1,20 @@
+[package]
+name = "daylet-dav"
+description = "A small CalDAV/CardDAV client: discovery, collections, entries with ETags, sync"
+version.workspace = true
+authors.workspace = true
+license.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[dependencies]
+quick-xml = "0.38"
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls"] }
+webpki-root-certs = "1"
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[lints]
+workspace = true
