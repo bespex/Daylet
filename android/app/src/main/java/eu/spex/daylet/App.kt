@@ -56,7 +56,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -267,7 +269,7 @@ private fun DayPage(model: DayletModel, day: Day, week: Boolean, nowMinutes: Int
 private fun SunBand(model: DayletModel, day: Day, week: Boolean, nowMinutes: Int) {
     val p = dl
     val isToday = day.date == day.today
-    Column(Modifier.fillMaxWidth().background(p.band)) {
+    Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(p.band, lerp(p.band, p.bg, 0.55f))))) {
         Row(
             Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -349,7 +351,7 @@ private fun WeekStripDay(d: WeekDay, day: Day, modifier: Modifier, onClick: () -
                     .fillMaxWidth(d.sun.freePercent.coerceIn(25, 100) / 100f)
                     .height(3.dp)
                     .clip(CircleShape)
-                    .background(if (past) p.lineStrong else p.accent),
+                    .then(if (past) Modifier.background(p.lineStrong) else Modifier.background(p.sunBrush)),
             )
         }
         Spacer(Modifier.height(4.dp))

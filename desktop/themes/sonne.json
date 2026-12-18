@@ -10,6 +10,7 @@
   "accent": "#cc6f00",
   "accentFill": "#a8642a",
   "onAccent": "#ffffff",
+  "accentSoft": "#fbe8bd",
   "ok": "#3f8a3c",
   "warn": "#c43a1a",
   "danger": "#b0204f",

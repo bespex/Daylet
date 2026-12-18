@@ -28,7 +28,7 @@
 <style>
   .band {
     padding: 12px 16px;
-    background: color-mix(in srgb, var(--sx-accent) 7%, var(--sx-bg));
+    background: linear-gradient(180deg, var(--dl-band), color-mix(in srgb, var(--dl-band) 45%, var(--sx-bg)));
     border-bottom: 1px solid var(--sx-line);
   }
   .title {

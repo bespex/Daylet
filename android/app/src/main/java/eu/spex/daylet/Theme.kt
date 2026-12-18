@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 
@@ -44,8 +45,23 @@ data class Palette(
     val onToast: Color,
     val toastAction: Color,
 ) {
-    /** The sun band behind the bar: a breath of the accent on the page. */
-    val band: Color get() = lerp(bg, accent, if (dark) 0.06f else 0.07f)
+    // The sun's light, as in the desktop's app.css: a brighter, yellower midday in the bar, a soft
+    // glow around it, a golden sheen in the band, a veil of open shadow that only dims it a little.
+
+    /** The middle of the sun bar. */
+    val noon: Color get() = if (dark) lerp(accent, Color(0xFFFFE08A), 0.25f) else lerp(accent, Color(0xFFFFC83A), 0.6f)
+
+    /** Around the sun bar. */
+    val glow: Color get() = accent.copy(alpha = if (dark) 0.3f else 0.45f)
+
+    /** The top of the sun band, fading to the page below. */
+    val band: Color get() = if (dark) lerp(bg, accent, 0.11f) else lerp(bg, Color(0xFFFFCF4A), 0.22f)
+
+    /** How much the grey of open shadow dims the bar. */
+    val veil: Float get() = if (dark) 0.2f else 0.12f
+
+    /** The sun across a bar or line: accent, midday, accent. */
+    val sunBrush: Brush get() = Brush.horizontalGradient(listOf(accent, noon, accent))
 }
 
 private val Light = Sonne

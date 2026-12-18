@@ -31,10 +31,12 @@
     position: relative;
     border-radius: 999px;
     overflow: hidden;
-    background: var(--sx-accent);
+    background: linear-gradient(90deg, var(--sx-accent), var(--dl-noon) 50%, var(--sx-accent));
+    box-shadow: 0 0 10px -1px var(--dl-glow);
   }
   .past {
     background: var(--sx-line-strong);
+    box-shadow: none;
   }
   .busy {
     position: absolute;
@@ -61,6 +63,6 @@
     transition: opacity 0.3s;
   }
   .shadow .veil {
-    opacity: 0.22;
+    opacity: var(--dl-veil);
   }
 </style>

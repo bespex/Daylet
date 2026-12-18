@@ -20,7 +20,7 @@ const themes = ["sonne", "venus"].map((id) => JSON.parse(readFileSync(join(root,
  *  darker blocks of appointments in the sun bar. */
 function daylet(r) {
   const shadow = mix(r["ink-3"], "#7d8ba0", 0.45);
-  const busy = r.scheme === "dark" ? mix(r.accent, r.bg, 0.55) : mix(r.accent, r.ink, 0.45);
+  const busy = r.scheme === "dark" ? mix(r.accent, r.bg, 0.55) : mix(r.accent, r.ink, 0.42);
   return { shadow, busy };
 }
 

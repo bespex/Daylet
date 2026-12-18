@@ -22,7 +22,8 @@ Icon: `src-tauri/icons/icon.svg` (aufgehende Sonne über einer Linie); die PNGs 
   Browser-Vorschau.
 - Der Kern sagt, *was* etwas ist (Art des Satzes, Hinweis); den Wortlaut bildet `src/lib/words.ts`.
 - Farben und Stil nur über die Rollen `--sx-*` aus `@bespex/themes` (kit); eigene Variablen nur
-  `--dl-shadow` (kühles Grau des Schattens) und `--dl-busy` (Termine im Sonnenbalken).
+  `--dl-shadow` (kühles Grau des Schattens), `--dl-busy` (Termine im Sonnenbalken) und das Licht
+  der Sonne (`--dl-noon`, `--dl-glow`, `--dl-band`, `--dl-veil`).
 - Die Themes **Sonne** (hell) und **Venus** (dunkel) stehen in `themes/*.json`; `node tools/themes.mjs`
   prüft sie mit den Regeln des Kits und schreibt `src/themes.css` und die Handy-Farben
   (`../android/.../Palette.gen.kt`). Später wandern sie ins Kit.

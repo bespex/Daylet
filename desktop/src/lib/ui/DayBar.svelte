@@ -142,12 +142,14 @@
     font-weight: 700;
   }
   .sun {
-    height: 2px;
+    height: 3px;
     border-radius: 999px;
-    background: var(--sx-accent);
+    background: linear-gradient(90deg, var(--sx-accent), var(--dl-noon) 50%, var(--sx-accent));
+    box-shadow: 0 0 4px var(--dl-glow);
   }
   .past .sun {
     background: var(--sx-line-strong);
+    box-shadow: none;
   }
   .dot {
     position: absolute;

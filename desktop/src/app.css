@@ -9,11 +9,21 @@
 [data-sx-theme] {
   --dl-shadow: color-mix(in srgb, var(--sx-ink-3) 55%, #7d8ba0);
   /* Appointments in the sun bar: darker than the sun in both schemes. */
-  --dl-busy: color-mix(in srgb, var(--sx-accent) 55%, var(--sx-ink));
+  --dl-busy: color-mix(in srgb, var(--sx-accent) 58%, var(--sx-ink));
+  /* The sun: a brighter, yellower light at midday in the bar, a soft glow around it, a golden sheen
+     in the band; the grey veil of open shadow only dims it a little. */
+  --dl-noon: color-mix(in srgb, var(--sx-accent) 40%, #ffc83a);
+  --dl-glow: color-mix(in srgb, var(--sx-accent) 45%, transparent);
+  --dl-band: color-mix(in srgb, #ffcf4a 22%, var(--sx-bg));
+  --dl-veil: 0.12;
 }
 
 [data-sx-theme="venus"] {
   --dl-busy: color-mix(in srgb, var(--sx-accent) 45%, var(--sx-bg));
+  --dl-noon: color-mix(in srgb, var(--sx-accent) 75%, #ffe08a);
+  --dl-glow: color-mix(in srgb, var(--sx-accent) 30%, transparent);
+  --dl-band: color-mix(in srgb, var(--sx-accent) 11%, var(--sx-bg));
+  --dl-veil: 0.2;
 }
 
 html,

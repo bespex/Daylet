@@ -25,6 +25,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -97,7 +99,13 @@ fun Logo(back: Boolean, label: String, onClick: () -> Unit) {
 @Composable
 fun SunBar(sun: Sun, shadow: Boolean, past: Boolean = false, now: Int? = null, height: Int = 12) {
     val p = dl
-    Canvas(Modifier.fillMaxWidth().height(height.dp)) {
+    val shape = RoundedCornerShape(50)
+    Canvas(
+        Modifier
+            .fillMaxWidth()
+            .height(height.dp)
+            .then(if (past) Modifier else Modifier.dropShadow(shape, Shadow(radius = 8.dp, color = p.glow))),
+    ) {
         val span = (sun.frameEnd - sun.frameStart).coerceAtLeast(1).toFloat()
         fun x(m: Int) = ((m - sun.frameStart).coerceIn(0, span.toInt()) / span) * size.width
         val r = CornerRadius(size.height / 2, size.height / 2)
@@ -105,7 +113,7 @@ fun SunBar(sun: Sun, shadow: Boolean, past: Boolean = false, now: Int? = null, h
             addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, 0f, size.width, size.height, r))
         }
         clipPath(outline) {
-            drawRect(if (past) p.lineStrong else p.accent)
+            if (past) drawRect(p.lineStrong) else drawRect(p.sunBrush)
             for (b in sun.busy) {
                 val (s, e) = b[0] to b[1]
                 drawRect(
@@ -117,7 +125,7 @@ fun SunBar(sun: Sun, shadow: Boolean, past: Boolean = false, now: Int? = null, h
             if (now != null && now > sun.frameStart && now < sun.frameEnd) {
                 drawRect(p.ink, topLeft = Offset(x(now) - 1.dp.toPx(), 0f), size = Size(2.dp.toPx(), size.height))
             }
-            if (shadow && !past) drawRect(p.shadow.copy(alpha = 0.22f))
+            if (shadow && !past) drawRect(p.shadow.copy(alpha = p.veil))
         }
     }
 }
