@@ -37,7 +37,7 @@
 
 ## Ideen
 <!-- Entwürfe. Nicht ohne ausdrückliche Freigabe umsetzen. -->
-- I1 Wochenansicht als Raster oder Liste
-  - Herunterziehen oder Herauszoomen zeigt die Woche als klassisches Kalenderraster (Stunden im Tagesrahmen,
-    freie Zeit golden) oder als Terminliste je Tag, oben umschaltbar; ersetzt das heutige Wochen-Sonnenbild.
-    Entwurf mit offenen Fragen liegt lokal (nicht im Repository) unter `.scratch/kalenderansicht/`.
+- I1 Wochenansicht als Liste im Stil eines Kalenderblatts
+  - Herunterziehen oder Herauszoomen zeigt die Kalenderwoche Mo–So als Liste der Termine je Tag (KW, die nächste
+    per Wischen), auf Handy und Desktop; ersetzt das heutige Wochen-Sonnenbild. Kein Raster, keine Monatsansicht
+    (entschieden 2026-12-18). Offen: welche der drei Varianten im Entwurf `.scratch/kalenderansicht/` (lokal).
