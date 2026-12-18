@@ -5,24 +5,30 @@
     "en": "Venus"
   },
   "scheme": "dark",
-  "bg": "#17152a",
+  "bg": "#1b1719",
   "fg": "#ebe3d4",
   "accent": "#f2b33d",
   "onAccent": "#17152a",
-  "accentSoft": "#3b2d18",
+  "accentSoft": "#3a2c18",
   "ok": "#6fcf97",
   "warn": "#ff8f5a",
   "danger": "#ff6b81",
   "info": "#7cb7ff",
   "ai": "#c3a6ff",
   "done": "#4fd6c4",
-  "tint": "#5b4f8a",
+  "tint": "#7d5c5f",
   "surfaces": {
-    "panel": "#1d1a33",
-    "raised": "#25213f",
-    "field": "#121022",
-    "hover": "#2a2545",
-    "line": "#332e4f",
-    "overlay": "#27233f"
-  }
+    "panel": "#221d20",
+    "raised": "#2b2428",
+    "field": "#141113",
+    "hover": "#2f282c",
+    "line": "#3a3236",
+    "overlay": "#2d262a"
+  },
+  "areas": [
+    "#d0895a",
+    "#7d5c5f",
+    "#9a7aa6",
+    "#f2b33d"
+  ]
 }
