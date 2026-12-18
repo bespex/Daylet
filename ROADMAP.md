@@ -1,7 +1,7 @@
 # ROADMAP: Eigene Daten und Kalender des Handys
 
 Ziel: Daylet merkt sich seine Daten dauerhaft, liest am Handy die echten Kalender und gleicht seine
-eigenen Daten über CalDAV zwischen Desktop und Handy ab, auch nach Offline-Zeiten.
+eigenen Daten über CalDAV zwischen Desktop und Handy ab, auch nach Offline-Zeiten. Es erinnert an Termine.
 
 Stand: 2026-12-18
 
@@ -55,3 +55,63 @@ Voraussetzung: E2, E3
 - [ ] T10 Android: Kopplung und Hintergrund-Abgleich (Stufe „Mit Desktop“)
 
 Prüfung: Am Handy abgehakt, am Desktop nach dem nächsten Abgleich abgehakt, und umgekehrt.
+
+## E5: Erinnerungen an Termine am Handy
+
+Status: in Arbeit
+
+Ziel: Das Handy erinnert zuverlässig an Termine und Geburtstage, die alte Kalender-App kann dort schweigen.
+
+Voraussetzung: E2
+
+- [x] T13 Einstellbare Benachrichtigungen: Termine am Handy
+
+Prüfung: Verschobener und abgesagter Termin, Neustart und Tiefschlaf im Emulator; eine Woche am Handy ohne Ausfall.
+
+## E6: Vorbereitungen melden
+
+Status: offen
+
+Ziel: Was heute noch offen ist, meldet sich einmal am Abend und lässt sich dort erledigen.
+
+Voraussetzung: E5
+
+- [ ] T15 Offene Vorbereitungen melden
+
+Prüfung: Ein Haken aus der Meldung steht in der App; ist alles erledigt, kommt keine Meldung.
+
+## E7: Regeln und Tagesüberblick
+
+Status: offen
+
+Ziel: Erinnerungen lassen sich je Kalender und je Typ einstellen, ein Überblick am Morgen ist möglich.
+
+Voraussetzung: E5
+
+- [ ] T16 Erinnerungen je Kalender und je Typ, Tagesüberblick
+
+Prüfung: Tests im Kern für jede Ebene der Rangfolge.
+
+## E8: Erinnerungen am Desktop
+
+Status: offen
+
+Ziel: Auch der Desktop erinnert an Termine, wenn man es einschaltet.
+
+Voraussetzung: E3, E5
+
+- [ ] T17 Desktop: an Termine erinnern
+
+Prüfung: Meldung aus dem Tray, Nachholen nach dem Aufwachen.
+
+## E9: Termine bearbeiten am Handy
+
+Status: in Arbeit
+
+Ziel: Vorhandene Termine lassen sich am Handy ändern und löschen, samt eigener Erinnerung.
+
+Voraussetzung: E5
+
+- [x] T18 Vorhandene Termine am Handy bearbeiten, mit eigener Erinnerung
+
+Prüfung: Die Änderung steht nach dem Abgleich auch in einer anderen Kalender-App; Serien bleiben vollständig.

@@ -8,7 +8,9 @@
 //! both devices.
 
 use chrono::{NaiveDate, NaiveTime};
-use daylet_core::{Birthday, Occurrence, OccurrenceKey, Origin, When, with_birthdays};
+use daylet_core::{
+    Birthday, Details, DetailsMap, Occurrence, OccurrenceKey, Origin, When, with_birthdays,
+};
 use serde::{Deserialize, Serialize};
 
 /// What the app read, for the days `from` to `to`.
@@ -61,6 +63,14 @@ pub struct SourceEvent {
     /// The day it ends, when that is a later one.
     #[serde(default)]
     pub end_date: Option<NaiveDate>,
+    /// Its own reminders, minutes before the start (all-day: before midnight, also negative).
+    #[serde(default)]
+    pub reminders: Vec<i64>,
+    #[serde(default)]
+    pub place: String,
+    /// An invitation the user has declined.
+    #[serde(default)]
+    pub declined: bool,
 }
 
 /// A birthday from the contacts: `date` as Android keeps it, `yyyy-MM-dd` or `--MM-dd`.
@@ -116,7 +126,7 @@ impl SourceEvent {
         // Without a UID, title and start stand in (§3.4).
         let uid = if self.uid.trim().is_empty() {
             let start = self.start.as_deref().unwrap_or("");
-            format!("{}@{}{}", self.title.trim(), self.date, start)
+            crate::edit::stand_in(&self.title, self.date, start)
         } else {
             self.uid.clone()
         };
@@ -130,6 +140,22 @@ impl SourceEvent {
 }
 
 impl SourceData {
+    /// What the reminders need to know about the events.
+    pub fn details(&self) -> DetailsMap {
+        self.events
+            .iter()
+            .map(|e| {
+                let o = e.occurrence();
+                let details = Details {
+                    reminders: e.reminders.clone(),
+                    place: e.place.clone(),
+                    declined: e.declined,
+                };
+                ((o.key, o.when), details)
+            })
+            .collect()
+    }
+
     /// The occurrences of the chosen calendars (`chosen` empty: all) and the birthdays.
     pub fn occurrences(&self, chosen: &[String]) -> Vec<Occurrence> {
         let events = self

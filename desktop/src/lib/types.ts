@@ -61,7 +61,7 @@ export interface Day {
     /** The day in the week list: appointments, free stretches, today the line for now. */
     entries: SheetEntry[];
   }[];
-  agenda: { title: string; slot: Slot; past: boolean }[];
+  agenda: { uid?: string; calendar?: string | null; title: string; slot: Slot; past: boolean }[];
   due: { id: string; title: string; done: boolean; event: string; eventDate: string; intended: boolean }[];
   ahead: {
     uid: string;

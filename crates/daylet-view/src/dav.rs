@@ -142,6 +142,10 @@ pub fn events_from_ics(
             start: (!all_day).then(|| start.format("%H:%M").to_string()),
             end: (!all_day).then(|| end.format("%H:%M").to_string()),
             end_date: (last > date).then_some(last),
+            // for the desktop's reminders, still to come (benachrichtigungen.md §7, N4)
+            reminders: Vec::new(),
+            place: String::new(),
+            declined: false,
         });
     }
     events.sort_by(|a, b| (a.date, &a.start).cmp(&(b.date, &b.start)));

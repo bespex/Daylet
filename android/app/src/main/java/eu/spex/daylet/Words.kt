@@ -31,26 +31,14 @@ object Words {
         return "${weekday(date)}, ${d.dayOfMonth}.${d.monthValue}."
     }
 
-    /**
-     * The title of a day in the head: "Heute", "Morgen", "Gestern", else the weekday ("Montag").
-     */
-    fun headTitle(date: String, today: String): String = when (date) {
-        today -> "Heute"
-        Dates.shift(today, 1) -> "Morgen"
-        Dates.shift(today, -1) -> "Gestern"
-        else -> Dates.parse(date).format(WEEKDAY)
-    }
+    /** "Montag", "Dienstag", … */
+    fun weekdayLong(date: String): String = Dates.parse(date).format(WEEKDAY)
 
-    /**
-     * The line under it: "Fr 18. Dez" under a relative title, "21. Dez" under a weekday; another
-     * year is added ("5. Jan 2027").
-     */
+    /** Behind the weekday in the head: "18. Dez"; another year is added ("5. Jan 2027"). */
     fun headDate(date: String, today: String): String {
         val d = Dates.parse(date)
-        val relative = headTitle(date, today).let { it == "Heute" || it == "Morgen" || it == "Gestern" }
-        val day = "${d.dayOfMonth}. ${MONTHS[d.monthValue - 1]}"
         val year = if (d.year != Dates.parse(today).year) " ${d.year}" else ""
-        return (if (relative) "${weekday(date)} " else "") + day + year
+        return "${d.dayOfMonth}. ${MONTHS[d.monthValue - 1]}$year"
     }
 
     /** "Heute", "Morgen" or "Do 17." – the target of ↑ and of a resolution. */
@@ -133,6 +121,57 @@ object Words {
         Reason.Contacts -> "erkannt über Kontakte"
         is Reason.Calendar -> "erkannt über den Kalender"
         is Reason.Keyword -> "erkannt am Wort „${r.word}“"
+    }
+
+    /** "15 Minuten vorher", "zum Beginn", "keine": a reminder before an appointment. */
+    fun before(minutes: Int?): String = when {
+        minutes == null -> "keine"
+        minutes == 0 -> "zum Beginn"
+        minutes % 1440 == 0 -> if (minutes == 1440) "1 Tag vorher" else "${minutes / 1440} Tage vorher"
+        minutes % 60 == 0 -> if (minutes == 60) "1 Stunde vorher" else "${minutes / 60} Stunden vorher"
+        else -> "$minutes Minuten vorher"
+    }
+
+    /** A reminder before an all-day event, counted from its midnight: "am Vorabend, 18:00". */
+    fun beforeDay(minutes: Int): String {
+        val days = Math.floorDiv(minutes + 1439, 1440)
+        val clock = Math.floorMod(-minutes, 1440).let { "%02d:%02d".format(Locale.ROOT, it / 60, it % 60) }
+        return when {
+            days <= 0 -> "am Tag, $clock"
+            days == 1 -> "am Vortag, $clock"
+            days == 7 -> "1 Woche vorher, $clock"
+            else -> "$days Tage vorher, $clock"
+        }
+    }
+
+    /** "45 Min", "1 Std", "1 Std 30 Min" */
+    fun length(minutes: Long): String = listOfNotNull(
+        (minutes / 60).takeIf { it > 0 }?.let { "$it Std" },
+        (minutes % 60).takeIf { it > 0 || minutes == 0L }?.let { "$it Min" },
+    ).joinToString(" ")
+
+    /** "am Vorabend", "am Tag", "nie" */
+    fun noticeDay(on: String): String = when (on) {
+        "eve" -> "am Vorabend"
+        "day" -> "am Tag"
+        else -> "nie"
+    }
+
+    /**
+     * The line under the title of a reminder: "10:00–11:00 · Marktplatz 1", "Sa, 19.12.". Never "morgen": the
+     * message may still stand there the day after.
+     */
+    fun noticeText(m: NoticeMessage, today: String): String = listOfNotNull(
+        if (m.date != today) shortDate(m.date) else if (m.slot == null) "Heute" else null,
+        m.slot?.let { if (it.start == it.end) it.start else "${it.start}–${it.end}" },
+        m.place.lineSequence().first().trim().ifEmpty { null },
+    ).joinToString(" · ")
+
+    /** On a lock screen that hides contents. */
+    fun noticePublic(m: NoticeMessage): String = when {
+        m.birthday -> "Geburtstag"
+        m.slot != null -> "Termin um ${m.slot.start}"
+        else -> "Ganztägiger Termin"
     }
 
     /** "10:00" or "ganztägig" */

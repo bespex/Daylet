@@ -1,0 +1,126 @@
+# Daylet: Termine ansehen, anlegen, ändern und löschen
+
+Stand: 2026-12-18 · Status: Entwurf, noch nicht freigegeben, nichts davon gebaut · Zum Ausprobieren:
+`.scratch/benutzerfuehrung/index.html` · Grundlage: [app-beschreibung.md](app-beschreibung.md) · Regeln für Zeiten und
+Serien: [termine-bearbeiten.md](termine-bearbeiten.md)
+
+Dieser Plan ergänzt das Bedienkonzept aus der App-Beschreibung und ersetzt es nicht. *Heute*, *Voraus*, ↑/↓, Sonnenband, KW
+und Griff, Wochenliste, Suche und Menü bleiben, wie sie sind.
+
+## 1. Was heute nicht stimmt
+
+- Das Blatt eines Termins ist Ansicht und Formular zugleich. Man sieht nicht, was sich ändern lässt.
+- Es gibt keine gemeinsame Kante, und alles wirkt gleich wichtig. Löschen sieht aus wie eine Angabe.
+- Vorbereitungen und freie Zeit, also das, was Daylet ausmacht, fehlen im Blatt.
+- Im Tag zeigt nichts, dass ein Termin sich antippen lässt. Seine Vorbereitung steht getrennt von ihm.
+- Einen beliebigen Tag erreicht man nur wochenweise.
+
+## 2. Regeln, die überall gelten
+
+| Regel | Im Tag und bei Vorbereitungen | Bei Terminen |
+|---|---|---|
+| **Antippen zeigt, es ändert nicht** | öffnet das Blatt der Vorbereitung | öffnet das Blatt des Termins |
+| **Wischen blättert um das, worauf der Finger liegt** | Liste: Tag · Sonnenband: Woche | Woche im Blatt: Woche · Monat: Monat |
+| **Das Datum antippen wählt einen Tag** | oben im Kopf | in *Verschieben*, *Bearbeiten* und *Neuer Termin* |
+| **Wann etwas gilt** | Daylets eigene Daten sofort | Änderungen im Kalender erst mit *Sichern* |
+| **Rückgängig statt Nachfragen** | Entfernen, Ignorieren | Sichern, Anlegen, Löschen |
+| **Knöpfe** | höchstens einer gefüllt | immer unten, *Sichern* immer rechts, auch über der Tastatur |
+| **Zurück** | eine Ebene zurück | ebenso; nach unten wischen schließt das Blatt |
+
+- **Wörter:** Termine werden *gelöscht*, Vorbereitungen *entfernt*. *Dazu* ergänzt eine Vorbereitung, *Übernehmen* einen
+  ganzen Vorschlag, *Sichern* schreibt in den Kalender.
+- **Wohin ein Tipp führt:** Im *Tag* und in *Voraus* öffnet ein Termin sein Blatt. Wochenliste, Suche und
+  Erinnerung führen wie bisher zum Tag.
+- **Daylet sagt nur, was zählt.** Fehlt etwas (Ort, Vorbereitungen, *Voraus*), fehlt auch die Zeile dazu.
+
+## 3. Ansehen
+
+Titel, Zeit, Ort mit *Route*, darunter die Vorbereitungen: abhaken, mit *+ Vorbereitung* ergänzen. Unten zwei Knöpfe,
+*Verschieben* und *Bearbeiten*.
+
+| Termin | Was anders ist |
+|---|---|
+| Geburtstag | nur Vorbereitungen, keine Knöpfe |
+| schreibgeschützter Kalender | nur Vorbereitungen, keine Knöpfe |
+| Einladung von jemand anderem | statt der zwei Knöpfe nur *Erinnerung ändern* |
+
+## 4. Verschieben
+
+- **Tag:** in der Woche antippen, zur nächsten wischen oder über das Datum einen beliebigen wählen.
+- **Uhrzeit:** den Finger irgendwo auf den Sonnenbalken legen und schieben, in Schritten von 15 Minuten. Die Zeit läuft über
+  dem Finger mit. Wer es genau braucht, tippt auf die Uhrzeit.
+- **Passt es?** Darunter steht „Passt, da ist frei“ oder „Überschneidet sich mit: Markt“. Sichern geht immer.
+- Die Dauer bleibt. Vorbereitungen ziehen mit.
+- Liegt der Termin vor 7 oder nach 22 Uhr, wächst der Balken mit. Ganztägige und mehrtägige Termine haben keinen Balken,
+  nur den Tag; ihre Länge bleibt.
+
+## 5. Anlegen
+
+Anlegen ist Verschieben mit einem Namen davor.
+
+1. **Plus** unten rechts im Tag. Es legt immer einen Termin an.
+2. **„Was hast du vor?“** Der Termin liegt schon auf dem nächsten freien Platz des gezeigten Tages und dauert eine Stunde.
+   Mit Titel und *Sichern* ist er fertig.
+3. **Zurechtrücken** wie beim Verschieben, dazu die Dauer: *30 Min*, *1 Std*, *2 Std*, *Ganztägig*.
+4. **Vorbereitung:** Passt der Titel zu einem Typ, steht darunter „Vorher: Versichertenkarte einstecken“ mit *Dazu*. Wer es
+   übergeht, bekommt später den üblichen Vorschlag.
+5. **Mehr angeben** öffnet dieselbe Seite wie *Bearbeiten*, zusätzlich mit Wiederholung und Kalender.
+
+- Solange die Tastatur offen ist, zeigt das Blatt nur Titel, Zeit und Knöpfe.
+- Kalender: der zuletzt benutzte, beim ersten Mal wählt man ihn. Schreibgeschützte erscheinen nicht.
+- Wiederholung: *nie, täglich, wöchentlich, monatlich, jährlich*.
+- Wer mit einem Titel abbricht, kann ihn mit *Rückgängig* zurückholen.
+
+## 6. Bearbeiten
+
+Titel, ganztägig, Beginn, Ende, Ort, Erinnerung, Notiz, am Ende leise *Termin löschen*. *Beginn* und *Ende* haben je Tag und
+Uhrzeit; damit gehen auch Termine über Mitternacht und über mehrere Tage.
+
+## 7. Löschen
+
+Ein Tipp auf *Termin löschen* genügt, danach steht 8 Sekunden lang *Rückgängig* da. Das ersetzt die heutige Nachfrage.
+
+- Der Termin verschwindet sofort aus Daylet. Im Kalender löscht Daylet ihn erst, wenn die Frist um ist oder man die App
+  verlässt. So kommt er beim Rückgängigmachen unverändert zurück.
+- Bei Terminen mit Gästen fragt Daylet vorher, weil sie davon erfahren können.
+
+## 8. Serien
+
+Ändern und Löschen stellen dieselbe Frage, erst am Ende und mit echtem Datum: *Nur Freitag, 18. Dezember* oder *Alle
+Freitage*. Geht nur eines von beiden, steht es vor dem Sichern in einem Satz da („Ändert alle Freitage“), ohne Gründe aus der
+Technik.
+
+## 9. Einen Tag wählen
+
+Ein Tipp auf das Datum öffnet den Monat. Wischen oder ‹ › blättert, ein Tipp auf „Januar 2027“ zeigt alle Monate des Jahres.
+*Heute* führt zurück. Der Strich unter jedem Tag zeigt wie in der Woche, wie viel frei ist. Das ist eine Auswahl und keine
+Monatsansicht: Termine stehen dort nicht, die Wochenliste bleibt der Überblick.
+
+## 10. Gestaltung
+
+- **Eine Kante:** im Tag links die Zeit, im Blatt links ein Zeichen, daneben alles andere. Rand 20.
+- **Drei Schriftgrößen:** Titel 23, Text 16, Nebensache 13. Fett nur für Titel und den gewählten Tag.
+- **Gold** ist die Sonne, als Schrift nur für kleine Aktionen wie *Route*, *Dazu* und *↑ Heute*. Werte sind dunkel.
+- **Im Tag** stehen Ende und Ort unter dem Titel und die Vorbereitungen unter ihrem Termin. Was heute für einen späteren Tag
+  dran ist, steht in *Heute* für sich, mit dem Ereignis darunter.
+- Tippflächen sind mindestens 40 hoch.
+
+## 11. Was sich in der App-Beschreibung ändert
+
+- §2: Datum im Kopf wählt einen Tag; Vorbereitungen stehen unter ihrem Termin; leere Zonen entfallen ohne Hinweis.
+- §4: *Termin im System-Kalender öffnen* wird *Termin ansehen*. Das Blatt der Vorbereitung bekommt dieselbe Form.
+- §7: Das Plus ersetzt *Vorbereitung zu einem Termin hinzufügen*; das geht jetzt am Termin.
+
+## 12. Umsetzung
+
+1. Blatt: Ansehen, Bearbeiten, Löschen mit Rückgängig, Serienfrage.
+2. Tag wählen im Monat, im Kopf und im Blatt.
+3. Verschieben mit dem Sonnenbalken.
+4. Anlegen.
+5. Tag: Vorbereitungen unter ihrem Termin, leere Zeilen weg.
+6. Desktop: dieselben Schritte, das Blatt mittig, `N` für einen neuen Termin, Esc für zurück. Braucht Schreiben über CalDAV.
+
+Prüfung: jeder Schritt im Emulator mit Berührungen, dann am Handy mit DAVx⁵, einem einzelnen Termin und einer Serie.
+
+**Später:** auf „frei 12:40–14:30“ in der Wochenliste tippen; „Zahnarzt Di 15 Uhr“ im Titel verstehen; zu- und absagen;
+„dieser und alle folgenden“.

@@ -5,7 +5,9 @@ import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
 import android.provider.CalendarContract.Calendars as C
+import android.provider.CalendarContract.Attendees
 import android.provider.CalendarContract.Instances as I
+import android.provider.CalendarContract.Reminders as R
 import android.provider.ContactsContract.CommonDataKinds.Event as E
 import android.provider.ContactsContract.Data as D
 import android.provider.ContactsContract.RawContacts as Raw
@@ -22,7 +24,7 @@ import java.time.format.DateTimeFormatter
 // JSON (`daylet_view::phone::PhoneData`). No rules here: which calendars count, birthdays per year
 // and doubles are the core's business.
 
-/** The permissions Daylet asks for: reading only, it never writes into calendars or contacts. */
+/** What Daylet needs to show anything. Writing (an event the user edits) is asked for along with it, see [App]. */
 val phonePermissions = arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.READ_CONTACTS)
 
 fun hasPhoneAccess(context: Context) = phonePermissions.all {
@@ -74,9 +76,9 @@ fun readPhone(context: Context, today: LocalDate = LocalDate.now()): String {
     ).toString()
 }
 
-private data class Calendar(val address: String, val name: String, val account: String, val color: Int?)
+data class Calendar(val address: String, val name: String, val account: String, val color: Int?)
 
-private fun readCalendars(context: Context): Map<Long, Calendar> {
+fun readCalendars(context: Context): Map<Long, Calendar> {
     if (context.checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
         return emptyMap()
     }
@@ -108,7 +110,11 @@ private fun readEvents(context: Context, from: LocalDate, to: LocalDate, address
         ContentUris.appendId(it, begin)
         ContentUris.appendId(it, end)
     }.build()
-    val projection = arrayOf(I.BEGIN, I.END, I.ALL_DAY, I.TITLE, I.CALENDAR_ID, I.UID_2445, I.STATUS)
+    val projection = arrayOf(
+        I.BEGIN, I.END, I.ALL_DAY, I.TITLE, I.CALENDAR_ID, I.UID_2445, I.STATUS,
+        I.EVENT_ID, I.EVENT_LOCATION, I.SELF_ATTENDEE_STATUS,
+    )
+    val reminders = readReminders(context)
     val result = mutableListOf<JsonObject>()
     context.contentResolver.query(uri, projection, null, null, "${I.BEGIN} ASC")?.use { cur ->
         while (cur.moveToNext()) {
@@ -117,10 +123,15 @@ private fun readEvents(context: Context, from: LocalDate, to: LocalDate, address
             val allDay = cur.getInt(2) == 1
             val title = cur.getString(3).orEmpty()
             val uid = cur.getString(5).orEmpty()
+            val more = arrayOf(
+                "reminders" to reminders[cur.getLong(7)]?.let { list -> JsonArray(list.map { JsonPrimitive(it) }) },
+                "place" to cur.getString(8),
+                "declined" to true.takeIf { cur.getInt(9) == Attendees.ATTENDEE_STATUS_DECLINED },
+            )
             if (allDay) {
                 // all-day events are kept in UTC midnights
                 val day = Instant.ofEpochMilli(cur.getLong(0)).atZone(ZoneOffset.UTC).toLocalDate()
-                result += obj("uid" to uid, "calendar" to calendar, "title" to title, "date" to day, "allDay" to true)
+                result += obj("uid" to uid, "calendar" to calendar, "title" to title, "date" to day, "allDay" to true, *more)
             } else {
                 val start = Instant.ofEpochMilli(cur.getLong(0)).atZone(zone)
                 val stop = Instant.ofEpochMilli(cur.getLong(1)).atZone(zone)
@@ -132,8 +143,26 @@ private fun readEvents(context: Context, from: LocalDate, to: LocalDate, address
                     "start" to start.format(hhmm),
                     "end" to stop.format(hhmm),
                     "endDate" to stop.toLocalDate().takeIf { it != start.toLocalDate() },
+                    *more,
                 )
             }
+        }
+    }
+    return result
+}
+
+/**
+ * The reminders set at the events, in minutes before the start. Those by mail or SMS are not the
+ * phone's business, and "the calendar's default" says nothing: then Daylet's general one applies. Of one [event] or all.
+ */
+fun readReminders(context: Context, event: Long? = null): Map<Long, List<Int>> {
+    val result = mutableMapOf<Long, MutableList<Int>>()
+    val one = event?.let { "${R.EVENT_ID} = $it" }
+    context.contentResolver.query(R.CONTENT_URI, arrayOf(R.EVENT_ID, R.MINUTES, R.METHOD), one, null, null)?.use { cur ->
+        while (cur.moveToNext()) {
+            val minutes = cur.getInt(1)
+            val here = cur.getInt(2) in setOf(R.METHOD_DEFAULT, R.METHOD_ALERT, R.METHOD_ALARM)
+            if (here && minutes != R.MINUTES_DEFAULT) result.getOrPut(cur.getLong(0)) { mutableListOf() } += minutes
         }
     }
     return result

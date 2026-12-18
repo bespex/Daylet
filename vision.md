@@ -233,5 +233,4 @@ Haken, Tasqlet nur für mehrstufige Vorbereitungen)
 - Wie entdecken sich die Apps gegenseitig, auf Android und auf dem Desktop?
 - Einrichtung von CalDAV/CardDAV so einfach wie in Maillet (Anbieter aus der Adresse erkennen, ggf.
   ein Datensatz in `bespex/Data`)? Welche Kalender zählen für Schatten und Sunshine?
-- Benachrichtigungen: grundsätzlich keine? Oder genau eine, rechtzeitig, für einen Schatten, der sonst
-  zu spät käme?
+- Benachrichtigungen: entschieden 2026-12-18, siehe [benachrichtigungen.md](benachrichtigungen.md).

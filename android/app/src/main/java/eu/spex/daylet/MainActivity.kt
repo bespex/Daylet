@@ -1,14 +1,32 @@
 package eu.spex.daylet
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 
 class MainActivity : ComponentActivity() {
+    private val model: DayletModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { DayletTheme { App() } }
+        // once: neither after turning the phone nor when called back from the recent apps
+        val again = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState == null && !again) show(intent)
+        setContent { DayletTheme { App(model) } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        show(intent)
+    }
+
+    /** A tap on a reminder leads to the day of the event. */
+    private fun show(intent: Intent) {
+        val date = intent.getStringExtra(Reminders.EXTRA_DATE) ?: return
+        model.open(date, intent.getStringExtra(Reminders.EXTRA_UID))
     }
 }

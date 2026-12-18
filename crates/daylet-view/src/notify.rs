@@ -1,0 +1,362 @@
+//! Reminders of appointments (`benachrichtigungen.md`): what the app shows now and when it has to
+//! look again. The rules are in `daylet_core::notify`; here they meet the stored settings and what
+//! this device has already shown (kept on the device, never synced).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use chrono::{NaiveDateTime, NaiveTime};
+use daylet_core::{DayRule, Notice, NoticeDay, NoticeLog, NotifySettings, Origin, notices, plan};
+use daylet_store::{Record, Settings};
+use serde::{Deserialize, Serialize};
+
+use crate::{Data, Events, SlotDto, State};
+
+const LOG: &str = "notify.log";
+const OFF: &str = "notify.off";
+const TIME: &str = "%Y-%m-%dT%H:%M:%S";
+
+#[derive(Serialize, Deserialize, Default)]
+struct StoredLog {
+    checked: Option<NaiveDateTime>,
+    #[serde(default)]
+    shown: BTreeSet<String>,
+    #[serde(default)]
+    snoozed: BTreeMap<String, NaiveDateTime>,
+}
+
+impl State {
+    fn notify_on(&self) -> Result<bool, String> {
+        match &self.store {
+            Some(s) if self.events != Events::Example => Ok(s.meta(OFF)?.is_none()),
+            _ => Ok(false),
+        }
+    }
+
+    fn notice_log(&self) -> Result<NoticeLog, String> {
+        let stored = match &self.store {
+            Some(s) => s.meta(LOG)?,
+            None => None,
+        };
+        // an unreadable log starts anew: nothing old is announced then
+        let l: StoredLog = stored
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default();
+        Ok(NoticeLog {
+            checked: l.checked,
+            shown: l.shown,
+            snoozed: l.snoozed,
+        })
+    }
+
+    fn save_notice_log(&self, log: NoticeLog) -> Result<(), String> {
+        let json = serde_json::to_string(&StoredLog {
+            checked: log.checked,
+            shown: log.shown,
+            snoozed: log.snoozed,
+        })
+        .map_err(|e| e.to_string())?;
+        match &self.store {
+            Some(s) => Ok(s.set_meta(LOG, &json)?),
+            None => Ok(()),
+        }
+    }
+
+    fn notices(&self, now: NaiveDateTime) -> Vec<Notice> {
+        notices(
+            now,
+            &self.occurrences,
+            &self.preparations,
+            &self.source.details(),
+            &self.settings.notify,
+        )
+    }
+}
+
+impl Data {
+    /// The messages of the moment and when to look again; empty while reminders are off. Once they
+    /// are shown, [`Data::notified`] says so.
+    pub fn notifications(&self, now: NaiveDateTime) -> Result<NotificationsDto, String> {
+        let st = self.state();
+        let p = if st.notify_on()? {
+            plan(now, st.notices(now), &st.notice_log()?)
+        } else {
+            daylet_core::Plan::default()
+        };
+        Ok(NotificationsDto {
+            now: now.format(TIME).to_string(),
+            next: p.next.map(|t| t.format(TIME).to_string()),
+            notices: p
+                .current
+                .iter()
+                .map(|(n, fresh)| NoticeDto::of(n, *fresh))
+                .collect(),
+        })
+    }
+
+    /// The messages `ids` of the plan made at `seen` are dealt with.
+    pub fn notified(&self, seen: &str, ids: &[String]) -> Result<(), String> {
+        let seen = NaiveDateTime::parse_from_str(seen, TIME).map_err(|e| e.to_string())?;
+        let st = self.state();
+        let mut log = st.notice_log()?;
+        log.mark(seen, ids, &st.notices(seen));
+        st.save_notice_log(log)
+    }
+
+    /// *Später*. A message that no longer exists is ignored.
+    pub fn snooze(&self, id: &str, now: NaiveDateTime) -> Result<(), String> {
+        let st = self.state();
+        let Some(notice) = st.notices(now).into_iter().find(|n| n.id == id) else {
+            return Ok(());
+        };
+        let mut log = st.notice_log()?;
+        log.snooze(now, &notice);
+        st.save_notice_log(log)
+    }
+
+    /// Reminders on this device on or off. Switched on, only what comes from now on is announced.
+    pub fn notify_on_device(&self, on: bool) -> Result<(), String> {
+        let st = self.state();
+        let Some(store) = &st.store else {
+            return Err("without stored data there are no reminders".into());
+        };
+        if on {
+            st.save_notice_log(NoticeLog::default())?;
+            store.delete_meta(OFF)?;
+        } else {
+            store.set_meta(OFF, "1")?;
+        }
+        Ok(())
+    }
+
+    pub fn notify_settings(&self) -> Result<NotifyDto, String> {
+        let st = self.state();
+        let n = &st.settings.notify;
+        Ok(NotifyDto {
+            enabled: st.notify_on()?,
+            timed: n.timed,
+            all_day: DayRuleDto::of(n.all_day),
+            birthday: DayRuleDto::of(n.birthday),
+        })
+    }
+
+    /// Change the general reminders (shared by both devices); `enabled` is not looked at.
+    pub fn set_notify_settings(&self, new: &NotifyDto) -> Result<(), String> {
+        let mut st = self.state();
+        let settings = Settings {
+            notify: NotifySettings {
+                timed: new.timed,
+                all_day: new.all_day.rule()?,
+                birthday: new.birthday.rule()?,
+            },
+            ..st.settings.clone()
+        };
+        st.save(Record::Settings(settings.clone()))?;
+        st.settings = settings;
+        Ok(())
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NotificationsDto {
+    /// The moment this was worked out, for [`Data::notified`].
+    pub now: String,
+    /// Look again then (`YYYY-MM-DDTHH:MM:SS`, local time).
+    pub next: Option<String>,
+    /// Whatever stands on the device and is not in here must go.
+    pub notices: Vec<NoticeDto>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NoticeDto {
+    pub id: String,
+    /// One message per occurrence stands on the device: this names it.
+    pub tag: String,
+    /// New: to be announced. Else only to be kept up to date if it still stands there.
+    pub fresh: bool,
+    pub uid: String,
+    pub date: String,
+    pub title: String,
+    pub slot: Option<SlotDto>,
+    pub birthday: bool,
+    pub place: String,
+    /// Preparations still open.
+    pub open: Vec<String>,
+    pub until: String,
+}
+
+impl NoticeDto {
+    fn of(n: &Notice, fresh: bool) -> Self {
+        Self {
+            id: n.id.clone(),
+            tag: n.tag.clone(),
+            fresh,
+            uid: n.occurrence.key.uid.clone(),
+            date: n.occurrence.day().to_string(),
+            title: n.occurrence.title.clone(),
+            slot: SlotDto::of(n.occurrence.when),
+            birthday: n.occurrence.origin == Origin::Contacts,
+            place: n.place.clone(),
+            open: n.open.clone(),
+            until: n.until.format(TIME).to_string(),
+        }
+    }
+}
+
+/// *Einstellungen → Benachrichtigungen*.
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct NotifyDto {
+    /// On this device.
+    #[serde(default)]
+    pub enabled: bool,
+    /// Minutes before an event with a time, `null` for none.
+    pub timed: Option<u32>,
+    pub all_day: DayRuleDto,
+    pub birthday: DayRuleDto,
+}
+
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DayRuleDto {
+    pub on: DayRuleOn,
+    /// `HH:MM`
+    pub at: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+pub enum DayRuleOn {
+    Eve,
+    Day,
+    Never,
+}
+
+impl DayRuleDto {
+    fn of(r: DayRule) -> Self {
+        Self {
+            on: match r.on {
+                Some(NoticeDay::Eve) => DayRuleOn::Eve,
+                Some(NoticeDay::SameDay) => DayRuleOn::Day,
+                None => DayRuleOn::Never,
+            },
+            at: r.at.format("%H:%M").to_string(),
+        }
+    }
+
+    fn rule(&self) -> Result<DayRule, String> {
+        Ok(DayRule {
+            on: match self.on {
+                DayRuleOn::Eve => Some(NoticeDay::Eve),
+                DayRuleOn::Day => Some(NoticeDay::SameDay),
+                DayRuleOn::Never => None,
+            },
+            at: NaiveTime::parse_from_str(&self.at, "%H:%M")
+                .map_err(|e| format!("{}: {e}", self.at))?,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::NaiveDate;
+    use daylet_store::Store;
+
+    fn at(h: u32, m: u32) -> NaiveDateTime {
+        NaiveDate::from_ymd_opt(2026, 12, 18)
+            .unwrap()
+            .and_hms_opt(h, m, 0)
+            .unwrap()
+    }
+
+    fn phone() -> Data {
+        let data =
+            Data::with_store(Store::in_memory().unwrap(), at(0, 0).date(), Events::Phone).unwrap();
+        data.set_phone(
+            r#"{"from": "2026-12-14", "to": "2027-01-31",
+              "calendars": [{"address": "a", "name": "Privat"}, {"address": "b", "name": "Arbeit"}],
+              "events": [
+                {"uid": "arzt", "calendar": "a", "title": "Zahnarzt", "date": "2026-12-18",
+                 "start": "14:30", "end": "15:30", "place": "Marktplatz 1", "reminders": [30]},
+                {"uid": "sync", "calendar": "b", "title": "Sync", "date": "2026-12-18",
+                 "start": "14:15", "end": "15:00"}
+              ]}"#,
+        )
+        .unwrap();
+        data
+    }
+
+    #[test]
+    fn a_reminder_from_the_phone_to_the_notification() {
+        let data = phone();
+        let first = data.notifications(at(8, 0)).unwrap();
+        assert!(first.notices.is_empty());
+        assert_eq!(first.next.as_deref(), Some("2026-12-18T14:00:00"));
+        data.notified(&first.now, &[]).unwrap();
+
+        let due = data.notifications(at(14, 0)).unwrap();
+        let json = serde_json::to_value(&due).unwrap();
+        let both: Vec<_> = due.notices.iter().map(|n| n.title.as_str()).collect();
+        assert_eq!(both, ["Zahnarzt", "Sync"]);
+        assert_eq!(json["notices"][0]["place"], "Marktplatz 1");
+        assert_eq!(json["notices"][0]["slot"]["start"], "14:30");
+        assert_eq!(json["notices"][0]["until"], "2026-12-18T15:30:00");
+        assert_eq!(json["notices"][0]["fresh"], true);
+        let ids: Vec<String> = due.notices.iter().map(|n| n.id.clone()).collect();
+        data.notified(&due.now, &ids).unwrap();
+        assert!(
+            data.notifications(at(14, 1))
+                .unwrap()
+                .notices
+                .iter()
+                .all(|n| !n.fresh)
+        );
+
+        data.snooze(&ids[0], at(14, 1)).unwrap();
+        let later = data.notifications(at(14, 1)).unwrap();
+        assert_eq!(later.notices.len(), 1);
+        assert_eq!(later.next.as_deref(), Some("2026-12-18T14:11:00"));
+        // a calendar that no longer counts is quiet
+        data.choose_calendar("b", false).unwrap();
+        assert!(data.notifications(at(14, 1)).unwrap().notices.is_empty());
+    }
+
+    #[test]
+    fn off_and_on_again_announces_nothing_old() {
+        let data = phone();
+        data.notified("2026-12-18T08:00:00", &[]).unwrap();
+        data.notify_on_device(false).unwrap();
+        let off = data.notifications(at(14, 0)).unwrap();
+        assert!(off.notices.is_empty() && off.next.is_none());
+        assert!(!data.notify_settings().unwrap().enabled);
+        data.notify_on_device(true).unwrap();
+        let on = data.notifications(at(14, 5)).unwrap();
+        assert!(on.notices.iter().all(|n| !n.fresh));
+    }
+
+    #[test]
+    fn the_settings_are_kept_and_apply() {
+        let data = phone();
+        let mut s = data.notify_settings().unwrap();
+        assert_eq!(s.timed, Some(15));
+        assert_eq!(s.all_day.at, "18:00");
+        s.timed = Some(60);
+        s.birthday.on = DayRuleOn::Never;
+        data.set_notify_settings(&s).unwrap();
+        assert_eq!(data.notify_settings().unwrap(), s);
+        // „Sync“ has no reminder of its own: now an hour before
+        assert_eq!(
+            data.notifications(at(8, 0)).unwrap().next.as_deref(),
+            Some("2026-12-18T13:15:00")
+        );
+        s.all_day.at = "abends".into();
+        assert!(data.set_notify_settings(&s).is_err());
+    }
+
+    #[test]
+    fn the_example_sends_nothing() {
+        let data = Data::example(at(0, 0).date());
+        assert!(data.notifications(at(9, 50)).unwrap().notices.is_empty());
+    }
+}

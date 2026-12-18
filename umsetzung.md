@@ -156,16 +156,17 @@ zum selben Termin gehören:
 
 ### 3.3 Daylets eigene Daten im Kalender
 
-Daylet speichert nur, was es selbst hinzufügt. Termine und Kontakte bleiben unverändert: In der ersten
-Ausbaustufe schreibt Daylet nicht in die Kalender der Nutzer. Später kann es dort Termine anlegen (Idee
+Daylet speichert nur, was es selbst hinzufügt. Termine ändert es nur, wenn der Nutzer sie
+bearbeitet (am Handy, [termine-bearbeiten.md](termine-bearbeiten.md)), Kontakte nie. Später kann es dort Termine anlegen (Idee
 „Termin aus einer Frei-Zeile“ in `TODO.md`).
 
 | Was | Gilt für | Ablage |
 |---|---|---|
 | Vorbereitung (Name, erledigt, für heute vorgenommen, Vorlauf, falls abweichend vom Typ) | beide Geräte | je eine `VTODO` in der Liste „Daylet“: `SUMMARY`, `STATUS:COMPLETED`, „für heute“ als `DTSTART` (Beginn, keine Frist); Termin-UID, Vorkommen und Art im Daylet-Block von `DESCRIPTION` |
 | Eigene Typen (mit Vorlauf je Vorbereitung) | beide Geräte | je Typ eine `VTODO` in der Liste „Daylet · Typen“, Inhalt im Daylet-Block (`"kind":"type"`) |
-| Gemeinsame Einstellungen (welche Kalender zählen, Tagesrahmen für die Sonne) | beide Geräte | eine `VTODO` „Einstellungen“ in „Daylet · Typen“ (`"kind":"settings"`) |
+| Gemeinsame Einstellungen (welche Kalender zählen, Tagesrahmen für die Sonne, allgemeine Erinnerungen) | beide Geräte | eine `VTODO` „Einstellungen“ in „Daylet · Typen“ (`"kind":"settings"`) |
 | Ignorierte Vorschläge | beide Geräte | je Vorschlag eine kleine `VTODO` in „Daylet · Typen“ (`"kind":"dismissed"`), räumt sich nach dem Ereignis weg |
+| Erinnern an oder aus, schon Gemeldetes | nur dieses Gerät | lokaler Speicher (`meta`) |
 | Aussehen, Popover-Position, Autostart, Typ-Katalog aktuell halten | nur dieses Gerät | lokale Datei wie bei Tasqlet (`settings.json`) |
 
 **Daylet-Block statt eigener Eigenschaften** (entschieden nach dem Spike, 2026-12-16): mailbox.org
@@ -280,7 +281,9 @@ Wie in der Vision entschieden, zuerst Bedienung, dann Technik. Für die Technik:
    *Stand 2026-12-18:* Stufe „Allein“ läuft (siehe `android/CLAUDE.md`), im Emulator geprüft, mit
    DAVx⁵ am Handy noch nicht. Ein verschobenes Vorkommen einer Serie gilt als eigenes Vorkommen an
    seinem neuen Tag; mehrtägige Termine stehen nur an ihrem ersten Tag.
-7. **Typ-Katalog** in `bespex/Data`, Übergabe an Tasqlet, später das Widget.
+7. **Benachrichtigungen** nach [benachrichtigungen.md](benachrichtigungen.md). *Stand 2026-12-18:* Erinnerungen
+   an Termine am Handy (`daylet_core::notify`, `daylet_view::notify`, `Reminders.kt`).
+8. **Typ-Katalog** in `bespex/Data`, Übergabe an Tasqlet, später das Widget.
 
 ## 5. Offene Fragen
 

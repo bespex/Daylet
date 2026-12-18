@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Daylet's sun gold, for the messages (app-beschreibung.md §7) -->
+    <color name="daylet">#C97B08</color>
+</resources>

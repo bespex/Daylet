@@ -4,10 +4,13 @@
 //! (step 2: core without network). So far: occurrences and preparations with their lead time, the
 //! rule for the day on which a preparation is due ([`schedule`]) and the main view of a day
 //! ([`day`]), its sunshine ([`sun`]), types with their suggestions ([`types`]), the day in the week list
-//! ([`sheet`]) and what the event sources deliver ([`sources`]). Search follows.
+//! ([`sheet`]), what the event sources deliver ([`sources`]) the reminders ([`notify`])
+//! and editing an event's time ([`edit`]). Search follows.
 
 pub mod day;
+pub mod edit;
 mod model;
+pub mod notify;
 pub mod schedule;
 pub mod sheet;
 pub mod sources;
@@ -15,7 +18,11 @@ pub mod sun;
 pub mod types;
 
 pub use day::{AgendaEntry, AheadEntry, AheadGroup, AheadHint, DayView, DueEntry, day_view};
+pub use edit::{Change, Draft};
 pub use model::{Lead, Occurrence, OccurrenceKey, Origin, Preparation, When};
+pub use notify::{
+    DayRule, Details, DetailsMap, Notice, NoticeDay, NoticeLog, NotifySettings, Plan, notices, plan,
+};
 pub use sheet::{SheetEntry, day_sheet};
 pub use sources::{Birthday, with_birthdays};
 pub use sun::{DayFrame, PartOfDay, Phrase, Span, SunDay, sun_day};

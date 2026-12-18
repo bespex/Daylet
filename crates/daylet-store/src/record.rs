@@ -6,7 +6,10 @@
 //! today) also go into `SUMMARY`, `STATUS` and `DTSTART`.
 
 use chrono::{NaiveDate, NaiveTime};
-use daylet_core::{Cue, DayFrame, EventType, Lead, OccurrenceKey, Preparation, TypePreparation};
+use daylet_core::{
+    Cue, DayFrame, DayRule, EventType, Lead, NoticeDay, NotifySettings, OccurrenceKey, Preparation,
+    TypePreparation,
+};
 use serde::{Deserialize, Serialize};
 
 /// Version of the JSON; a newer one is not read but left alone.
@@ -46,12 +49,14 @@ impl Kind {
     }
 }
 
-/// Settings both devices share: which calendars count and the frame of the day for the sunshine.
+/// Settings both devices share: which calendars count, the frame of the day for the sunshine and the
+/// general reminders.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Settings {
     pub frame: DayFrame,
     /// Addresses of the calendars that count; empty means all.
     pub calendars: Vec<String>,
+    pub notify: NotifySettings,
 }
 
 /// One entry of Daylet's own data.
@@ -153,7 +158,84 @@ enum Body {
         end: NaiveTime,
         #[serde(default)]
         calendars: Vec<String>,
+        #[serde(default)]
+        notify: WireNotify,
     },
+}
+
+/// The general reminders; `timed` in minutes before, `null` for none.
+#[derive(Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct WireNotify {
+    timed: Option<u32>,
+    all_day: WireDayRule,
+    birthday: WireDayRule,
+}
+
+#[derive(Serialize, Deserialize)]
+struct WireDayRule {
+    on: WireNoticeDay,
+    at: NaiveTime,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+enum WireNoticeDay {
+    Eve,
+    Day,
+    Never,
+}
+
+impl Default for WireNotify {
+    fn default() -> Self {
+        NotifySettings::default().into()
+    }
+}
+
+impl From<NotifySettings> for WireNotify {
+    fn from(n: NotifySettings) -> Self {
+        Self {
+            timed: n.timed,
+            all_day: n.all_day.into(),
+            birthday: n.birthday.into(),
+        }
+    }
+}
+
+impl From<WireNotify> for NotifySettings {
+    fn from(n: WireNotify) -> Self {
+        Self {
+            timed: n.timed,
+            all_day: n.all_day.into(),
+            birthday: n.birthday.into(),
+        }
+    }
+}
+
+impl From<DayRule> for WireDayRule {
+    fn from(r: DayRule) -> Self {
+        Self {
+            on: match r.on {
+                Some(NoticeDay::Eve) => WireNoticeDay::Eve,
+                Some(NoticeDay::SameDay) => WireNoticeDay::Day,
+                None => WireNoticeDay::Never,
+            },
+            at: r.at,
+        }
+    }
+}
+
+impl From<WireDayRule> for DayRule {
+    fn from(r: WireDayRule) -> Self {
+        Self {
+            on: match r.on {
+                WireNoticeDay::Eve => Some(NoticeDay::Eve),
+                WireNoticeDay::Day => Some(NoticeDay::SameDay),
+                WireNoticeDay::Never => None,
+            },
+            at: r.at,
+        }
+    }
 }
 
 fn default_start() -> NaiveTime {
@@ -252,6 +334,7 @@ impl Wire {
                 start: s.frame.start,
                 end: s.frame.end,
                 calendars: s.calendars.clone(),
+                notify: s.notify.clone().into(),
             },
         };
         Wire { v: VERSION, body }
@@ -304,9 +387,11 @@ impl Wire {
                 start,
                 end,
                 calendars,
+                notify,
             } => Record::Settings(Settings {
                 frame: DayFrame { start, end },
                 calendars,
+                notify: notify.into(),
             }),
         })
     }
@@ -350,6 +435,14 @@ mod tests {
                     end: NaiveTime::from_hms_opt(23, 0, 0).unwrap(),
                 },
                 calendars: vec!["/cal/privat/".into()],
+                notify: NotifySettings {
+                    timed: None,
+                    birthday: DayRule {
+                        on: None,
+                        ..NotifySettings::default().birthday
+                    },
+                    ..NotifySettings::default()
+                },
             }),
         ];
         for r in records {

@@ -9,6 +9,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use chrono::{Local, NaiveDateTime};
+use daylet_view::edit::{DraftDto, stand_in};
 use daylet_view::{Data, Events, TypeEdit, key, parse_date};
 
 /// Something the app asked for could not be done (unknown id, empty title, a bad date).
@@ -33,6 +34,21 @@ fn now() -> NaiveDateTime {
 
 fn json(value: &impl serde::Serialize) -> Result<String> {
     serde_json::to_string(value).map_err(|e| DayletError::Invalid(e.to_string()))
+}
+
+/// The time of an event being edited after one change, both as JSON
+/// (`daylet_view::edit::DraftDto`, `ChangeDto`).
+#[uniffi::export]
+pub fn change_draft(draft: String, change: String) -> Result<String> {
+    let bad = |e: serde_json::Error| DayletError::Invalid(e.to_string());
+    let draft: DraftDto = serde_json::from_str(&draft).map_err(bad)?;
+    json(&draft.change(&serde_json::from_str(&change).map_err(bad)?)?)
+}
+
+/// What stands in for the UID of an event that has none.
+#[uniffi::export]
+pub fn stand_in_uid(title: String, date: String, start: String) -> Result<String> {
+    Ok(stand_in(&title, parse_date(&date)?, &start))
 }
 
 /// Daylet's data for the app's lifetime: the stored own data over the phone's events (or, without
@@ -87,6 +103,19 @@ impl Daylet {
         json(&self.data.day(day, now))
     }
 
+    /// The app moved an event: its preparations go along.
+    pub fn move_event(
+        &self,
+        uid: String,
+        date: String,
+        to_uid: String,
+        to_date: String,
+    ) -> Result<()> {
+        Ok(self
+            .data
+            .move_event(&key(uid, &date)?, &key(to_uid, &to_date)?)?)
+    }
+
     /// Tick or untick a preparation.
     pub fn toggle_preparation(&self, id: String) -> Result<()> {
         Ok(self.data.preparation(&id, |p| p.done = !p.done)?)
@@ -112,6 +141,40 @@ impl Daylet {
     /// A freely typed preparation for an event.
     pub fn add_preparation(&self, uid: String, date: String, title: String) -> Result<()> {
         Ok(self.data.add_preparation(&key(uid, &date)?, &title)?)
+    }
+
+    /// The reminders to show now and when to look again, as JSON
+    /// (`daylet_view::notify::NotificationsDto`).
+    pub fn notifications(&self) -> Result<String> {
+        json(&self.data.notifications(now())?)
+    }
+
+    /// The messages `ids` of the answer made at `seen` (its `now`) are shown.
+    pub fn notified(&self, seen: String, ids: Vec<String>) -> Result<()> {
+        Ok(self.data.notified(&seen, &ids)?)
+    }
+
+    /// *Später* on a message.
+    pub fn snooze(&self, id: String) -> Result<()> {
+        Ok(self.data.snooze(&id, now())?)
+    }
+
+    /// Reminders on this device on or off.
+    pub fn notify_on_device(&self, on: bool) -> Result<()> {
+        Ok(self.data.notify_on_device(on)?)
+    }
+
+    /// The general reminders and whether this device shows them, as JSON
+    /// (`daylet_view::notify::NotifyDto`).
+    pub fn notify_settings(&self) -> Result<String> {
+        json(&self.data.notify_settings()?)
+    }
+
+    /// Change the general reminders (the same JSON).
+    pub fn set_notify_settings(&self, settings: String) -> Result<()> {
+        let new =
+            serde_json::from_str(&settings).map_err(|e| DayletError::Invalid(e.to_string()))?;
+        Ok(self.data.set_notify_settings(&new)?)
     }
 
     /// Remember an event as a type, with its preparations.

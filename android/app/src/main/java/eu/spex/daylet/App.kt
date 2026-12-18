@@ -1,5 +1,12 @@
 package eu.spex.daylet
 
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.animation.animateColorAsState
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
@@ -27,6 +34,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
@@ -54,6 +62,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -82,11 +91,17 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
@@ -102,7 +117,7 @@ private val TITLES = mapOf(
 /**
  * The one column of app-beschreibung.md §7 (Android): head, sun band with the week strip, then
  * suggestion, *Heute* and *Voraus*. The week grows out of the strip (tap the handle or "KW",
- * pull it down, or pinch); a sideways swipe changes the day, on the strip and in the week the week. No bottom bar: the rest is in the
+ * pull it down, or pinch); a sideways swipe changes the day, on the band and in the week the week. No bottom bar: the rest is in the
  * menu and the search.
  */
 @Composable
@@ -127,7 +142,7 @@ fun App(model: DayletModel = viewModel()) {
             )
         } else {
             asked = true
-            permissions.launch(phonePermissions)
+            permissions.launch(phonePermissions + Manifest.permission.WRITE_CALENDAR)
         }
     }
     LaunchedEffect(Unit) {
@@ -136,16 +151,44 @@ fun App(model: DayletModel = viewModel()) {
         val unasked = activity == null || phonePermissions.none { activity.shouldShowRequestPermissionRationale(it) }
         if (model.usesPhone && !hasPhoneAccess(context) && unasked) askAccess()
     }
+
+    // Reminders need a permission of their own, asked once the calendars may be read.
+    val notifyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        model.loadNotify()
+        (context.applicationContext as DayletApp).remind()
+    }
+    val openNotifySettings: () -> Unit = {
+        context.startActivity(
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+        )
+    }
+    LaunchedEffect(model.access) {
+        val refused = (context as? Activity)?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) == true
+        if (model.access == true && model.notify?.enabled == true && !model.mayNotify && !refused) {
+            notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+    // Who allowed reading before Daylet could edit: the same group, Android grants it without asking.
+    val writePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(model.editing != null) {
+        if (model.editing != null && !mayWrite(context)) writePermission.launch(Manifest.permission.WRITE_CALENDAR)
+    }
     LifecycleResumeEffect(Unit) {
         model.refreshPhone()
         onPauseOrDispose {}
     }
 
-    CompositionLocalProvider(LocalAskAccess provides askAccess) { Frame(model) }
+    CompositionLocalProvider(LocalAskAccess provides askAccess, LocalNotifySettings provides openNotifySettings) {
+        Frame(model)
+        model.editing?.let { EventSheet(model, it) }
+    }
 }
 
 /** What leads to the system's permission dialog or settings (see [App]). */
 val LocalAskAccess = staticCompositionLocalOf<() -> Unit> { {} }
+
+/** Opens Android's settings for Daylet's messages: allowing them, sound, lock screen. */
+val LocalNotifySettings = staticCompositionLocalOf<() -> Unit> { {} }
 
 @Composable
 private fun Frame(model: DayletModel) {
@@ -161,7 +204,8 @@ private fun Frame(model: DayletModel) {
     }
     LaunchedEffect(model.notice) {
         if (model.notice != null) {
-            delay(4_000)
+            // time enough to think better of it
+            delay(if (model.notice?.undo != null) 8_000 else 4_000)
             model.notice = null
         }
     }
@@ -173,7 +217,7 @@ private fun Frame(model: DayletModel) {
             when {
                 page == Page.Types -> TypesPage(model)
                 page == Page.Connections -> ConnectionsPage(model)
-                page == Page.Settings -> SettingsPage()
+                page == Page.Settings -> SettingsPage(model)
                 page == Page.Search -> SearchPage()
                 day != null -> DayPage(model, day, page == Page.Week, nowMinutes)
             }
@@ -217,25 +261,33 @@ private fun Head(model: DayletModel) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val sub = page != Page.Day && page != Page.Week
-        Logo(back = sub, label = if (sub) "Zurück zum Tag" else "Suchen") {
+        Logo(back = sub, label = if (sub) "Zurück zum Tag" else "Suchen", modifier = Modifier.alignByBaseline()) {
             model.page = if (sub) Page.Day else Page.Search
         }
-        Spacer(Modifier.weight(1f))
-        // As in Tasqlet: the title light and large, a short line under it (the date of the day).
+        // Set like the logo's name and on its line: the weekday (or the week) bold, the rest normal.
         val week = page == Page.Week && day != null
-        val title = TITLES[page] ?: day?.let { if (week) "KW ${it.weekNumber}" else Words.headTitle(it.date, it.today) }.orEmpty()
-        val detail = if (TITLES[page] != null) null
-        else day?.let { if (week) Words.weekRange(it.week.first().date, it.week.last().date) else Words.headDate(it.date, it.today) }
         val away = !sub && day != null && day.date != day.today
-        Column(
-            Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(enabled = away, role = Role.Button) { model.today() }
-                .padding(horizontal = 6.dp, vertical = 2.dp),
-            horizontalAlignment = Alignment.End,
-        ) {
-            Text(title, fontSize = 26.sp, lineHeight = 30.sp, letterSpacing = (-0.3).sp, fontWeight = FontWeight.Light, color = p.ink)
-            if (detail != null) Text(detail, fontSize = 13.sp, color = p.ink3)
+        val title = TITLES[page]
+        val variants = when {
+            // "Typen & Katalog" is "Typen" on a narrow phone
+            title != null -> listOf(title, title.substringBefore(" & ")).map { AnnotatedString(it) }
+            day == null -> emptyList()
+            week -> Words.weekRange(day.week.first().date, day.week.last().date).let {
+                // the band below names the week too, so a narrow phone can do without it here
+                listOf(headLine("KW ${day.weekNumber}", it), AnnotatedString(it))
+            }
+            else -> listOf(Words.weekdayLong(day.date), Words.weekday(day.date)).map {
+                headLine(it, Words.headDate(day.date, day.today))
+            }
+        }
+        Box(Modifier.weight(1f).alignByBaseline(), contentAlignment = Alignment.CenterEnd) {
+            HeadTitle(
+                variants,
+                Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(enabled = away, role = Role.Button) { model.today() }
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            )
         }
         Box {
             Box(
@@ -259,6 +311,30 @@ private fun Head(model: DayletModel) {
                 MenuEntry("Typen & Katalog", "Vorbereitungen je Art") { menu = false; model.loadTypes(); model.page = Page.Types }
             }
         }
+    }
+}
+
+/** "**Freitag** 18. Dez" */
+private fun headLine(strong: String, rest: String): AnnotatedString = buildAnnotatedString {
+    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(strong) }
+    append(" $rest")
+}
+
+/** The first of [variants] (longest first) that fits on one line; the last one is cut off if need be. */
+@Composable
+private fun HeadTitle(variants: List<AnnotatedString>, modifier: Modifier) {
+    if (variants.isEmpty()) return
+    // dp, not sp: as large as the drawn name beside it, whatever the font scale
+    val size = with(LocalDensity.current) { LogoTextSize.toSp() }
+    val style = LocalTextStyle.current.merge(
+        TextStyle(color = dl.ink, fontSize = size, lineHeight = size * 1.4f, letterSpacing = 0.sp, fontFamily = LogoFont),
+    )
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier) {
+        val text = variants.firstOrNull {
+            measurer.measure(it, style, softWrap = false, maxLines = 1).size.width <= constraints.maxWidth
+        } ?: variants.last()
+        Text(text, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -333,7 +409,13 @@ private fun DayPage(model: DayletModel, day: Day, week: Boolean, nowMinutes: Int
 private fun SunBand(model: DayletModel, day: Day, week: Boolean, nowMinutes: Int) {
     val p = dl
     val isToday = day.date == day.today
-    Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(p.band, lerp(p.band, p.bg, 0.55f))))) {
+    // A sideways swipe anywhere on the band changes the week.
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(p.band, lerp(p.band, p.bg, 0.55f))))
+            .swipe(day.date, onPrevious = { model.step(-7) }, onNext = { model.step(7) }),
+    ) {
         Row(
             Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -352,7 +434,7 @@ private fun SunBand(model: DayletModel, day: Day, week: Boolean, nowMinutes: Int
             Quiet("›", "Nächste Woche", { model.step(7) }, color = p.ink3)
         }
         if (!week) {
-            WeekSlide(day, Modifier.swipe(day.date, onPrevious = { model.step(-7) }, onNext = { model.step(7) })) { shown ->
+            WeekSlide(day) { shown ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     for (d in shown.week) WeekStripDay(d, shown, Modifier.weight(1f)) { model.select(d.date) }
                 }
@@ -601,14 +683,27 @@ private fun DayList(model: DayletModel, day: Day) {
     val p = dl
     val viewedName = Words.dayName(day.date, day.today)
     var adding by rememberSaveable(day.date) { mutableStateOf<String?>(null) }
+    val noAccess = day.source == "phone" && model.access == false
+    val list = rememberLazyListState()
+    // Come from a reminder: the event into view, marked for a moment. The events may still be read.
+    val focused = day.agenda.indexOfFirst { it.uid == model.focus }
+    LaunchedEffect(model.focus, day.date, focused >= 0) {
+        if (focused < 0) return@LaunchedEffect
+        // before it: the cards, if any, and the title of the zone
+        val row = listOf(noAccess, day.suggestion != null, true).count { it } + focused
+        list.animateScrollToItem((row - 1).coerceAtLeast(0))
+        delay(4_000)
+        model.focus = null
+    }
     LazyColumn(
         Modifier
             .fillMaxSize()
             .swipe(day.date, onPrevious = { model.step(-1) }, onNext = { model.step(1) })
             .imePadding(),
+        state = list,
         contentPadding = PaddingValues(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 96.dp),
     ) {
-        if (day.source == "phone" && model.access == false) {
+        if (noAccess) {
             item(key = "access") {
                 Box(Modifier.padding(end = 8.dp, bottom = 12.dp)) { AccessCard() }
             }
@@ -625,9 +720,31 @@ private fun DayList(model: DayletModel, day: Day) {
         }
         items(day.agenda.size, key = { "a$it" }) { i ->
             val a = day.agenda[i]
-            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).alpha(if (a.past) 0.5f else 1f)) {
-                Text(Words.slot(a.slot), fontSize = 14.sp, color = p.ink3, modifier = Modifier.width(72.dp))
-                Text(a.title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = p.ink)
+            val mark by animateColorAsState(if (a.uid == model.focus) p.accentSoft else p.accentSoft.copy(alpha = 0f), label = "focus")
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .drawBehind {
+                        // reaches a little past the text, which stays in its column
+                        val r = 8.dp.toPx()
+                        drawRoundRect(mark, Offset(-r, 0f), Size(size.width + r, size.height), CornerRadius(r, r))
+                    }
+                    .clickable(enabled = a.calendar != null && model.usesPhone, role = Role.Button, onClickLabel = "Termin bearbeiten") { model.edit(a) }
+                    .heightIn(min = 40.dp)
+                    .padding(vertical = 5.dp)
+                    .wrapContentHeight()
+                    .alpha(if (a.past) 0.5f else 1f),
+            ) {
+                // "ganztägig" a size smaller, so it fits the column of the times and never wraps
+                Text(
+                    Words.slot(a.slot),
+                    fontSize = if (a.slot == null) 12.sp else 14.sp,
+                    color = p.ink3,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.width(72.dp).alignByBaseline(),
+                )
+                Text(a.title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = p.ink, modifier = Modifier.alignByBaseline())
             }
         }
         if (day.due.isEmpty()) {
@@ -660,18 +777,13 @@ private fun DayList(model: DayletModel, day: Day) {
                 onAdding = { adding = if (adding == g.uid) null else g.uid },
             )
         }
-        item(key = "status") {
-            Row(Modifier.padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(6.dp).clip(CircleShape).background(p.ink3))
+        if (day.source == "example") {
+            item(key = "status") {
                 Text(
-                    when {
-                        day.source == "example" -> "  Beispieldaten · noch kein Kalender verbunden"
-                        model.access == false -> "  Kein Zugriff auf Kalender und Kontakte"
-                        else -> "  Kalender und Kontakte des Handys"
-                    },
+                    "Beispieldaten · noch kein Kalender verbunden",
                     fontSize = 12.sp,
                     color = p.ink3,
-                    modifier = Modifier.clickable { model.page = Page.Connections },
+                    modifier = Modifier.padding(top = 20.dp).clickable { model.page = Page.Connections },
                 )
             }
         }
@@ -782,7 +894,7 @@ private fun AccessCard() {
         Text("Kalender und Kontakte", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = p.ink)
         Text(
             "Daylet liest Termine und Geburtstage vom Handy, um zu zeigen, was sie noch brauchen. " +
-                "Es ändert dort nichts.",
+                "Geändert wird dort nur, was du in Daylet bearbeitest.",
             fontSize = 14.sp,
             color = p.ink2,
             lineHeight = 20.sp,

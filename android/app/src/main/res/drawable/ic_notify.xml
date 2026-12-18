@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The mark of the launcher icon (the sun rising over a line), for the status bar: one colour. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <group android:scaleX="0.07" android:scaleY="0.07" android:translateX="-5.92" android:translateY="-5.08">
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="30" android:strokeLineCap="round"
+            android:pathData="M120,322 H392" />
+        <path android:fillColor="#FFFFFFFF" android:strokeColor="#FFFFFFFF" android:strokeWidth="30" android:strokeLineCap="round"
+            android:pathData="M180,322 A76,76 0 0 1 332,322" />
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="30" android:strokeLineCap="round"
+            android:pathData="M361.7,261.0 L391.1,244.0 M317.0,216.3 L334.0,186.9 M256.0,200.0 L256.0,166.0 M195.0,216.3 L178.0,186.9 M150.3,261.0 L120.9,244.0" />
+    </group>
+</vector>

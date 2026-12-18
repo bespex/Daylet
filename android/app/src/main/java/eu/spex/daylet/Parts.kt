@@ -48,6 +48,11 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import kotlin.math.roundToInt
 
 // ---- logo ---------------------------------------------------------------------------------------
 
@@ -56,6 +61,10 @@ private const val NAME =
     "M45.46 43.62Q45.46 53.75 39.95 58.88Q34.43 64 24.58 64H13.43V24.02H25.75Q31.8 24.02 36.22 26.26Q40.65 28.5 43.06 32.84Q45.46 37.18 45.46 43.62ZM40.14 43.78Q40.14 35.78 36.2 32.05Q32.25 28.33 25.02 28.33H18.47V59.69H23.9Q40.14 59.69 40.14 43.78ZM88.4 64 83.58 51.62H67.74L62.98 64H57.88L73.5 23.85H78.04L93.61 64ZM77.59 35.05Q77.42 34.6 77.03 33.42Q76.64 32.25 76.28 30.99Q75.91 29.73 75.69 29.06Q75.3 30.79 74.79 32.44Q74.29 34.1 73.95 35.05L69.42 47.14H82.07ZM118.51 43.67 128.93 24.02H134.36L121.03 48.49V64H115.99V48.71L102.66 24.02H108.15ZM148.79 64V24.02H153.83V59.52H171.3V64ZM209.48 64H187.14V24.02H209.48V28.44H192.18V40.93H208.47V45.3H192.18V59.58H209.48ZM239.93 64H234.89V28.44H222.4V24.02H252.36V28.44H239.93Z"
 
 private val namePath: Path = PathParser().parsePathString(NAME).toPath()
+/** The typeface of the name and how large it is drawn (56 of the 112 units that are 40 dp high). */
+val LogoFont = FontFamily(Font(R.font.noto_sans_regular), Font(R.font.noto_sans_bold, FontWeight.Bold))
+val LogoTextSize = 20.dp
+
 private val backPath: Path = PathParser().parsePathString("M62 22L33 51L62 80").toPath()
 
 /**
@@ -64,17 +73,26 @@ private val backPath: Path = PathParser().parsePathString("M62 22L33 51L62 80").
  * stroke underlines "DAY". The name stands at the same place either way.
  */
 @Composable
-fun Logo(back: Boolean, label: String, onClick: () -> Unit) {
+fun Logo(back: Boolean, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val p = dl
     Box(
-        Modifier
+        modifier
             .clip(RoundedCornerShape(10.dp))
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = "Daylet, $label" }
             .padding(horizontal = 4.dp, vertical = 4.dp),
     ) {
         // as high as Tasqlet's logo (40 dp), so the apps of the kit look alike
-        Canvas(Modifier.height(40.dp).aspectRatio(372f / 112f)) {
+        Canvas(
+            Modifier
+                .layout { measurable, constraints ->
+                    // the name's baseline (y 64 of 112), so text can stand on the same line
+                    val c = measurable.measure(constraints)
+                    layout(c.width, c.height, mapOf(FirstBaseline to (c.height * 64f / 112f).roundToInt())) { c.place(0, 0) }
+                }
+                .height(40.dp)
+                .aspectRatio(372f / 112f),
+        ) {
             val k = size.width / 372f
             withTransform({ scale(k, k, Offset.Zero) }) {
                 val stroke = Stroke(width = 6.5f, cap = StrokeCap.Round, join = StrokeJoin.Round)
@@ -323,7 +341,7 @@ fun NoticeBar(n: Notice, onUndo: () -> Unit) {
             .heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(n.text, fontSize = 14.sp, color = p.onToast, modifier = Modifier.padding(end = 10.dp))
+        Text(n.text, fontSize = 14.sp, color = p.onToast, modifier = Modifier.weight(1f, fill = false).padding(vertical = 8.dp).padding(end = 10.dp))
         if (n.undo != null) Quiet("Rückgängig", "Rückgängig", onUndo, color = p.toastAction)
         else Spacer(Modifier.width(10.dp))
     }

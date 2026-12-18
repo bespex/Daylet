@@ -11,6 +11,9 @@ Entschieden 2026-12-17: *Heute* zeigt, was heute sein muss, *Voraus*, was heute 
 *Wann eine Vorbereitung dran ist*); das Menü hat drei Seiten (§8). Beides ist im Clickdummy zu
 sehen. Die Regeln dürfen sich in der Benutzung noch ändern.
 
+Entschieden 2026-12-18: Daylet soll die Kalender-App ersetzen und erinnert deshalb an Termine
+([benachrichtigungen.md](benachrichtigungen.md)). Termine anlegen und ändern kann es noch nicht.
+
 ---
 
 ## 1. Was Daylet ist
@@ -21,8 +24,9 @@ Ereignis, was vorher noch zu tun ist: die **Vorbereitungen**. Offene Vorbereitun
 **Schatten** des Ereignisses. Wer sie abhakt, macht den Schatten kleiner, bis er verschwindet.
 Was weder durch Termine noch durch Schatten belegt ist, zeigt Daylet als **Sonne**: freie Zeit.
 
-Daylet ist kein Kalender und keine Aufgabenverwaltung. Es ersetzt den System-Kalender nicht,
-sondern verweist auf ihn. Eine Vorbereitung ist eine Zeile mit einem Haken.
+Daylet soll die Kalender-App ersetzen (entschieden 2026-12-18). Noch liest es Termine nur; zum
+Anlegen und Ändern braucht man bis dahin den System-Kalender. Eine Aufgabenverwaltung ist es nicht:
+Eine Vorbereitung ist eine Zeile mit einem Haken.
 
 ## 2. Die Hauptansicht
 
@@ -200,8 +204,8 @@ oder nicht, löscht Daylet am Folgetag; es gibt kein Archiv.
 
 - Hell und Dunkel nach den be-spex-Regeln; Akzentfarbe ist ein warmes Sonnen-Gold
   (hell `#c97b08`, dunkel `#f0a82e`). Schatten erscheinen in kühlem Grau.
-- Keine Benachrichtigungen, keine Zähler-Plaketten, keine Fortschrittsanzeigen, keine
-  Belohnungen.
+- Erinnerungen an Termine, einstellbar und sonst ruhig ([benachrichtigungen.md](benachrichtigungen.md)).
+- Keine Zähler-Plaketten, keine Fortschrittsanzeigen, keine Belohnungen.
 
 ## 8. Menü und Einstellungen
 
@@ -214,7 +218,9 @@ hier**.
 |---|---|---|---|
 | **Verbindungen** | Konto | Desktop: CalDAV/CardDAV-Konto (Adresse oder Anbieter, Anmeldung). Android: Hinweis, dass Kalender und Kontakte vom Handy kommen (DAVx⁵), dazu die eigene Verbindung zur Daylet-Liste. Zugangsdaten liegen im Schlüsselbund bzw. Keystore. | nur hier |
 | | Kalender, die zählen | Ein Schalter je Kalender, dazu „Geburtstage aus Kontakten“. Was zählt, bekommt Vorschläge und nimmt Sonne. Ganztägige Termine nehmen nie Sonne. | alle Geräte |
-| **Einstellungen** | Darstellung und Start | Hell oder Dunkel; am Desktop *Beim Anmelden starten*. Später auch Benachrichtigungen, falls Daylet welche bekommt. | nur hier |
+| **Einstellungen** | Darstellung und Start | Hell oder Dunkel; am Desktop *Beim Anmelden starten*. | nur hier |
+| | Benachrichtigungen | An oder aus, Ton und Sperrbildschirm (Systemeinstellung), Testmeldung. | nur hier |
+| | Erinnerungen | Wann Daylet an Termine, ganztägige Termine und Geburtstage erinnert. | alle Geräte |
 | | Anzeige | Rahmen für die Sonne (Vorgabe 07:00 bis 22:00, ganze Stunden); ignorierte Vorschläge mit *Zurückholen*. | alle Geräte |
 | **Typen & Katalog** | | Eigene Typen und Katalog (§5), dazu *Katalog aktuell halten*. | Typen: alle Geräte; Katalog-Abruf: nur hier |
 

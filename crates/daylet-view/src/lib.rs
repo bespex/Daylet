@@ -23,6 +23,8 @@ use daylet_store::{Kind, Record, Settings, Store, dismissed_id};
 use serde::{Deserialize, Serialize};
 
 pub mod dav;
+pub mod edit;
+pub mod notify;
 pub mod source;
 
 use source::{SourceCalendar, SourceData};
@@ -620,6 +622,11 @@ impl Data {
                 .agenda
                 .iter()
                 .map(|a| AgendaDto {
+                    uid: a.occurrence.uid.clone(),
+                    calendar: match &a.origin {
+                        Origin::Calendar(address) => Some(address.clone()),
+                        Origin::Contacts => None,
+                    },
                     title: a.title.clone(),
                     slot: SlotDto::of(a.when),
                     past: a.past,
@@ -781,7 +788,7 @@ impl SheetDto {
 }
 
 /// `null` for all day, else start and end as `HH:MM`.
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 pub struct SlotDto {
     pub start: String,
     pub end: String,
@@ -801,6 +808,9 @@ impl SlotDto {
 
 #[derive(Serialize)]
 pub struct AgendaDto {
+    pub uid: String,
+    /// Address of its calendar; `null` for a birthday from the contacts.
+    pub calendar: Option<String>,
     pub title: String,
     pub slot: Option<SlotDto>,
     pub past: bool,
@@ -1256,6 +1266,7 @@ mod tests {
         assert_eq!(json["weekNumber"], 51);
         assert_eq!(json["due"][0]["eventDate"], "2026-12-16");
         assert_eq!(json["agenda"][0]["slot"]["start"], "10:00");
+        assert_eq!(json["agenda"][0]["uid"], "sync");
         assert_eq!(json["sun"]["phrase"]["kind"], "freeFrom");
         assert_eq!(json["suggestion"]["reason"]["kind"], "contacts");
         assert_eq!(json["suggestion"]["typeName"], "Geburtstag");

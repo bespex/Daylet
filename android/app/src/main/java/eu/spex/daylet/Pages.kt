@@ -1,5 +1,17 @@
 package eu.spex.daylet
 
+import androidx.compose.ui.text.style.TextAlign
+import java.util.Locale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import android.provider.Settings
+import android.net.Uri
+import android.content.Intent
+import android.app.TimePickerDialog
+import android.app.ActivityManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -49,8 +61,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 // The sub-views of the menu (app-beschreibung.md §8) and the search. Verbindungen shows the phone's
-// calendars to choose from (the CalDAV account for Daylet's own list follows); Einstellungen is a
-// placeholder until the theme comes; Typen & Katalog works.
+// calendars to choose from (the CalDAV account for Daylet's own list follows); Einstellungen has the
+// reminders, the theme follows; Typen & Katalog works.
 
 /** "nur hier" or "alle Geräte": where a setting applies. */
 @Composable
@@ -106,8 +118,8 @@ fun ConnectionsPage(model: DayletModel) {
                         Fill("Zugriff erlauben", LocalAskAccess.current)
                     }
                     else -> Body(
-                        "Aus den Kalendern und Kontakten des Handys, etwa von DAVx⁵ abgeglichen. Daylet liest " +
-                            "nur und ändert dort nichts.",
+                        "Aus den Kalendern und Kontakten des Handys, etwa von DAVx⁵ abgeglichen. Geändert wird " +
+                            "dort nur, was du in Daylet bearbeitest.",
                     )
                 }
             }
@@ -147,14 +159,119 @@ private fun CalendarRow(c: PhoneCalendar, onToggle: () -> Unit) {
 }
 
 @Composable
-fun SettingsPage() {
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+fun SettingsPage(model: DayletModel) {
+    LaunchedEffect(Unit) { model.loadNotify() }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 48.dp),
+    ) {
         HorizontalDivider(color = dl.line)
+        model.notify?.let { if (model.usesPhone) NotifySection(model, it) }
         Section("Darstellung", shared = false) {
             Body("Hell und dunkel folgen dem System. Das Farbthema folgt.", quiet = true)
         }
         Section("Anzeige", shared = true) {
             Body("Sonne zählt von 7 bis 22 Uhr.")
+        }
+    }
+}
+
+/** The steps to choose from before an appointment, in minutes; `null` is none. */
+private val STEPS = listOf(null, 0, 5, 10, 15, 30, 60, 120, 1440)
+
+/** *Benachrichtigungen* (benachrichtigungen.md §3): on or off here, the general times for all devices. */
+@Composable
+private fun NotifySection(model: DayletModel, n: NotifySettings) {
+    val context = LocalContext.current
+    val settings = LocalNotifySettings.current
+    Section("Benachrichtigungen", shared = false) {
+        Setting("Auf diesem Handy erinnern", if (n.enabled) "an" else "aus") { model.notifyHere(!n.enabled) }
+        if (n.enabled && !model.mayNotify) {
+            Body("Android lässt Daylet noch keine Meldungen zeigen.")
+            Spacer(Modifier.height(10.dp))
+            Fill("Erlauben", settings)
+        }
+        if (n.enabled && model.mayNotify) {
+            if (context.getSystemService(ActivityManager::class.java).isBackgroundRestricted) {
+                Body("Das Handy hält Daylet im Hintergrund an. Erinnerungen können ausfallen.")
+                Spacer(Modifier.height(10.dp))
+                Fill("App-Einstellungen öffnen", {
+                    context.startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
+                    )
+                })
+            }
+            Setting("Ton, Vibration, Sperrbildschirm", "›", onClick = settings)
+            Setting("Testmeldung senden", "›") { Reminders.test(context) }
+            Spacer(Modifier.height(4.dp))
+            Body("Erinnert deine bisherige Kalender-App weiter, kommt alles doppelt. Schalte es dort ab.", quiet = true)
+        }
+    }
+    if (!n.enabled) return
+    Section("Erinnerungen", shared = true) {
+        Choice("Termine mit Uhrzeit", Words.before(n.timed), STEPS, { Words.before(it) }) { model.changeNotify(n.copy(timed = it)) }
+        DayRuleRows("Ganztägige Termine", n.allDay) { model.changeNotify(n.copy(allDay = it)) }
+        DayRuleRows("Geburtstage", n.birthday) { model.changeNotify(n.copy(birthday = it)) }
+        Spacer(Modifier.height(4.dp))
+        Body("Steht am Termin selbst eine Erinnerung, gilt diese.", quiet = true)
+    }
+}
+
+/** Eve, day or never, and the time; changing the day brings its usual time. */
+@Composable
+private fun DayRuleRows(label: String, rule: DayRule, onChange: (DayRule) -> Unit) {
+    val context = LocalContext.current
+    Choice(label, Words.noticeDay(rule.on), listOf("eve", "day", "never"), { Words.noticeDay(it) }) {
+        if (it != rule.on) {
+            onChange(DayRule(it, when (it) { "eve" -> "18:00"; "day" -> "09:00"; else -> rule.at }))
+        }
+    }
+    if (rule.on != "never") {
+        Setting("Uhrzeit", rule.at, indent = true) {
+            val (h, m) = rule.at.split(":").map { it.toInt() }
+            TimePickerDialog(context, R.style.TimeDialog, { _, hour, minute -> onChange(rule.copy(at = "%02d:%02d".format(Locale.ROOT, hour, minute))) }, h, m, true).show()
+        }
+    }
+}
+
+/** A setting with its value on the right; a tap changes it or leads on. */
+@Composable
+fun Setting(label: String, value: String, indent: Boolean = false, onClick: () -> Unit) {
+    val p = dl
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(role = Role.Button, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            fontSize = 15.sp,
+            color = if (indent) p.ink2 else p.ink,
+            modifier = Modifier.padding(start = if (indent) 16.dp else 0.dp),
+        )
+        // a long value breaks, not its label
+        Text(value, fontSize = 15.sp, color = p.accentInk, textAlign = TextAlign.End, modifier = Modifier.weight(1f).padding(start = 12.dp))
+    }
+}
+
+/** A setting whose values open in a list. */
+@Composable
+fun <T> Choice(label: String, value: String, options: List<T>, name: (T) -> String, onChoose: (T) -> Unit) {
+    val p = dl
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth()) {
+        Setting(label, value) { open = true }
+        Box(Modifier.align(Alignment.BottomEnd)) {
+            DropdownMenu(open, onDismissRequest = { open = false }, containerColor = p.raised) {
+                for (o in options) {
+                    DropdownMenuItem(
+                        text = { Text(name(o), fontSize = 15.sp, color = if (name(o) == value) p.accentInk else p.ink) },
+                        onClick = { open = false; onChoose(o) },
+                    )
+                }
+            }
         }
     }
 }

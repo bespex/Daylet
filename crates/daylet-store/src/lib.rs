@@ -267,6 +267,11 @@ impl Store {
         )?;
         Ok(())
     }
+
+    pub fn delete_meta(&self, key: &str) -> Result<()> {
+        self.db.execute("DELETE FROM meta WHERE key = ?1", [key])?;
+        Ok(())
+    }
 }
 
 /// Put the record at the end of the queue; an earlier mark of the same record moves with it. The

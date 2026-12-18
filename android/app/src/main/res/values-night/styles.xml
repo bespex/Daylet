@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The system's time picker in Daylet's accent -->
+    <style name="TimeDialog" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#F0A82E</item>
+    </style>
+</resources>

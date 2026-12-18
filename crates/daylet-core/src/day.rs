@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use chrono::{NaiveDate, NaiveDateTime};
 
 use crate::schedule::{casts_shadow_on, due_day, is_possible_on};
-use crate::{Lead, Occurrence, OccurrenceKey, Preparation, When};
+use crate::{Lead, Occurrence, OccurrenceKey, Origin, Preparation, When};
 
 /// Everything the main view shows for one day.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,6 +33,7 @@ pub struct AgendaEntry {
     pub occurrence: OccurrenceKey,
     pub title: String,
     pub when: When,
+    pub origin: Origin,
     /// Already over (shown paler).
     pub past: bool,
 }
@@ -113,6 +114,7 @@ pub fn day_view(
             occurrence: o.key.clone(),
             title: o.title.clone(),
             when: o.when,
+            origin: o.origin.clone(),
             past: o.is_past(now),
         })
         .collect();
