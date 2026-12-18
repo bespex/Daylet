@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@bespex/themes": "github:bespex/kit#themes-v0.5.0",
-    "@tauri-apps/api": "^2.12.5"
+    "@tauri-apps/api": "~2.12.5"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.1",

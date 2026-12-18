@@ -3,8 +3,8 @@
 
 use chrono::NaiveDate;
 use daylet_dav::testing::{PASSWORD, USER, radicale};
-use daylet_dav::{Client, Kind, Precondition, Url};
-use daylet_view::dav::{Account, read};
+use daylet_dav::{Client, Error, Kind, Precondition, Url};
+use daylet_view::dav::{Account, find, read};
 
 fn put(client: &Client, collection: &Url, name: &str, kind: Kind, body: &str) {
     let url = client.entry_url(collection, name).unwrap();
@@ -79,7 +79,7 @@ fn reads_events_of_calendars_and_birthdays_of_contacts() {
     // through the same path as the phone's: the dentist on Friday, Lea's birthday on Sunday
     let sunday = NaiveDate::from_ymd_opt(2026, 12, 20).unwrap();
     let seen: Vec<_> = data
-        .occurrences(&[])
+        .occurrences(&[], false)
         .iter()
         .filter(|o| o.key.day <= sunday)
         .map(|o| format!("{} {}", o.key.day, o.title))
@@ -88,4 +88,25 @@ fn reads_events_of_calendars_and_birthdays_of_contacts() {
         seen,
         ["2026-12-18 Zahnarzt", "2026-12-20 Lea Meier hat Geburtstag"]
     );
+}
+
+#[test]
+fn an_account_is_found_and_a_wrong_password_said() {
+    let Some(server) = radicale() else { return };
+    let client = Client::new(&server.url, USER, PASSWORD).unwrap();
+    let home = client.discover().unwrap().calendars.unwrap();
+    client.make_calendar(&home, "Privat", &["VEVENT"]).unwrap();
+    let day = NaiveDate::from_ymd_opt(2026, 12, 14).unwrap();
+
+    let (account, data) = find(&server.url, USER, PASSWORD, day, day).unwrap();
+    assert_eq!(account.address, server.url);
+    assert_eq!(data.calendars.len(), 1);
+    assert!(!format!("{account:?}").contains(PASSWORD));
+
+    let wrong = find(&server.url, USER, "falsch", day, day).unwrap_err();
+    assert!(matches!(wrong, Error::Unauthorized), "{wrong}");
+    let nobody = find("http://127.0.0.1:1/", USER, PASSWORD, day, day).unwrap_err();
+    assert!(matches!(nobody, Error::Network(_)), "{nobody}");
+    let plain = find("http://example.org/", USER, PASSWORD, day, day).unwrap_err();
+    assert!(matches!(plain, Error::Address(_)), "{plain}");
 }

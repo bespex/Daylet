@@ -56,6 +56,8 @@ pub struct Settings {
     pub frame: DayFrame,
     /// Addresses of the calendars that count; empty means all.
     pub calendars: Vec<String>,
+    /// Leave out the birthdays of the contacts.
+    pub hide_birthdays: bool,
     pub notify: NotifySettings,
 }
 
@@ -158,6 +160,8 @@ enum Body {
         end: NaiveTime,
         #[serde(default)]
         calendars: Vec<String>,
+        #[serde(default, rename = "hideBirthdays")]
+        hide_birthdays: bool,
         #[serde(default)]
         notify: WireNotify,
     },
@@ -334,6 +338,7 @@ impl Wire {
                 start: s.frame.start,
                 end: s.frame.end,
                 calendars: s.calendars.clone(),
+                hide_birthdays: s.hide_birthdays,
                 notify: s.notify.clone().into(),
             },
         };
@@ -387,10 +392,12 @@ impl Wire {
                 start,
                 end,
                 calendars,
+                hide_birthdays,
                 notify,
             } => Record::Settings(Settings {
                 frame: DayFrame { start, end },
                 calendars,
+                hide_birthdays,
                 notify: notify.into(),
             }),
         })
@@ -435,6 +442,7 @@ mod tests {
                     end: NaiveTime::from_hms_opt(23, 0, 0).unwrap(),
                 },
                 calendars: vec!["/cal/privat/".into()],
+                hide_birthdays: true,
                 notify: NotifySettings {
                     timed: None,
                     birthday: DayRule {

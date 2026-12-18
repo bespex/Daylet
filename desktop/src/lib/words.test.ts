@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clock, dayName, free, hint, phrase, reason, shortDate } from "./words";
+import { argb, clock, connectionShort, connectionState, dayName, free, hint, phrase, reason, shortDate } from "./words";
 
 describe("words", () => {
   it("writes full hours short", () => {
@@ -44,5 +44,29 @@ describe("words", () => {
   it("says why it suggests", () => {
     expect(reason({ kind: "contacts" })).toBe("erkannt über Kontakte");
     expect(reason({ kind: "keyword", word: "Arzt" })).toBe("erkannt am Wort „Arzt“");
+  });
+
+  it("says how the account is doing", () => {
+    const c = {
+      address: "https://dav.example.org/",
+      user: "ich",
+      fixed: false,
+      reading: false,
+      readOn: "2026-12-18",
+      readAt: "14:05",
+      problem: null,
+    };
+    expect(connectionShort(c)).toBe("CalDAV · aktuell");
+    expect(connectionState(c)).toContain("Geladen Fr, 18.12. um 14:05 Uhr");
+    const offline = { ...c, problem: { kind: "network" as const } };
+    expect(connectionShort(offline)).toBe("CalDAV · Stand 14:05 Uhr");
+    expect(connectionState(offline)).toContain("Du siehst den Stand von Fr, 18.12. um 14:05 Uhr.");
+    expect(connectionShort({ ...offline, readAt: null })).toBe("CalDAV · nicht geladen");
+    expect(connectionShort({ ...c, address: null })).toBe("Beispieldaten · Kalender verbinden");
+  });
+
+  it("turns Android's colours into CSS", () => {
+    expect(argb(-12627531)).toBe("#3f51b5");
+    expect(argb(null)).toBeNull();
   });
 });

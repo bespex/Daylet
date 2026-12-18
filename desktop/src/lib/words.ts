@@ -2,7 +2,7 @@
 // only says what kind of thing it is (app-beschreibung.md §2). German for now; English comes with
 // the i18n of the settings.
 
-import type { Hint, Lead, Phrase, Reason } from "./types";
+import type { Connection, Hint, Lead, Phrase, Problem, Reason } from "./types";
 
 const WEEKDAYS = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
 
@@ -128,4 +128,45 @@ export function reason(r: Reason): string {
     case "keyword":
       return `erkannt am Wort „${r.word}“`;
   }
+}
+
+/** What went wrong with the account, and what to do about it. */
+export function problem(p: Problem): string {
+  switch (p.kind) {
+    case "address":
+      return "Diese Adresse geht nicht. Sie muss mit https:// beginnen.";
+    case "network":
+      return "Der Server ist nicht erreichbar. Prüfe die Adresse und deine Internetverbindung.";
+    case "unauthorized":
+      return "Benutzername oder Passwort stimmt nicht. Viele Anbieter verlangen ein eigenes Anwendungspasswort.";
+    case "notFound":
+      return "Unter dieser Adresse gibt es keinen Kalender. Dein Anbieter nennt die Adresse für CalDAV.";
+    case "keyring":
+      return "Der Schlüsselbund ist gesperrt oder nicht erreichbar. Entsperre ihn und versuch es noch einmal.";
+    case "server":
+      return `Der Server antwortet anders als erwartet (${p.detail}).`;
+    case "storage":
+      return `Daylet konnte das nicht speichern (${p.detail}).`;
+  }
+}
+
+/** The account's state in *Verbindungen*. */
+export function connectionState(c: Connection): string {
+  if (c.reading) return "Wird geladen …";
+  const read = c.readOn && c.readAt ? `${shortDate(c.readOn)} um ${c.readAt} Uhr` : "";
+  if (c.problem) return problem(c.problem) + (read ? ` Du siehst den Stand von ${read}.` : "");
+  return read ? `Geladen ${read}. Daylet lädt alle 15 Minuten neu.` : "Noch nicht geladen.";
+}
+
+/** The same in the status bar. */
+export function connectionShort(c: Connection | null): string {
+  if (!c) return "";
+  if (!c.address) return "Beispieldaten · Kalender verbinden";
+  if (c.problem) return c.readAt ? `CalDAV · Stand ${c.readAt} Uhr` : "CalDAV · nicht geladen";
+  return c.readAt ? "CalDAV · aktuell" : "CalDAV · lädt …";
+}
+
+/** `#rrggbb` of a colour as Android writes it (ARGB, signed). */
+export function argb(color: number | null): string | null {
+  return color === null ? null : `#${((color >>> 0) & 0xffffff).toString(16).padStart(6, "0")}`;
 }

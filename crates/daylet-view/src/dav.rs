@@ -10,7 +10,8 @@ use calcard::icalendar::{
 };
 use calcard::vcard::{VCard, VCardProperty, VCardValue};
 use chrono::{DateTime, Days, Local, NaiveDate, NaiveDateTime};
-use daylet_dav::{Client, Kind};
+pub use daylet_dav::Error;
+use daylet_dav::{Client, Kind, Url};
 
 use crate::source::{SourceBirthday, SourceCalendar, SourceData, SourceEvent};
 
@@ -18,7 +19,7 @@ use crate::source::{SourceBirthday, SourceCalendar, SourceData, SourceEvent};
 const EXPAND_LIMIT: usize = 50_000;
 
 /// The access to an account.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Account {
     /// `https://dav.example.org/` or a deeper path.
     pub address: String,
@@ -26,12 +27,73 @@ pub struct Account {
     pub password: String,
 }
 
+/// Without the password, so it never ends up in a log.
+impl std::fmt::Debug for Account {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Account({} at {})", self.user, self.address)
+    }
+}
+
+/// The addresses to try for what the user typed: as it is if it names a scheme, else over https,
+/// for a bare domain also its usual `dav.` host. Of an e-mail address the domain counts. A name and
+/// a password within the address are dropped: they have their own fields.
+pub fn addresses(typed: &str) -> Vec<String> {
+    let typed = typed.trim();
+    if typed.contains("://") {
+        let plain = Url::parse(typed).ok().and_then(|mut u| {
+            u.set_username("").ok()?;
+            u.set_password(None).ok()?;
+            Some(u.to_string())
+        });
+        return vec![plain.unwrap_or_else(|| typed.into())];
+    }
+    let host = typed.rsplit('@').next().unwrap_or(typed);
+    if host.is_empty() {
+        return Vec::new();
+    }
+    let mut all = vec![format!("https://{host}")];
+    if !host.contains(['/', ':']) && !host.starts_with("dav.") {
+        all.push(format!("https://dav.{host}"));
+    }
+    all
+}
+
+/// Looks for the account at what the user typed and reads it. Gives the address that worked along,
+/// for the next time.
+pub fn find(
+    typed: &str,
+    user: &str,
+    password: &str,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Result<(Account, SourceData), Error> {
+    let mut failed: Option<Error> = None;
+    for address in addresses(typed) {
+        let account = Account {
+            address,
+            user: user.into(),
+            password: password.into(),
+        };
+        match read(&account, from, to) {
+            Ok(data) => return Ok((account, data)),
+            // the right server, the wrong password
+            Err(Error::Unauthorized) => return Err(Error::Unauthorized),
+            // a host that does not exist says less than one that answered
+            Err(e) => {
+                if !matches!(e, Error::Network(_)) || failed.is_none() {
+                    failed = Some(e);
+                }
+            }
+        }
+    }
+    Err(failed.unwrap_or_else(|| Error::Address(typed.into())))
+}
+
 /// Everything the account holds for the days `from` to `to`: its calendars with events (task lists
 /// are left out), and the birthdays of all its address books.
-pub fn read(account: &Account, from: NaiveDate, to: NaiveDate) -> Result<SourceData, String> {
-    let client = Client::new(&account.address, &account.user, &account.password)
-        .map_err(|e| e.to_string())?;
-    let homes = client.discover().map_err(|e| e.to_string())?;
+pub fn read(account: &Account, from: NaiveDate, to: NaiveDate) -> Result<SourceData, Error> {
+    let client = Client::new(&account.address, &account.user, &account.password)?;
+    let homes = client.discover()?;
     let mut data = SourceData {
         from: Some(from),
         to: Some(to),
@@ -39,15 +101,12 @@ pub fn read(account: &Account, from: NaiveDate, to: NaiveDate) -> Result<SourceD
     };
     let (start, end) = (utc_stamp(from), utc_stamp(to + Days::new(1)));
     if let Some(home) = &homes.calendars {
-        for c in client.collections(home).map_err(|e| e.to_string())? {
+        for c in client.collections(home)? {
             if c.kind != Kind::Calendar || !c.accepts("VEVENT") {
                 continue;
             }
             let address = c.url.to_string();
-            for entry in client
-                .events_between(&c.url, &start, &end)
-                .map_err(|e| e.to_string())?
-            {
+            for entry in client.events_between(&c.url, &start, &end)? {
                 data.events
                     .extend(events_from_ics(&entry.body, &address, from, to));
             }
@@ -60,20 +119,12 @@ pub fn read(account: &Account, from: NaiveDate, to: NaiveDate) -> Result<SourceD
         }
     }
     if let Some(home) = &homes.address_books {
-        for book in client.collections(home).map_err(|e| e.to_string())? {
+        for book in client.collections(home)? {
             if book.kind != Kind::AddressBook {
                 continue;
             }
-            let urls: Vec<_> = client
-                .list(&book.url)
-                .map_err(|e| e.to_string())?
-                .into_iter()
-                .map(|r| r.url)
-                .collect();
-            for card in client
-                .get_many(&book.url, Kind::AddressBook, &urls)
-                .map_err(|e| e.to_string())?
-            {
+            let urls: Vec<_> = client.list(&book.url)?.into_iter().map(|r| r.url).collect();
+            for card in client.get_many(&book.url, Kind::AddressBook, &urls)? {
                 data.birthdays.extend(birthday_from_vcard(&card.body));
             }
         }
@@ -321,6 +372,21 @@ mod tests {
         assert!(
             birthday_from_vcard("BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Ohne\r\nEND:VCARD\r\n").is_none()
         );
+    }
+
+    #[test]
+    fn what_is_typed_becomes_addresses_to_try() {
+        assert_eq!(
+            addresses(" example.org "),
+            ["https://example.org", "https://dav.example.org"]
+        );
+        assert_eq!(addresses("ich@example.org"), addresses("example.org"));
+        assert_eq!(addresses("example.org/dav/"), ["https://example.org/dav/"]);
+        assert_eq!(
+            addresses("https://ich:geheim@dav.example.org/"),
+            ["https://dav.example.org/"]
+        );
+        assert!(addresses("  ").is_empty());
     }
 
     #[test]

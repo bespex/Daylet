@@ -8,6 +8,7 @@
     acceptSuggestion,
     addPreparation,
     dismissSuggestion,
+    getConnection,
     getDay,
     hidePopover,
     intendPreparation,
@@ -16,14 +17,15 @@
     onShown,
     togglePreparation,
   } from "./lib/backend";
-  import type { Day } from "./lib/types";
-  import { dayName, hint, shortDate } from "./lib/words";
+  import type { Connection, Day } from "./lib/types";
+  import { connectionShort, dayName, hint, shortDate } from "./lib/words";
   import Logo from "./lib/ui/Logo.svelte";
   import DayBar from "./lib/ui/DayBar.svelte";
   import SunBand from "./lib/ui/SunBand.svelte";
   import WeekList from "./lib/ui/WeekList.svelte";
   import PrepRow from "./lib/ui/PrepRow.svelte";
   import SuggestionCard from "./lib/ui/SuggestionCard.svelte";
+  import ConnectionsView from "./lib/ui/ConnectionsView.svelte";
   import TypesView from "./lib/ui/TypesView.svelte";
 
   type View = "day" | "week" | "search" | "connections" | "settings" | "types";
@@ -35,6 +37,9 @@
   };
 
   let day = $state<Day | null>(null);
+  let connection = $state<Connection | null>(null);
+  /** The account's form holds something: stay there when the popover is shown again. */
+  let connecting = $state(false);
   let selected = $state<string | undefined>(undefined);
   // `#search`, `#week`, `#types` … open that view at once (browser preview, screenshots).
   const start = location.hash.slice(1);
@@ -55,7 +60,7 @@
 
   async function load(): Promise<void> {
     try {
-      day = await getDay(selected);
+      [day, connection] = await Promise.all([getDay(selected), getConnection()]);
       error = "";
     } catch (e) {
       error = String(e);
@@ -148,9 +153,11 @@
     void onEventsChanged(() => void load());
     void onShown(() => {
       // Each time the popover opens: today, fresh.
-      selected = undefined;
-      view = "day";
-      menuOpen = false;
+      if (!(view === "connections" && connecting)) {
+        selected = undefined;
+        view = "day";
+        menuOpen = false;
+      }
       nowMinutes = minutesNow();
       void load();
     });
@@ -158,6 +165,8 @@
     return () => clearInterval(timer);
   });
 
+  /** An account, but nothing of it yet: an empty day would look like a free one. */
+  const unread = $derived(!!connection?.address && !connection.readAt);
   const viewedName = $derived(day ? dayName(day.date, day.today) : "");
 </script>
 
@@ -218,19 +227,7 @@
     <main class="scroll"><TypesView /></main>
   {:else if view === "connections"}
     <main class="scroll">
-      <section class="page">
-        <h2 class="zone"><span>Konto</span><span class="scope">nur hier</span></h2>
-        {#if day?.source === "server"}
-          <p>Verbunden über CalDAV und CardDAV. Die Termine werden beim Start und alle 15 Minuten neu gelesen.</p>
-        {:else}
-          <p>
-            Noch keine Verbindung: Daylet zeigt Beispieldaten. CalDAV und CardDAV einrichten kommt mit dem nächsten
-            großen Schritt.
-          </p>
-        {/if}
-        <h2 class="zone"><span>Kalender, die zählen</span><span class="scope shared">alle Geräte</span></h2>
-        <p class="empty">Erscheint, sobald ein Konto verbunden ist.</p>
-      </section>
+      <ConnectionsView {connection} bind:editing={connecting} onchange={load} />
     </main>
   {:else if view === "settings"}
     <main class="scroll">
@@ -244,6 +241,13 @@
   {:else if day && view === "week"}
     <main class="scroll flush">
       <WeekList {day} onselect={select} />
+    </main>
+  {:else if day && unread}
+    <main class="scroll">
+      <p class="unread">
+        {connection?.problem ? "Deine Termine konnten noch nicht geladen werden." : "Deine Termine werden geladen …"}
+        {#if connection?.problem}<button onclick={() => open("connections")}>Verbindungen</button>{/if}
+      </p>
     </main>
   {:else if day}
     <SunBand {day} {nowMinutes} />
@@ -339,7 +343,10 @@
   {/if}
 
   <footer class="foot sx-chrome">
-    <span><i class="dot"></i>{day?.source === "server" ? "Kalender des Kontos" : "Beispieldaten"}</span>
+    <button class="link" title="Verbindungen" onclick={() => open("connections")}>
+      <i class="dot" class:ok={!!connection?.readAt && !connection.problem} class:bad={!!connection?.problem}
+      ></i>{connectionShort(connection)}
+    </button>
     <span class="hint">{view === "day" ? "Klick auf KW: Woche · Esc schließt" : "Esc zurück"}</span>
   </footer>
 </div>
@@ -617,6 +624,28 @@
     color: var(--sx-ink-2);
     border-top: 1px solid var(--sx-line);
   }
+  .foot .link {
+    border: 0;
+    background: none;
+    padding: 0;
+    cursor: pointer;
+  }
+  .foot .link:hover {
+    color: var(--sx-ink);
+    text-decoration: underline;
+  }
+  .unread {
+    margin: 0;
+    color: var(--sx-ink-2);
+  }
+  .unread button {
+    border: 0;
+    background: none;
+    padding: 0 4px;
+    color: var(--sx-accent-ink);
+    font-weight: 600;
+    cursor: pointer;
+  }
   .foot .dot {
     display: inline-block;
     width: 7px;
@@ -624,6 +653,12 @@
     border-radius: 50%;
     margin-right: 6px;
     background: var(--sx-ink-3);
+  }
+  .foot .dot.ok {
+    background: var(--sx-accent);
+  }
+  .foot .dot.bad {
+    background: var(--sx-danger);
   }
   .hint {
     color: var(--sx-ink-3);

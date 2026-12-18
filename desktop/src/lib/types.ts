@@ -127,3 +127,29 @@ export type TypeEdit =
   | { kind: "remove"; id: string; index: number }
   | { kind: "add"; id: string; title: string }
   | { kind: "copy"; id: string };
+
+/** Why the account could not be reached or kept (src-tauri/src/account.rs). */
+export type Problem =
+  | { kind: "address" | "network" | "unauthorized" | "notFound" | "keyring" }
+  | { kind: "server" | "storage"; detail: string };
+
+/** The CalDAV/CardDAV account; without an address the example is shown. */
+export interface Connection {
+  address: string | null;
+  user: string | null;
+  /** Given by the environment: nothing to change here. */
+  fixed: boolean;
+  reading: boolean;
+  /** The last successful read. */
+  readOn: string | null;
+  readAt: string | null;
+  problem: Problem | null;
+}
+
+export interface Calendars {
+  source: Day["source"];
+  /** `color` is ARGB as a signed number, as Android gives it. */
+  calendars: { address: string; name: string; color: number | null; chosen: boolean }[];
+  birthdays: number;
+  showBirthdays: boolean;
+}

@@ -3,7 +3,7 @@
 // sun line and *Voraus*. Ticks, resolutions, suggestions and type edits change the snapshot until
 // the page reloads.
 
-import type { Day, EventType, SheetEntry, TypeEdit, Types } from "./types";
+import type { Calendars, Connection, Day, EventType, Problem, SheetEntry, TypeEdit, Types } from "./types";
 
 const TODAY = "2026-12-16";
 const WORK = "#3f51b5";
@@ -422,4 +422,53 @@ export function editType(edit: TypeEdit): void {
   } else if (edit.title.trim()) {
     t.preparations.push({ title: edit.title.trim(), lead: "sameDay" });
   }
+}
+
+const account: Connection = {
+  address: null,
+  user: null,
+  fixed: false,
+  reading: false,
+  readOn: null,
+  readAt: null,
+  problem: null,
+};
+const calendars_: Calendars = {
+  source: "example",
+  calendars: [
+    { address: "/cal/privat/", name: "Privat", color: -13726889, chosen: true },
+    { address: "/cal/arbeit/", name: "Arbeit", color: -12627531, chosen: true },
+  ],
+  birthdays: 12,
+  showBirthdays: true,
+};
+
+export function connection(): Connection {
+  return structuredClone(account);
+}
+
+/** The password "falsch" is refused, anything else connects. */
+export async function connect(address: string, user: string, password: string): Promise<void> {
+  await new Promise((done) => setTimeout(done, 600));
+  if (password === "falsch") throw { kind: "unauthorized" } satisfies Problem;
+  Object.assign(account, { address, user, readOn: TODAY, readAt: "11:20" });
+  calendars_.source = snapshot.source = "server";
+}
+
+export function disconnect(): void {
+  Object.assign(account, { address: null, user: null, readOn: null, readAt: null });
+  calendars_.source = snapshot.source = "example";
+}
+
+export function calendars(): Calendars {
+  return structuredClone(calendars_);
+}
+
+export function chooseCalendar(address: string, chosen: boolean): void {
+  const c = calendars_.calendars.find((x) => x.address === address);
+  if (c) c.chosen = chosen;
+}
+
+export function chooseBirthdays(shown: boolean): void {
+  calendars_.showBirthdays = shown;
 }

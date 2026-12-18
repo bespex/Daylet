@@ -269,7 +269,9 @@ Wie in der Vision entschieden, zuerst Bedienung, dann Technik. Für die Technik:
    `calendar-query` im Zeitraum, Wiederholungen mit `calcard` in der Ortszeit, Geburtstage aus allen
    Adressbüchern; dasselbe Format wie am Handy (`source.rs`), daher dieselbe Auswahl und dieselben
    Doppel-Regeln. Ein Geburtstagskalender des Servers wird nicht eigens erkannt: seine Einträge fallen
-   weg, wenn derselbe Name am selben Tag aus den Kontakten kommt. Einrichtung und Wahl: T9.
+   weg, wenn derselbe Name am selben Tag aus den Kontakten kommt. Das Konto richtet man am Desktop unter *Verbindungen* ein
+   (`desktop/src-tauri/src/account.rs`): Anbieter oder Adresse, Benutzername, Passwort (Schlüsselbund). Bei einer bloßen
+   Domain versucht Daylet sie selbst und `dav.` davor. Die Anbieterliste aus `bespex/Data` ist noch nicht angebunden.
 5. **Daylet-Sammlung schreiben und abgleichen**, offline mit Warteschlange. *Stand 2026-12-18:*
    lokaler Speicher `crates/daylet-store` (SQLite, je Eintrag das JSON des Daylet-Blocks) mit
    Warteschlange; Desktop und Handy behalten ihre Daten. Beim ersten Start legt Daylet die

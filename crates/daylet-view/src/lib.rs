@@ -84,6 +84,13 @@ impl State {
             .unwrap_or_default()
     }
 
+    /// The occurrences of what the source handed over, as the settings choose them.
+    fn unfold(&mut self) {
+        self.occurrences = self
+            .source
+            .occurrences(&self.settings.calendars, self.settings.hide_birthdays);
+    }
+
     fn save(&self, record: Record) -> Result<(), String> {
         match &self.store {
             Some(store) => Ok(store.put(&record)?),
@@ -363,9 +370,52 @@ impl Data {
         if st.events == Events::Example {
             return Err("the events are the example".into());
         }
-        st.occurrences = source.occurrences(&st.settings.calendars);
         st.source = source;
+        st.unfold();
         Ok(())
+    }
+
+    /// An account was connected and read: its events replace the example (or the account before).
+    /// What was prepared for the example goes; a choice of calendars this account does not know
+    /// would leave nothing, so then all count.
+    pub fn connect(&self, source: SourceData, today: NaiveDate) -> Result<(), String> {
+        let mut st = self.state();
+        if st.events == Events::Example {
+            let example: HashSet<String> = Self::example(today)
+                .state()
+                .occurrences
+                .iter()
+                .map(|o| o.key.uid.clone())
+                .collect();
+            let (gone, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut st.preparations)
+                .into_iter()
+                .partition(|p| example.contains(&p.occurrence.uid));
+            st.preparations = kept;
+            for p in gone {
+                st.forget(Kind::Preparation, &p.id)?;
+            }
+            st.events = Events::Server;
+        }
+        let known = |a: &String| source.calendars.iter().any(|c| &c.address == a);
+        if !st.settings.calendars.is_empty() && !st.settings.calendars.iter().any(known) {
+            let settings = Settings {
+                calendars: Vec::new(),
+                ..st.settings.clone()
+            };
+            st.save(Record::Settings(settings.clone()))?;
+            st.settings = settings;
+        }
+        st.source = source;
+        st.unfold();
+        Ok(())
+    }
+
+    /// The account was disconnected: the example again. Daylet's own data stay.
+    pub fn disconnect(&self, today: NaiveDate) {
+        let mut st = self.state();
+        st.events = Events::Example;
+        st.source = SourceData::default();
+        st.occurrences = std::mem::take(&mut Self::example(today).state().occurrences);
     }
 
     /// The calendars there are and whether each counts.
@@ -383,6 +433,8 @@ impl Data {
                     calendar: c.clone(),
                 })
                 .collect(),
+            birthdays: st.source.birthdays.len(),
+            show_birthdays: !st.settings.hide_birthdays,
         }
     }
 
@@ -417,8 +469,21 @@ impl Data {
             ..st.settings.clone()
         };
         st.save(Record::Settings(settings.clone()))?;
-        st.occurrences = st.source.occurrences(&settings.calendars);
         st.settings = settings;
+        st.unfold();
+        Ok(())
+    }
+
+    /// Show the birthdays of the contacts or not (shared by both devices).
+    pub fn choose_birthdays(&self, shown: bool) -> Result<(), String> {
+        let mut st = self.state();
+        let settings = Settings {
+            hide_birthdays: !shown,
+            ..st.settings.clone()
+        };
+        st.save(Record::Settings(settings.clone()))?;
+        st.settings = settings;
+        st.unfold();
         Ok(())
     }
 
@@ -920,9 +985,13 @@ fn source_name(events: Events) -> &'static str {
 
 /// The calendars for *Kalender, die zählen*.
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CalendarsDto {
     pub source: &'static str,
     pub calendars: Vec<CalendarDto>,
+    /// How many birthdays the contacts bring, and whether they are shown.
+    pub birthdays: usize,
+    pub show_birthdays: bool,
 }
 
 #[derive(Serialize)]
@@ -1289,6 +1358,43 @@ mod tests {
     }
 
     /// The shape both frontends read (`desktop/src/lib/types.ts`, the Kotlin classes of the app).
+    #[test]
+    fn connecting_an_account_replaces_the_example() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 16).unwrap();
+        let now = today.and_hms_opt(8, 0, 0).unwrap();
+        let store = Store::in_memory().unwrap();
+        let data = Data::with_store(store, today, Events::Example).unwrap();
+        assert!(data.open_today(now) > 0);
+        let source = |address: &str| -> SourceData {
+            serde_json::from_value(serde_json::json!({
+                "from": "2026-12-01", "to": "2027-01-31",
+                "calendars": [{"address": address, "name": "Privat"}, {"address": "/b/", "name": "B"}],
+                "events": [{"uid": "u", "calendar": address, "title": "Friseur",
+                            "date": "2026-12-16", "start": "10:00", "end": "11:00"}],
+                "birthdays": [{"uid": "c", "name": "Lea", "date": "--12-16"}],
+            }))
+            .unwrap()
+        };
+        data.connect(source("/a/"), today).unwrap();
+        let titles = || -> Vec<String> {
+            let agenda = data.day(today, now).agenda;
+            agenda.into_iter().map(|a| a.title).collect()
+        };
+        assert_eq!(titles().len(), 2, "{:?}", titles());
+        assert_eq!(data.open_today(now), 0);
+        data.choose_birthdays(false).unwrap();
+        assert_eq!(titles(), ["Friseur"]);
+        // only a calendar of the next account is chosen away: there all count again
+        data.choose_calendar("/b/", false).unwrap();
+        data.connect(source("/c/"), today).unwrap();
+        assert!(data.calendars().calendars.iter().all(|c| c.chosen));
+        assert_eq!(titles(), ["Friseur"]);
+        data.disconnect(today);
+        assert_eq!(data.day(today, now).source, "example");
+        assert!(titles().contains(&"Zahnarzt".to_string()));
+        assert_eq!(data.open_today(now), 0);
+    }
+
     #[test]
     fn the_json_keeps_its_shape() {
         let today = NaiveDate::from_ymd_opt(2026, 12, 16).unwrap();

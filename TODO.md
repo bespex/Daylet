@@ -1,6 +1,6 @@
 # TODO
 
-<!-- Nächste Kennungen: T23, I9. -->
+<!-- Nächste Kennungen: T24, I9. -->
 
 ## Offene Punkte
 <!-- Fragestellungen, offene Entscheidungen, notwendige Abklärungen -->
@@ -16,14 +16,16 @@
   - Fertig, wenn: Warteschlange geleert, Änderungen anderer übernommen, Konflikt nach §3.3 aufgelöst,
     Vergangenes am Folgetag gelöscht, und zwei Speicher gegen denselben Server übereinstimmen (Test).
   - Siehe: umsetzung.md#33-daylets-eigene-daten-im-kalender
-- [ ] T9 Desktop: Verbindung einrichten und regelmäßig abgleichen
-  - Fertig, wenn: Unteransicht „Verbindungen“ Adresse und Anwendungspasswort annimmt (Schlüsselbund),
-    die Listen wählt und der Abgleich beim Start, nach Änderungen und in Abständen läuft.
+- [ ] T9 Desktop: Daylet-Listen wählen und regelmäßig abgleichen
+  - Warum: Das Konto lässt sich einrichten, gelesen werden aber nur Termine und Geburtstage.
+  - Fertig, wenn: „Verbindungen“ die Daylet-Listen anlegt oder wählt und der Abgleich beim Start, nach Änderungen und
+    in Abständen läuft.
 - [ ] T10 Android: Kopplung und Hintergrund-Abgleich (Stufe „Mit Desktop“)
   - Warum: Termine kommen am Handy von DAVx⁵, Daylets eigene Listen schreibt die App aber selbst über
     CalDAV (T7), weil Android die Zugangsdaten von DAVx⁵ nicht herausgibt.
   - Fertig, wenn: Zugang per QR-Code vom Desktop oder Eingabe, Ablage im Keystore, Abgleich über
     WorkManager, und eine Änderung am Handy erscheint am Desktop.
+  - [ ] Schalter „Geburtstage aus Kontakten“ auch am Handy (die Einstellung gibt es, nur der Desktop zeigt sie).
 - [ ] T15 Offene Vorbereitungen melden
   - Fertig, wenn: abends eine Sammelmeldung kommt, *Erledigt* und *Morgen* aus der Meldung wirken, auch in der
     Terminerinnerung, und *Jetzt möglich* sich einschalten lässt.

@@ -161,7 +161,7 @@ impl SourceData {
     }
 
     /// The occurrences of the chosen calendars (`chosen` empty: all) and the birthdays.
-    pub fn occurrences(&self, chosen: &[String]) -> Vec<Occurrence> {
+    pub fn occurrences(&self, chosen: &[String], hide_birthdays: bool) -> Vec<Occurrence> {
         let events = self
             .events
             .iter()
@@ -171,6 +171,7 @@ impl SourceData {
         let birthdays: Vec<Birthday> = self
             .birthdays
             .iter()
+            .filter(|_| !hide_birthdays)
             .filter_map(SourceBirthday::birthday)
             .collect();
         let dates = self.events.iter().map(|e| e.date);
@@ -214,7 +215,7 @@ mod tests {
 
     #[test]
     fn events_and_birthdays_become_occurrences() {
-        let occ = data().occurrences(&[]);
+        let occ = data().occurrences(&[], false);
         let titles: Vec<&str> = occ.iter().map(|o| o.title.as_str()).collect();
         assert_eq!(
             titles,
@@ -236,7 +237,7 @@ mod tests {
 
     #[test]
     fn only_chosen_calendars_count_but_birthdays_always() {
-        let occ = data().occurrences(&["android:7".into()]);
+        let occ = data().occurrences(&["android:7".into()], false);
         let titles: Vec<&str> = occ.iter().map(|o| o.title.as_str()).collect();
         assert_eq!(
             titles,

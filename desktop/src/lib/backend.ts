@@ -1,7 +1,7 @@
 // The only way the interface reaches the app. In Tauri it calls the commands of src-tauri; in the
 // browser preview (`npm run dev`) the mock answers, so the view runs without Tauri.
 
-import type { Day, TypeEdit, Types } from "./types";
+import type { Calendars, Connection, Day, TypeEdit, Types } from "./types";
 import * as mock from "./mock";
 
 const inTauri = "__TAURI_INTERNALS__" in window;
@@ -54,6 +54,40 @@ export function getTypes(): Promise<Types> {
 /** Change an own type or take a catalog type over. */
 export function editType(edit: TypeEdit): Promise<void> {
   return inTauri ? call("edit_type", { edit }) : Promise.resolve(mock.editType(edit));
+}
+
+/** The account and how its last read went. */
+export function getConnection(): Promise<Connection> {
+  return inTauri ? call<Connection>("connection") : Promise.resolve(mock.connection());
+}
+
+/** Find the account, read it and keep it if that works; throws a `Problem`. */
+export function connect(address: string, user: string, password: string): Promise<void> {
+  return inTauri ? call("connect", { address, user, password }) : mock.connect(address, user, password);
+}
+
+/** Forget the account and its password; throws a `Problem`. */
+export function disconnect(): Promise<void> {
+  return inTauri ? call("disconnect") : Promise.resolve(mock.disconnect());
+}
+
+/** Read the account now; `onEventsChanged` tells when it is done. */
+export function readAgain(): Promise<void> {
+  return inTauri ? call("read_again") : Promise.resolve();
+}
+
+/** The calendars and whether each counts. */
+export function getCalendars(): Promise<Calendars> {
+  return inTauri ? call<Calendars>("calendars") : Promise.resolve(mock.calendars());
+}
+
+export function chooseCalendar(address: string, chosen: boolean): Promise<void> {
+  return inTauri ? call("choose_calendar", { address, chosen }) : Promise.resolve(mock.chooseCalendar(address, chosen));
+}
+
+/** Show the birthdays of the contacts or not. */
+export function chooseBirthdays(shown: boolean): Promise<void> {
+  return inTauri ? call("choose_birthdays", { shown }) : Promise.resolve(mock.chooseBirthdays(shown));
 }
 
 /** Hide the popover (Esc on the main view). */

@@ -39,8 +39,9 @@ Voraussetzung: E1
 
 - [x] T7 CalDAV-Client `daylet-dav`
 - [x] T11 Desktop: Termine und Geburtstage über CalDAV/CardDAV lesen
+- [x] T23 Desktop: Konto einrichten, Kalender wählen
 - [ ] T8 Abgleich der Daylet-Sammlung
-- [ ] T9 Desktop: Verbindung einrichten und regelmäßig abgleichen
+- [ ] T9 Desktop: Daylet-Listen wählen und regelmäßig abgleichen
 
 Prüfung: Offline abgehakt, wieder online, der Eintrag steht abgehakt auf dem Server und in einer anderen Aufgaben-App.
 
