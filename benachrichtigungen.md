@@ -122,7 +122,7 @@ Testmeldung senden                ›
 |---|---|
 | Zeiten, Regeln je Kalender | Eintrag „Einstellungen“ in „Daylet · Typen“ (umsetzung.md §3.3) |
 | Erinnerung eines Typs | beim Typ |
-| Erinnerung eines einzelnen Termins | als Erinnerung am Termin selbst, am Handy im Blatt des Termins unter *Mehr* ([termine-bearbeiten.md](termine-bearbeiten.md)) |
+| Erinnerung eines einzelnen Termins | als Erinnerung am Termin selbst, am Handy im Blatt des Termins unter *Bearbeiten* ([benutzerfuehrung.md](benutzerfuehrung.md)) |
 | Ein/Aus je Gerät, Gemeldetes, Verschobenes | nur lokal |
 
 ### Android

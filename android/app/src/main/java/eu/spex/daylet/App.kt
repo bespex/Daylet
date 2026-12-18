@@ -1,5 +1,10 @@
 package eu.spex.daylet
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
@@ -181,6 +186,7 @@ fun App(model: DayletModel = viewModel()) {
     CompositionLocalProvider(LocalAskAccess provides askAccess, LocalNotifySettings provides openNotifySettings) {
         Frame(model)
         model.editing?.let { EventSheet(model, it) }
+        if (model.choosingDay) DaySheet(model)
     }
 }
 
@@ -236,6 +242,29 @@ private fun Frame(model: DayletModel) {
                     .padding(12.dp),
             )
         }
+        if (page == Page.Day && model.usesPhone && model.access == true) {
+            // above a notice, so its undo can be reached
+            val lift by animateDpAsState(if (model.notice != null) 88.dp else 24.dp, label = "plus")
+            Box(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(end = 20.dp, bottom = lift)
+                    .dropShadow(RoundedCornerShape(18.dp), Shadow(radius = 10.dp, color = p.ink.copy(alpha = 0.22f), offset = DpOffset(0.dp, 3.dp)))
+                    .size(56.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(p.accentFill)
+                    .clickable(role = Role.Button) { model.newEvent() }
+                    .semantics { contentDescription = "Neuer Termin" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Canvas(Modifier.size(20.dp)) {
+                    val w = 2.dp.toPx()
+                    drawLine(p.onAccent, Offset(size.width / 2, 0f), Offset(size.width / 2, size.height), w, StrokeCap.Round)
+                    drawLine(p.onAccent, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), w, StrokeCap.Round)
+                }
+            }
+        }
         AnimatedVisibility(
             model.notice != null,
             enter = fadeIn(),
@@ -266,7 +295,6 @@ private fun Head(model: DayletModel) {
         }
         // Set like the logo's name and on its line: the weekday (or the week) bold, the rest normal.
         val week = page == Page.Week && day != null
-        val away = !sub && day != null && day.date != day.today
         val title = TITLES[page]
         val variants = when {
             // "Typen & Katalog" is "Typen" on a narrow phone
@@ -281,13 +309,17 @@ private fun Head(model: DayletModel) {
             }
         }
         Box(Modifier.weight(1f).alignByBaseline(), contentAlignment = Alignment.CenterEnd) {
-            HeadTitle(
-                variants,
+            val choose = !sub && day != null
+            Row(
                 Modifier
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable(enabled = away, role = Role.Button) { model.today() }
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-            )
+                    .clickable(enabled = choose, role = Role.Button, onClickLabel = "Tag wählen") { model.choosingDay = true }
+                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                HeadTitle(variants, Modifier.weight(1f, fill = false))
+                if (choose) Arrow(Modifier.padding(start = 6.dp))
+            }
         }
         Box {
             Box(
@@ -354,7 +386,7 @@ private fun MenuEntry(text: String, meta: String, onClick: () -> Unit) {
 }
 
 /** A sideways swipe: to the left [onNext], to the right [onPrevious]; taps and scrolling stay as they are. */
-private fun Modifier.swipe(key: Any, onPrevious: () -> Unit, onNext: () -> Unit): Modifier = pointerInput(key) {
+internal fun Modifier.swipe(key: Any, onPrevious: () -> Unit, onNext: () -> Unit): Modifier = pointerInput(key) {
     var swiped = 0f
     detectHorizontalDragGestures(
         onDragStart = { swiped = 0f },
@@ -417,7 +449,7 @@ private fun SunBand(model: DayletModel, day: Day, week: Boolean, nowMinutes: Int
             .swipe(day.date, onPrevious = { model.step(-7) }, onNext = { model.step(7) }),
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp),
+            Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Quiet("‹", "Vorige Woche", { model.step(-7) }, color = p.ink3)
@@ -435,13 +467,13 @@ private fun SunBand(model: DayletModel, day: Day, week: Boolean, nowMinutes: Int
         }
         if (!week) {
             WeekSlide(day) { shown ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     for (d in shown.week) WeekStripDay(d, shown, Modifier.weight(1f)) { model.select(d.date) }
                 }
             }
             // The date stands in the head; here only the bar and one line: the sentence on the
             // left, the open shadow short on the right, never wrapped.
-            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp)) {
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp)) {
                 SunBar(day.sun, shadow = day.open > 0, now = if (isToday) nowMinutes else null, height = 14)
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -456,15 +488,14 @@ private fun SunBand(model: DayletModel, day: Day, week: Boolean, nowMinutes: Int
                     )
                     if (day.open > 0) {
                         Box(Modifier.padding(start = 10.dp, end = 5.dp).size(7.dp).clip(CircleShape).background(p.shadow))
+                        Text(
+                            Words.shadowShort(day.open),
+                            fontSize = 14.sp,
+                            color = p.ink2,
+                            maxLines = 1,
+                            modifier = Modifier.semantics { contentDescription = Words.shadowCount(day.open) },
+                        )
                     }
-                    Text(
-                        Words.shadowShort(day.open),
-                        fontSize = 14.sp,
-                        color = p.ink2,
-                        maxLines = 1,
-                        modifier = Modifier.padding(start = if (day.open > 0) 0.dp else 10.dp)
-                            .semantics { contentDescription = Words.shadowCount(day.open) },
-                    )
                 }
             }
         }
@@ -682,16 +713,19 @@ private fun NowLine(time: String) {
 private fun DayList(model: DayletModel, day: Day) {
     val p = dl
     val viewedName = Words.dayName(day.date, day.today)
-    var adding by rememberSaveable(day.date) { mutableStateOf<String?>(null) }
     val noAccess = day.source == "phone" && model.access == false
     val list = rememberLazyListState()
     // Come from a reminder: the event into view, marked for a moment. The events may still be read.
     val focused = day.agenda.indexOfFirst { it.uid == model.focus }
+    // a preparation stands under its event; one for a later day stands for itself
+    val own = day.due.filter { d -> d.eventDate == day.date && day.agenda.any { it.uid == d.uid } }
+    val others = day.due - own.toSet()
     LaunchedEffect(model.focus, day.date, focused >= 0) {
         if (focused < 0) return@LaunchedEffect
-        // before it: the cards, if any, and the title of the zone
-        val row = listOf(noAccess, day.suggestion != null, true).count { it } + focused
-        list.animateScrollToItem((row - 1).coerceAtLeast(0))
+        // before it: the cards, if any
+        val row = listOf(noAccess, day.suggestion != null).count { it } + focused
+        val seen = list.layoutInfo.let { l -> l.visibleItemsInfo.any { it.index == row && it.offset + it.size <= l.viewportEndOffset } }
+        if (!seen) list.animateScrollToItem(row)
         delay(4_000)
         model.focus = null
     }
@@ -701,87 +735,55 @@ private fun DayList(model: DayletModel, day: Day) {
             .swipe(day.date, onPrevious = { model.step(-1) }, onNext = { model.step(1) })
             .imePadding(),
         state = list,
-        contentPadding = PaddingValues(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 10.dp, top = 12.dp, bottom = 112.dp),
     ) {
         if (noAccess) {
             item(key = "access") {
-                Box(Modifier.padding(end = 8.dp, bottom = 12.dp)) { AccessCard() }
+                Box(Modifier.padding(end = 10.dp, bottom = 12.dp)) { AccessCard() }
             }
         }
         day.suggestion?.let { s ->
             item(key = "suggestion") {
-                Box(Modifier.padding(end = 8.dp, bottom = 4.dp)) {
+                Box(Modifier.padding(end = 10.dp, bottom = 8.dp)) {
                     SuggestionCard(s, onAccept = { model.accept(s, it) }, onDismiss = { model.dismiss(s) })
                 }
             }
         }
-        item(key = "heute") {
-            ZoneTitle(viewedName, if (day.open > 0) "${day.open} offen" else "")
-        }
         items(day.agenda.size, key = { "a$it" }) { i ->
             val a = day.agenda[i]
-            val mark by animateColorAsState(if (a.uid == model.focus) p.accentSoft else p.accentSoft.copy(alpha = 0f), label = "focus")
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .drawBehind {
-                        // reaches a little past the text, which stays in its column
-                        val r = 8.dp.toPx()
-                        drawRoundRect(mark, Offset(-r, 0f), Size(size.width + r, size.height), CornerRadius(r, r))
-                    }
-                    .clickable(enabled = a.calendar != null && model.usesPhone, role = Role.Button, onClickLabel = "Termin bearbeiten") { model.edit(a) }
-                    .heightIn(min = 40.dp)
-                    .padding(vertical = 5.dp)
-                    .wrapContentHeight()
-                    .alpha(if (a.past) 0.5f else 1f),
-            ) {
-                // "ganztägig" a size smaller, so it fits the column of the times and never wraps
-                Text(
-                    Words.slot(a.slot),
-                    fontSize = if (a.slot == null) 12.sp else 14.sp,
-                    color = p.ink3,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.width(72.dp).alignByBaseline(),
-                )
-                Text(a.title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = p.ink, modifier = Modifier.alignByBaseline())
+            AgendaRow(model, day, a)
+            if (day.agenda.indexOfFirst { it.uid == a.uid } == i) {
+                for (e in own.filter { it.uid == a.uid }) {
+                    Box(Modifier.padding(start = TIME)) { PrepRow(e.title, e.done, box = 32.dp, onToggle = { model.toggle(e.id) }) }
+                }
             }
         }
-        if (day.due.isEmpty()) {
-            item(key = "none") {
-                Text(
-                    "Keine Vorbereitungen für ${if (day.date == day.today) "heute" else "diesen Tag"}.",
-                    fontSize = 14.sp,
-                    color = p.ink3,
-                    modifier = Modifier.padding(vertical = 8.dp),
-                )
-            }
-        }
-        items(day.due, key = { "d" + it.id }) { e ->
+        items(others, key = { "d" + it.id }) { e ->
             PrepRow(
                 title = e.title,
                 done = e.done,
-                note = if (e.eventDate == day.date) e.event else "${e.event} (${Words.shortDate(e.eventDate)})",
+                note = if (e.eventDate == day.date) e.event
+                else "${e.event}, ${if (e.eventDate == Dates.shift(day.today, 1)) "morgen" else Words.dayAndMonth(e.eventDate, day.today)}",
+                box = TIME,
                 down = e.intended && e.eventDate != day.date && !e.done,
                 onToggle = { model.toggle(e.id) },
                 onDown = { model.intend(e.id, null) },
             )
         }
-        item(key = "voraus") {
-            ZoneTitle("Voraus", if (day.ahead.isEmpty()) "nichts weiter" else "${day.ahead.size} Ereignisse")
+        if (day.ahead.isNotEmpty()) {
+            item(key = "voraus") {
+                Column(Modifier.padding(end = 10.dp)) {
+                    if (day.agenda.isNotEmpty() || others.isNotEmpty()) HorizontalDivider(Modifier.padding(top = 14.dp), color = p.line)
+                    Text("Voraus", fontSize = 13.sp, color = p.ink3, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+                }
+            }
         }
-        items(day.ahead, key = { "g" + it.uid + it.date }) { g ->
-            AheadCard(
-                model, day, g, viewedName,
-                adding = adding == g.uid,
-                onAdding = { adding = if (adding == g.uid) null else g.uid },
-            )
-        }
+        items(day.ahead, key = { "g" + it.uid + it.date }) { g -> AheadCard(model, day, g, viewedName) }
         if (day.source == "example") {
             item(key = "status") {
                 Text(
                     "Beispieldaten · noch kein Kalender verbunden",
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     color = p.ink3,
                     modifier = Modifier.padding(top = 20.dp).clickable { model.page = Page.Connections },
                 )
@@ -790,37 +792,62 @@ private fun DayList(model: DayletModel, day: Day) {
     }
 }
 
-/** One event under *Voraus*: title and day, its preparations, "+" and the offer to learn the type. */
+/**
+ * The column on the left edge of the day: times, the days under *Voraus*, boxes that stand for
+ * themselves. It grows with the type.
+ */
+private val TIME: Dp @Composable get() = with(LocalDensity.current) { 16.sp.toDp() * 3.9f }
+
+/** One appointment: when it starts, what it is, below it until when and where. A tap shows it. */
 @Composable
-private fun AheadCard(
-    model: DayletModel,
-    day: Day,
-    g: AheadGroup,
-    viewedName: String,
-    adding: Boolean,
-    onAdding: () -> Unit,
-) {
+private fun AgendaRow(model: DayletModel, day: Day, a: AgendaEntry) {
     val p = dl
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(vertical = 6.dp).alpha(if (g.open == 0) 0.6f else 1f)) {
-        Box(Modifier.width(3.dp).fillMaxHeight().clip(CircleShape).background(p.lineStrong))
-        Column(Modifier.padding(start = 10.dp).weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    g.title,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = p.ink,
-                    modifier = Modifier.clickable { model.select(g.date) },
-                )
-                Text(
-                    "  " + Words.shortDate(g.date) + (g.slot?.let { " · ${it.start}" } ?: ""),
-                    fontSize = 13.sp,
-                    color = p.ink2,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(if (g.open > 0) "${g.open}" else "✓", fontSize = 13.sp, color = p.ink3)
-                Quiet("+", "Vorbereitung für ${g.title} hinzufügen", onAdding)
+    val mark by animateColorAsState(if (a.uid == model.focus) p.accentSoft else p.accentSoft.copy(alpha = 0f), label = "focus")
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .drawBehind {
+                // reaches a little past the text, which stays in its column
+                val r = 8.dp.toPx()
+                drawRoundRect(mark, Offset(-r, 0f), Size(size.width + r, size.height), CornerRadius(r, r))
             }
+            .clickable(enabled = model.usesPhone, role = Role.Button, onClickLabel = "Termin ansehen") {
+                model.openEvent(a.calendar, a.uid, day.date, a.slot, a.title)
+            }
+            .heightIn(min = 44.dp)
+            .padding(vertical = 9.dp)
+            .alpha(if (a.past) 0.5f else 1f),
+    ) {
+        Text(a.slot?.start.orEmpty(), fontSize = 16.sp, color = p.ink, maxLines = 1, softWrap = false, modifier = Modifier.width(TIME).alignByBaseline())
+        Column(Modifier.weight(1f).alignByBaseline()) {
+            Text(a.title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = p.ink)
+            val below = Words.below(a, day.today)
+            if (below.isNotEmpty()) Text(below, fontSize = 13.sp, lineHeight = 18.sp, color = p.ink3, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** One event under *Voraus*: its day, its title, its preparations and the offer to learn the type. */
+@Composable
+private fun AheadCard(model: DayletModel, day: Day, g: AheadGroup, viewedName: String) {
+    val p = dl
+    Column(Modifier.fillMaxWidth().padding(vertical = 2.dp).alpha(if (g.open == 0) 0.6f else 1f)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(enabled = model.usesPhone, role = Role.Button, onClickLabel = "Termin ansehen") {
+                    model.openEvent(g.calendar, g.uid, g.date, g.slot, g.title)
+                }
+                .heightIn(min = 40.dp)
+                .padding(vertical = 8.dp),
+        ) {
+            Text(
+                "${Words.weekday(g.date)} ${Words.dayOfMonth(g.date)}.",
+                fontSize = 16.sp, color = p.ink, maxLines = 1, softWrap = false, modifier = Modifier.width(TIME).alignByBaseline(),
+            )
+            Text(g.title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = p.ink, modifier = Modifier.weight(1f).alignByBaseline())
+        }
+        Column(Modifier.padding(start = TIME)) {
             for (prep in g.preparations) {
                 val dueThere = prep.hint is Hint.DueOnDay || (prep.hint is Hint.Intended && prep.hint.date == day.date)
                 PrepRow(
@@ -829,13 +856,13 @@ private fun AheadCard(
                     note = Words.hint(prep.hint, day.date, day.today),
                     noteAccent = prep.hint is Hint.DueOnDay || prep.hint is Hint.Possible,
                     up = if (dueThere) "" else viewedName,
+                    box = 32.dp,
                     onToggle = { model.toggle(prep.id) },
                     onUp = { model.intend(prep.id, day.date) },
                 )
             }
-            if (adding) InlineAdd { model.add(g, it); onAdding() }
             if (g.learn && g.preparations.isNotEmpty()) {
-                Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Für jeden „${g.title}“ merken?", fontSize = 13.sp, color = p.ink2, modifier = Modifier.weight(1f))
                     Quiet("Als Typ merken", "Als Typ merken", { model.learn(g) }, color = p.accentInk)
                 }

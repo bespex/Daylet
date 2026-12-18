@@ -1,17 +1,13 @@
 # TODO
 
-<!-- Nächste Kennungen: T21, I4. -->
+<!-- Nächste Kennungen: T22, I7. -->
 
 ## Offene Punkte
 <!-- Fragestellungen, offene Entscheidungen, notwendige Abklärungen -->
 - [ ] T14 Was fehlt Daylet, um die Kalender-App zu ersetzen?
-  - Warum: Das ist seit 2026-12-18 das Ziel. Vorhandene Termine ändern und löschen geht am Handy. Zu klären: Termine
-    anlegen, zu- und absagen, „dieser und alle folgenden“, Blick über die Woche hinaus.
-  - Anlegen ist im Konzept beschrieben: benutzerfuehrung.md#5-anlegen
-  - Siehe: I2, termine-bearbeiten.md, app-beschreibung.md §1, umsetzung.md#33-daylets-eigene-daten-im-kalender
-- [ ] T20 Termine ansehen, anlegen, ändern und löschen: Plan freigeben
-  - Warum: Das Terminblatt wirkt unausgewogen und erklärt sich nicht von selbst, Anlegen fehlt.
-  - Siehe: benutzerfuehrung.md
+  - Warum: Das ist seit 2026-12-18 das Ziel. Termine anlegen, ändern und löschen geht am Handy. Zu klären:
+    zu- und absagen, „dieser und alle folgenden“, Termine über mehrere Tage an jedem ihrer Tage.
+  - Siehe: I2, benutzerfuehrung.md, termine-bearbeiten.md, app-beschreibung.md §1, umsetzung.md#33-daylets-eigene-daten-im-kalender
 
 ## Aufgaben
 - [ ] T8 Abgleich der Daylet-Sammlung
@@ -39,9 +35,13 @@
   - Fertig, wenn: Meldungen aus dem Tray kommen (aus, bis man sie einschaltet), Erinnerungen der Termine über CalDAV
     gelesen und nach dem Aufwachen nachgeholt werden.
   - Siehe: benachrichtigungen.md#desktop
-- [ ] T19 Desktop: Termine bearbeiten
+- [ ] T19 Desktop: Termine ansehen, anlegen, ändern und löschen
   - Fertig, wenn: dasselbe Blatt am Desktop Termine über CalDAV ändert und ein Konflikt mit dem Server auffällt.
-  - Siehe: termine-bearbeiten.md
+  - Siehe: benutzerfuehrung.md#12-offen, termine-bearbeiten.md
+- [ ] T21 Android: Blatt einer Vorbereitung
+  - Warum: Ein Tipp auf eine Vorbereitung soll sie zeigen wie einen Termin; heute lässt sie sich nur abhaken.
+  - Fertig, wenn: Vorlauf, *Für heute vornehmen*, *Termin ansehen* und *Entfernen* mit Rückgängig dort gehen.
+  - Siehe: app-beschreibung.md#4-eine-vorbereitung-im-detail, benutzerfuehrung.md#2-regeln-die-überall-gelten
 
 ## Ideen
 <!-- Entwürfe. Nicht ohne ausdrückliche Freigabe umsetzen. -->
@@ -51,3 +51,16 @@
 - I3 Dauerhafte Meldung mit dem Tag
   - Eine stille, angeheftete Meldung am Handy: nächster Termin, freie Zeit, offene Vorbereitungen. Ausgeschaltet, bis
     man sie will. Baut auf dem Wecker der Erinnerungen auf.
+- I4 Ort aus dem Adressbuch vorschlagen
+  - Fehlt einem Termin der Ort, sucht Daylet im Titel nach einem Kontakt: einer Person („Geburtstagsfeier“ mit Namen) oder
+    einer Praxis, Werkstatt, Firma („Zahnarzt“). Das Blatt zeigt „Ort: …?“ mit *Dazu*; *Route* geht danach wie sonst.
+  - Nur Vorschlag, nie von selbst eingetragen. Bei mehreren Treffern wählen; die Wahl merkt sich der Typ („Zahnarzt“ ist
+    diese Praxis). Gesucht wird nur auf dem Gerät. Die Erkennung gehört in den Kern, neben die Typen.
+- I5 Personen zu einem Termin einladen
+  - *Einladen* im Blatt, Personen aus dem Adressbuch, die Einladung geht als Mail mit Kalenderdatei über Maillet hinaus.
+  - Zu klären: ob der Kalender-Server die Einladung selbst verschickt (dann kommen Zusagen zurück, aber es drohen
+    doppelte Mails), und was bei Verschieben und Absagen geschieht. Hängt mit T14 (zu- und absagen) zusammen.
+- I6 Termin in Tasqlet planen
+  - Für große Vorhaben (Feier, Umzug) legt *In Tasqlet planen* am Termin eine Aufgabe mit Termin und Datum an. Daylet zeigt
+    nur eine Zeile dazu und hakt sie ab, wenn Tasqlet fertig ist. Für eine einzelne Vorbereitung ist das schon im Konzept.
+  - Siehe: app-beschreibung.md#4-eine-vorbereitung-im-detail, vision.md

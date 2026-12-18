@@ -156,9 +156,8 @@ zum selben Termin gehören:
 
 ### 3.3 Daylets eigene Daten im Kalender
 
-Daylet speichert nur, was es selbst hinzufügt. Termine ändert es nur, wenn der Nutzer sie
-bearbeitet (am Handy, [termine-bearbeiten.md](termine-bearbeiten.md)), Kontakte nie. Später kann es dort Termine anlegen (Idee
-„Termin aus einer Frei-Zeile“ in `TODO.md`).
+Daylet speichert nur, was es selbst hinzufügt. Termine schreibt es nur, wenn der Nutzer sie
+anlegt, ändert oder löscht (am Handy, [benutzerfuehrung.md](benutzerfuehrung.md)), Kontakte nie.
 
 | Was | Gilt für | Ablage |
 |---|---|---|

@@ -46,7 +46,8 @@ Unteransichten wird daraus ein Zurück-Pfeil), rechts das Menü. Auf dem Desktop
 die **Tagesauswahl** der Woche: Kalenderwoche, sieben Tage als schlichter Text ohne Hintergrund
 und ohne Kacheln, darunter je Tag eine dünne Sonnenlinie (Länge = freie Zeit) und ein Punkt, wenn
 an dem Tag Schatten liegen. Der gewählte Tag ist nur kräftiger geschrieben. Auf Android steht die
-Wochenleiste unter der Kopfzeile im Sonnenband.
+Wochenleiste unter der Kopfzeile im Sonnenband. Dort steht oben das Datum; ein Tipp darauf öffnet den
+Monat, um einen beliebigen Tag zu wählen ([benutzerfuehrung.md](benutzerfuehrung.md) §9).
 
 ### Sonnenband
 
@@ -64,6 +65,9 @@ Wochenleiste unter der Kopfzeile im Sonnenband.
 - Darunter die Vorbereitungen, die heute dran sind: je eine Zeile mit Haken, dahinter klein, zu
   welchem Ereignis sie gehört.
 - Ohne Vorbereitungen: *„Keine Vorbereitungen für heute.“* Mehr nicht.
+- Android: Unter dem Titel stehen Ende und Ort, die Vorbereitungen stehen unter ihrem Termin. Was heute für
+  ein späteres Ereignis dran ist, steht für sich, mit dem Ereignis darunter. Leere Zonen entfallen ohne
+  Hinweis. Ein Tipp auf einen Termin zeigt ihn. Der Desktop folgt.
 
 ### Voraus
 
@@ -74,7 +78,8 @@ Wochenleiste unter der Kopfzeile im Sonnenband.
 - Jedes solche Ereignis ist eine Gruppe: Titel, Datum, Anzahl offener Punkte.
 - Links an der Gruppe eine senkrechte Linie: **grau, solange Schatten offen ist, sonnenfarben, wenn
   alles erledigt ist.** Das Ereignis bleibt stehen, nur sein Schatten verschwindet.
-- Mit **+** am Ereignis ergänzt man eine Vorbereitung direkt in der Zeile.
+- Mit **+** am Ereignis ergänzt man eine Vorbereitung direkt in der Zeile; auf Android im Blatt des Termins.
+  Dort steht links statt der Linie der Tag.
 - Mit **↑ Heute** an einer Vorbereitung nimmt man sie sich für heute vor. Das ist ein Vorsatz,
   keine Frist: Was heute dran sein soll, steht unter *Heute*; alles andere darf warten und bleibt
   ruhig unter *Voraus*.
@@ -133,7 +138,7 @@ Ein Klick auf eine Vorbereitung öffnet ein kleines Blatt (Android: von unten, D
 - **In Tasqlet planen**, wenn die Vorbereitung mehrere Schritte braucht. Daylet zeigt danach
   weiter nur die eine Zeile mit einem Tasqlet-Hinweis; ist die Aufgabe in Tasqlet erledigt, wird
   der Haken in Daylet gesetzt,
-- **Termin im System-Kalender öffnen**,
+- **Termin ansehen**,
 - **Entfernen** (mit Rückgängig).
 
 ## 5. Typen
@@ -190,8 +195,9 @@ oder nicht, löscht Daylet am Folgetag; es gibt kein Archiv.
 
 ### Android
 
-- Eine Spalte: Kopfzeile, Sonnenband mit Wochenleiste, darunter Vorschlag, Heute, Voraus und am
-  Ende *Vorbereitung zu einem Termin hinzufügen*.
+- Eine Spalte: Kopfzeile, Sonnenband mit Wochenleiste, darunter Vorschlag, Heute und Voraus.
+- Das runde **Plus** unten rechts legt einen Termin an. Ansehen, verschieben, bearbeiten und löschen:
+  [benutzerfuehrung.md](benutzerfuehrung.md).
 - **Woche aufziehen:** Unter dem Sonnenband sitzt ein Griff. Nach unten ziehen oder Tippen
   (auch auf „KW 51“) lässt die Wochenleiste zur Wochenliste wachsen; nach oben schieben
   klappt sie wieder ein.

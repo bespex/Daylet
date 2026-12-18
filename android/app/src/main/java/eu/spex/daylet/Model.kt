@@ -1,6 +1,7 @@
 package eu.spex.daylet
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import android.app.Application
@@ -92,11 +93,17 @@ sealed interface SheetEntry {
 }
 
 @Serializable
-data class AgendaEntry(val uid: String = "", val calendar: String? = null, val title: String, val slot: Slot? = null, val past: Boolean)
+data class AgendaEntry(val uid: String = "", val calendar: String? = null, val title: String, val slot: Slot? = null, val place: String = "", val later: Later? = null, val past: Boolean)
+
+/** When an event ends that runs into a later day. */
+@Serializable
+data class Later(val date: String, val time: String)
 
 @Serializable
 data class DueEntry(
     val id: String,
+    /** UID of its event. */
+    val uid: String = "",
     val title: String,
     val done: Boolean,
     val event: String,
@@ -110,6 +117,7 @@ data class AheadPrep(val id: String, val title: String, val done: Boolean, val h
 @Serializable
 data class AheadGroup(
     val uid: String,
+    val calendar: String? = null,
     /** Ask in passing whether to remember this event as a type. */
     val learn: Boolean,
     val title: String,
@@ -182,6 +190,21 @@ data class DayRule(val on: String, val at: String)
 @Serializable
 data class NotifySettings(val enabled: Boolean, val timed: Int?, val allDay: DayRule, val birthday: DayRule)
 
+/** A day to choose and how much of it is free. */
+@Serializable
+data class DayChoice(val date: String, val freePercent: Int)
+
+/** The day an event is being placed on (`RoomDto`); minutes since midnight. */
+@Serializable
+data class Room(val start: Int, val end: Int, val taken: List<List<Int>>, val clashes: List<String>, val week: List<DayChoice>)
+
+/** What an event with such a title usually needs. */
+@Serializable
+data class Offer(val name: String, val preparations: List<TypePrep>)
+
+@Serializable
+data class EventPrep(val id: String, val title: String, val done: Boolean)
+
 internal val json = Json {
     classDiscriminator = "kind"
     ignoreUnknownKeys = true
@@ -191,7 +214,12 @@ internal val json = Json {
 enum class Page { Day, Week, Search, Connections, Settings, Types }
 
 /** A short notice at the bottom, with an undo where there is one. */
-data class Notice(val text: String, val undo: (() -> Unit)? = null)
+data class Notice(
+    val text: String,
+    /** Runs when it has gone, by itself or for another one. */
+    val gone: (() -> Unit)? = null,
+    val undo: (() -> Unit)? = null,
+)
 
 /**
  * The app's state over the core: the viewed day, the page, the notice. Every change goes to the
@@ -206,7 +234,21 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
     var types by mutableStateOf<Types?>(null)
         private set
     var page by mutableStateOf(Page.Day)
-    var notice by mutableStateOf<Notice?>(null)
+    private var shownNotice by mutableStateOf<Notice?>(null)
+    var notice: Notice?
+        get() = shownNotice
+        set(new) {
+            val old = shownNotice
+            shownNotice = new
+            if (old !== new) old?.gone?.invoke()
+        }
+
+    /** Grows with every [load]: what the core worked out before is out of date. */
+    var version by mutableIntStateOf(0)
+        private set
+
+    /** The month over the day, opened from the date in the head. */
+    var choosingDay by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
         private set
 
@@ -284,19 +326,64 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
         daylet.remind()
     }
 
-    /** The event on the sheet, if one is being edited. */
+    /** The event on the sheet, if there is one. */
     var editing by mutableStateOf<EventEdit?>(null)
         private set
 
     /** Being written to the calendar: nothing is sent twice. */
     private var writing = false
 
-    /** Open an event of the viewed day, as the calendar has it now. */
-    fun edit(a: AgendaEntry) {
-        val calendar = a.calendar ?: return
-        val date = day?.date ?: return
-        calendar({ EventStore.find(daylet, calendar, a.uid, date, a.slot?.start) }) { found ->
-            if (found != null) editing = EventEdit(found) else notice = Notice("Der Termin ist nicht mehr da.")
+    /** Open an event of [date]. A birthday from the contacts has no [calendar]: there is only its sheet. */
+    fun openEvent(calendar: String?, uid: String, date: String, slot: Slot?, title: String) {
+        val key = uid to date
+        if (!usesPhone) return
+        if (calendar == null) {
+            val time = EventTime(date, date, "09:00", "10:00", true)
+            editing = EventEdit(null, key, EventContent(title, time, "", "", emptyList()), Step.View)
+            return
+        }
+        calendar({ EventStore.find(daylet, calendar, uid, date, slot?.start) }) { found ->
+            if (found != null) editing = EventEdit(found, key, found.content, Step.View)
+            else notice = Notice("Der Termin ist nicht mehr da.")
+        }
+    }
+
+    /** *+*: a new event on the viewed day, laid on the next free hour. */
+    fun newEvent() = attempt {
+        val date = day?.date ?: return@attempt
+        val time = json.decodeFromString<EventTime>(core.newEvent(date))
+        editing = EventEdit(null, null, EventContent("", time, "", "", emptyList()), Step.New)
+    }
+
+    fun room(e: EventEdit): Room? = quietly {
+        json.decodeFromString<Room>(core.room(json.encodeToString(e.new.time), e.key?.first, e.key?.second))
+    }
+
+    fun preparations(e: EventEdit): List<EventPrep> =
+        e.key?.let { (uid, date) -> quietly { json.decodeFromString<List<EventPrep>>(core.eventPreparations(uid, date)) } }.orEmpty()
+
+    fun offer(title: String): Offer? = if (title.isBlank()) null else quietly { json.decodeFromString<Offer?>(core.offer(title)) }
+
+    /** The days of the month [date] lies in. */
+    fun month(date: String): List<DayChoice> = quietly { json.decodeFromString<List<DayChoice>>(core.month(date)) }.orEmpty()
+
+    private fun <T> quietly(block: () -> T): T? = try {
+        block()
+    } catch (e: Exception) {
+        Log.w("DayletEvents", e)
+        null
+    }
+
+    /** Read the phone as far as [date]: a day beyond must not look free only because nobody looked. */
+    fun reach(date: String) {
+        if (!usesPhone || access != true || !daylet.reach(LocalDate.parse(date))) return
+        viewModelScope.launch {
+            try {
+                daylet.readPhone()
+                load()
+            } catch (e: Exception) {
+                error = e.message ?: e.toString()
+            }
         }
     }
 
@@ -312,34 +399,153 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
         val time = json.decodeFromString<EventTime>(changeDraft(json.encodeToString(e.new.time), change))
         // a reminder chosen for a time means something else for a whole day
         val reminders = if (time.allDay == e.new.time.allDay) e.new.reminders
-        else if (time.allDay == e.event.content.time.allDay) e.event.content.reminders else emptyList()
+        else if (time.allDay == e.content.time.allDay) e.content.reminders else emptyList()
         e.new = e.new.copy(time = time, reminders = reminders)
+        if (time.first != e.content.time.first) reach(time.first)
     }
 
-    /** The sheet was pushed away: unsaved changes can be brought back. */
+    /** The sheet was pushed away: what was typed can be brought back. */
     fun closeEdit() {
         val e = editing ?: return
         editing = null
-        if (e.changed) notice = Notice("Änderungen nicht gesichert.") { editing = e }
+        if (if (e.fresh) e.new.title.isNotBlank() else e.changed) {
+            notice = Notice(if (e.fresh) "Termin nicht angelegt." else "Änderungen nicht gesichert.") { editing = e }
+        }
+    }
+
+    fun addPreparation(e: EventEdit, title: String) = attempt {
+        val (uid, date) = e.key ?: return@attempt
+        core.addPreparation(uid, date, title)
+        load()
+        daylet.remind()
+    }
+
+    /** *Sichern*: a series asks what is meant, if both are possible. */
+    fun save(e: EventEdit) {
+        val event = e.event ?: return create(e)
+        when {
+            !e.changed -> e.back()
+            e.mayOne && e.mayAll -> { e.deleting = false; e.go(Step.Which) }
+            else -> saveEvent(e, whole = !e.mayOne && event.series)
+        }
     }
 
     fun saveEvent(e: EventEdit, whole: Boolean) {
-        val (old, new) = e.event.key to e.event.keyOf(e.new)
-        calendar({ EventStore.save(daylet, e.event, e.new, whole) }) { undo ->
+        val event = e.event ?: return
+        val (old, new) = event.key to event.keyOf(e.new)
+        calendar({ EventStore.save(daylet, event, e.new, whole) }) { undo ->
             editing = null
             moved(old, new, whole)
-            val text = if (old.second != new.second) "Verschoben auf ${Words.shortDate(new.second)}" else "Gesichert"
+            val t = e.new.time
+            val text = when {
+                EventStore.sameTime(event.content.time, t) -> "Gesichert"
+                whole -> "${Words.wholeSeries(event.repeat.orEmpty(), old.second)} geändert"
+                else -> "Verschoben auf ${Words.dayAndMonth(t.first, LocalDate.now().toString())}${if (t.allDay) "" else ", ${t.from}"}"
+            }
             notice = Notice(text) {
                 calendar({ EventStore.restore(daylet, undo) }) { moved(new, old, whole) }
             }
         }
     }
 
-    fun deleteEvent(e: EventEdit, whole: Boolean) {
-        calendar({ EventStore.delete(daylet, e.event, whole) }) {
+    /** The calendars a new event can go into, the last used one first. */
+    var targets by mutableStateOf<List<Pair<Long, Calendar>>>(emptyList())
+        private set
+    private val prefs = app.getSharedPreferences("daylet", Application.MODE_PRIVATE)
+
+    fun loadTargets() {
+        val counted = calendars?.calendars?.filter { it.chosen }?.map { it.address }?.toSet()
+        val all = quietly { EventStore.writable(daylet) }.orEmpty()
+        // what does not count would not be seen in Daylet once it is made
+        targets = all.filterValues { counted == null || it.address in counted }.toList()
+    }
+
+    /** The calendar for [e]: chosen on the sheet, else the last used, else the only one there is. */
+    fun target(e: EventEdit): Pair<Long, Calendar>? {
+        val last = prefs.getString("calendar", null)
+        return targets.find { it.first == e.target } ?: targets.find { it.second.address == last } ?: targets.singleOrNull()
+    }
+
+    private fun create(e: EventEdit) {
+        if (e.new.title.isBlank()) return
+        loadTargets()
+        if (targets.isEmpty()) {
+            e.problem = "Kein Kalender auf dem Handy nimmt Termine an."
+            return
+        }
+        val (id, calendar) = target(e) ?: return e.go(Step.Where)
+        calendar({ EventStore.create(daylet, id, e.new, e.rule) }) { (row, uid) ->
+            prefs.edit().putString("calendar", calendar.address).apply()
             editing = null
-            notice = Notice(if (whole) "Serie gelöscht" else "Termin gelöscht")
+            val date = e.new.time.first
+            daylet.readPhone()
+            if (e.offerTaken) quietly { core.takeOffer(uid, date, e.new.title) }
+            open(date, uid)
+            daylet.remind()
+            notice = Notice("${e.new.title.trim()} angelegt") {
+                calendar({ EventStore.remove(daylet, row) }) { refreshPhone() }
+            }
+        }
+    }
+
+    private class Deleted(val event: PhoneEvent, val whole: Boolean, val hidden: Hidden)
+
+    private var deleted: Deleted? = null
+
+    /** *Termin löschen*: guests may hear of it, a series asks which. Else it goes, with a way back. */
+    fun delete(e: EventEdit) {
+        val event = e.event ?: return
+        e.deleting = true
+        when {
+            event.guests > 0 && e.step != Step.Guests -> e.go(Step.Guests)
+            event.series -> e.go(Step.Which)
+            else -> deleteEvent(e, whole = false)
+        }
+    }
+
+    /**
+     * Daylet stops showing the event at once; the calendar deletes it when the notice has gone
+     * ([settle]). So the undo brings back the very same event, with its guests and history.
+     */
+    fun deleteEvent(e: EventEdit, whole: Boolean) {
+        val event = e.event ?: return
+        settle()
+        editing = null
+        val hidden = Hidden(event.id, event.begin.takeIf { event.series && !whole })
+        deleted = Deleted(event, whole, hidden)
+        daylet.hidden += hidden
+        refreshPhone()
+        val text = when {
+            whole -> "${Words.wholeSeries(event.repeat.orEmpty(), event.content.time.first)} gelöscht"
+            event.series -> "${event.content.title} am ${Words.dayAndMonth(event.content.time.first, LocalDate.now().toString())} gelöscht"
+            else -> "${event.content.title} gelöscht"
+        }
+        notice = Notice(text, gone = ::settle) {
+            deleted = null
+            daylet.hidden -= hidden
             refreshPhone()
+        }
+    }
+
+    /** What was deleted is now deleted in the calendar, too. */
+    fun settle() {
+        val gone = deleted ?: return
+        val event = gone.event
+        deleted = null
+        if (notice?.gone != null) notice = null
+        daylet.scope.launch(Dispatchers.IO) {
+            val failed = try {
+                EventStore.delete(daylet, event, gone.whole)
+                false
+            } catch (e: Exception) {
+                Log.w("DayletEvents", e)
+                true
+            }
+            withContext(Dispatchers.Main) {
+                daylet.hidden -= gone.hidden
+                if (failed) notice = Notice("${event.content.title} ließ sich nicht löschen.")
+                refreshPhone()
+            }
         }
     }
 
@@ -398,15 +604,15 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
     /** Read the viewed day anew (`date` changes it; `null` keeps it). */
     fun load(date: String? = viewed) = attempt {
         viewed = date
+        date?.let { reach(it) }
         day = json.decodeFromString<Day>(core.day(date))
+        version++
     }
 
     fun select(date: String) {
         load(date)
         if (page == Page.Week) page = Page.Day
     }
-
-    fun today() = load(null)
 
     fun step(days: Long) {
         val d = day ?: return
@@ -441,12 +647,6 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
                 load()
             }
         }
-    }
-
-    fun add(group: AheadGroup, title: String) = attempt {
-        core.addPreparation(group.uid, group.date, title)
-        load()
-        daylet.remind()
     }
 
     fun learn(group: AheadGroup) = attempt {

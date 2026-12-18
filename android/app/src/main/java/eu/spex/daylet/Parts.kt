@@ -1,5 +1,7 @@
 package eu.spex.daylet
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -46,6 +48,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.layout.FirstBaseline
@@ -179,12 +182,12 @@ fun ZoneTitle(text: String, right: String = "") {
 
 /** A check box drawn in the accent. */
 @Composable
-fun Check(done: Boolean, label: String, onToggle: () -> Unit) {
+fun Check(done: Boolean, label: String, width: Dp = 38.dp, onToggle: () -> Unit) {
     val p = dl
     // Flush with the text above it; the touch target reaches past the box to the right.
     Box(
         Modifier
-            .size(width = 38.dp, height = 44.dp)
+            .size(width = width, height = 44.dp)
             .clip(RoundedCornerShape(8.dp))
             .clickable(role = Role.Checkbox, onClick = onToggle)
             .semantics { contentDescription = label },
@@ -224,25 +227,27 @@ fun PrepRow(
     noteAccent: Boolean = false,
     up: String = "",
     down: Boolean = false,
+    /** The column of the box: as wide as that of the times where it stands for itself. */
+    box: Dp = 38.dp,
     onToggle: () -> Unit,
     onUp: () -> Unit = {},
     onDown: () -> Unit = {},
 ) {
     val p = dl
     Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.padding(start = 0.dp)) { Check(done, title, onToggle) }
+        Check(done, title, box, onToggle)
         Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
             Text(
                 title,
-                fontSize = 15.sp,
+                fontSize = 16.sp,
                 color = if (done) p.ink3 else p.ink,
                 textDecoration = if (done) TextDecoration.LineThrough else null,
             )
             if (note.isNotEmpty()) {
-                Text(note, fontSize = 12.sp, color = if (noteAccent) p.accentInk else p.ink3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(note, fontSize = 13.sp, color = if (noteAccent) p.accentInk else p.ink3, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (up.isNotEmpty() && !done) Quiet("↑ $up", "Für $up vornehmen", onUp)
+        if (up.isNotEmpty() && !done) Quiet("↑ $up", "Für $up vornehmen", onUp, color = p.accentInk)
         if (down) Quiet("↓", "Zurück nach Voraus", onDown)
     }
 }
@@ -274,6 +279,49 @@ fun Fill(text: String, onClick: () -> Unit, enabled: Boolean = true) {
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) { Text(text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = p.onAccent) }
+}
+
+/** The signs on the left edge of a sheet, in a square of 24. */
+object Icons {
+    const val Clock = "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0 -18M12 7v5l3 2"
+    const val Pin = "M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21zM12 7.1a2.4 2.4 0 1 0 0 4.8a2.4 2.4 0 1 0 0 -4.8"
+    const val Bell = "M6 16V11a6 6 0 0 1 12 0v5l1.500 2h-15zM10 21h4"
+    const val Note = "M5 6h14M5 12h14M5 18h8"
+    const val Again = "M5 11a7 7 0 0 1 12-4l2 2M19 5v4h-4M19 13a7 7 0 0 1-12 4l-2-2M5 19v-4h4"
+    const val Calendar = "M5 6h14v14H5zM5 10h14M9 3v4M15 3v4"
+}
+
+@Composable
+fun LineIcon(path: String, modifier: Modifier = Modifier) {
+    val color = dl.ink3
+    val drawn = remember(path) { PathParser().parsePathString(path).toPath() }
+    Box(modifier) {
+        Canvas(Modifier.size(20.dp)) {
+            val k = size.width / 24f
+            withTransform({ scale(k, k, Offset.Zero) }) {
+                drawPath(drawn, color, style = Stroke(1.7f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+        }
+    }
+}
+
+/** A button at the foot of a sheet; at most one of them is [filled]. */
+@Composable
+fun SheetButton(text: String, modifier: Modifier = Modifier, filled: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+    val p = dl
+    val shape = RoundedCornerShape(14.dp)
+    Box(
+        modifier
+            .heightIn(min = 48.dp)
+            .alpha(if (enabled) 1f else 0.4f)
+            .clip(shape)
+            .then(if (filled) Modifier.background(p.accentFill) else Modifier.background(p.raised).border(1.dp, p.line, shape))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = if (filled) p.onAccent else p.ink, textAlign = TextAlign.Center)
+    }
 }
 
 // ---- suggestion ---------------------------------------------------------------------------------

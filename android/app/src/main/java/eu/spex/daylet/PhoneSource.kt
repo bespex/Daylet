@@ -35,9 +35,12 @@ fun hasPhoneAccess(context: Context) = phonePermissions.all {
 private const val DAVX5_CALENDARS = "bitfire.at.davdroid"
 private const val DAVX5_CONTACTS = "at.bitfire.davdroid.address_book"
 
-/** How far back and ahead the events are read, from today. */
-private const val DAYS_BACK = 14L
-private const val DAYS_AHEAD = 120L
+/** How far back and ahead the events are read from today; further once such a day is viewed. */
+const val DAYS_BACK = 14L
+const val DAYS_AHEAD = 120L
+
+/** An event deleted in Daylet that can still come back: left out until the calendar deletes it. */
+data class Hidden(val id: Long, /** One occurrence only. */ val begin: Long?)
 
 private val hhmm = DateTimeFormatter.ofPattern("HH:mm")
 
@@ -52,13 +55,11 @@ private fun obj(vararg pairs: Pair<String, Any?>) = JsonObject(
     },
 )
 
-/** Reads calendars, the occurrences of their events around today and the birthdays. */
-fun readPhone(context: Context, today: LocalDate = LocalDate.now()): String {
-    val from = today.minusDays(DAYS_BACK)
-    val to = today.plusDays(DAYS_AHEAD)
+/** Reads calendars, the occurrences of their events in these days and the birthdays. */
+fun readPhone(context: Context, from: LocalDate, to: LocalDate, hidden: Set<Hidden>): String {
     val calendars = readCalendars(context)
     val events = if (context.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED) {
-        readEvents(context, from, to, calendars.mapValues { it.value.address })
+        readEvents(context, from, to, calendars.mapValues { it.value.address }, hidden)
     } else {
         emptyList()
     }
@@ -102,7 +103,7 @@ fun readCalendars(context: Context): Map<Long, Calendar> {
     return result
 }
 
-private fun readEvents(context: Context, from: LocalDate, to: LocalDate, addresses: Map<Long, String>): List<JsonObject> {
+private fun readEvents(context: Context, from: LocalDate, to: LocalDate, addresses: Map<Long, String>, hidden: Set<Hidden>): List<JsonObject> {
     val zone = ZoneId.systemDefault()
     val begin = from.atStartOfDay(zone).toInstant().toEpochMilli()
     val end = to.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
@@ -120,6 +121,7 @@ private fun readEvents(context: Context, from: LocalDate, to: LocalDate, address
         while (cur.moveToNext()) {
             if (!cur.isNull(6) && cur.getInt(6) == I.STATUS_CANCELED) continue
             val calendar = addresses[cur.getLong(4)] ?: continue
+            if (hidden.any { it.id == cur.getLong(7) && (it.begin == null || it.begin == cur.getLong(0)) }) continue
             val allDay = cur.getInt(2) == 1
             val title = cur.getString(3).orEmpty()
             val uid = cur.getString(5).orEmpty()
@@ -131,7 +133,11 @@ private fun readEvents(context: Context, from: LocalDate, to: LocalDate, address
             if (allDay) {
                 // all-day events are kept in UTC midnights
                 val day = Instant.ofEpochMilli(cur.getLong(0)).atZone(ZoneOffset.UTC).toLocalDate()
-                result += obj("uid" to uid, "calendar" to calendar, "title" to title, "date" to day, "allDay" to true, *more)
+                val last = Instant.ofEpochMilli(cur.getLong(1)).atZone(ZoneOffset.UTC).toLocalDate().minusDays(1)
+                result += obj(
+                    "uid" to uid, "calendar" to calendar, "title" to title, "date" to day, "allDay" to true,
+                    "endDate" to last.takeIf { it > day }, *more,
+                )
             } else {
                 val start = Instant.ofEpochMilli(cur.getLong(0)).atZone(zone)
                 val stop = Instant.ofEpochMilli(cur.getLong(1)).atZone(zone)

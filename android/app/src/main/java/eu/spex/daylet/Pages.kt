@@ -143,7 +143,7 @@ fun ConnectionsPage(model: DayletModel) {
 private fun CalendarRow(c: PhoneCalendar, onToggle: () -> Unit) {
     val p = dl
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Check(c.chosen, c.name, onToggle)
+        Check(c.chosen, c.name, onToggle = onToggle)
         Box(
             Modifier
                 .padding(end = 10.dp)

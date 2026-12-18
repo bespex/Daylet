@@ -57,6 +57,9 @@ data class Palette(
     /** The top of the sun band, fading to the page below. */
     val band: Color get() = if (dark) lerp(bg, accent, 0.11f) else lerp(bg, Color(0xFFFFCF4A), 0.22f)
 
+    /** A sheet over the page: in the dark a little lighter, or its edge would be lost. */
+    val sheet: Color get() = if (dark) panel else bg
+
     /** How much the grey of open shadow dims the bar. */
     val veil: Float get() = if (dark) 0.2f else 0.12f
 

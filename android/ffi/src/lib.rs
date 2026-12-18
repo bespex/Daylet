@@ -9,7 +9,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use chrono::{Local, NaiveDateTime};
-use daylet_view::edit::{DraftDto, stand_in};
+use daylet_view::edit::{DraftDto, repeat_name, stand_in};
 use daylet_view::{Data, Events, TypeEdit, key, parse_date};
 
 /// Something the app asked for could not be done (unknown id, empty title, a bad date).
@@ -43,6 +43,12 @@ pub fn change_draft(draft: String, change: String) -> Result<String> {
     let bad = |e: serde_json::Error| DayletError::Invalid(e.to_string());
     let draft: DraftDto = serde_json::from_str(&draft).map_err(bad)?;
     json(&draft.change(&serde_json::from_str(&change).map_err(bad)?)?)
+}
+
+/// How a series repeats: `daily`, `weekly`, `monthly`, `yearly` or `other`.
+#[uniffi::export]
+pub fn series_repeat(rule: String) -> String {
+    repeat_name(&rule).into()
 }
 
 /// What stands in for the UID of an event that has none.
@@ -101,6 +107,43 @@ impl Daylet {
             None => now.date(),
         };
         json(&self.data.day(day, now))
+    }
+
+    /// The days of the month of `date` and how much of each is free, as JSON.
+    pub fn month(&self, date: String) -> Result<String> {
+        json(&self.data.month(parse_date(&date)?, now()))
+    }
+
+    /// Where a new event on `date` is laid first, as JSON (`daylet_view::edit::DraftDto`).
+    pub fn new_event(&self, date: String) -> Result<String> {
+        json(&self.data.new_event(parse_date(&date)?, now()))
+    }
+
+    /// What is taken on the day of a draft, as JSON (`daylet_view::edit::RoomDto`). `uid` and
+    /// `date` name the event itself where it is now, if there is one.
+    pub fn room(&self, draft: String, uid: Option<String>, date: Option<String>) -> Result<String> {
+        let draft: DraftDto =
+            serde_json::from_str(&draft).map_err(|e| DayletError::Invalid(e.to_string()))?;
+        let itself = match (uid, date) {
+            (Some(u), Some(d)) => Some(key(u, &d)?),
+            _ => None,
+        };
+        json(&self.data.room(&draft, itself.as_ref(), now())?)
+    }
+
+    /// The preparations of one event, as JSON.
+    pub fn event_preparations(&self, uid: String, date: String) -> Result<String> {
+        json(&self.data.event_preparations(&key(uid, &date)?))
+    }
+
+    /// What an event with this title usually needs, as JSON; `null` if no type fits.
+    pub fn offer(&self, title: String) -> Result<String> {
+        json(&self.data.offer(&title))
+    }
+
+    /// Take that offer for a new event.
+    pub fn take_offer(&self, uid: String, date: String, title: String) -> Result<()> {
+        Ok(self.data.take_offer(&key(uid, &date)?, &title)?)
     }
 
     /// The app moved an event: its preparations go along.

@@ -150,6 +150,10 @@ impl SourceData {
                     reminders: e.reminders.clone(),
                     place: e.place.clone(),
                     declined: e.declined,
+                    ends: e
+                        .end_date
+                        .filter(|d| *d > e.date)
+                        .map(|d| (d, time(e.end.as_deref()).unwrap_or(NaiveTime::MIN))),
                 };
                 ((o.key, o.when), details)
             })

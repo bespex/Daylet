@@ -19,6 +19,12 @@ class MainActivity : ComponentActivity() {
         setContent { DayletTheme { App(model) } }
     }
 
+    override fun onStop() {
+        super.onStop()
+        // what was deleted is deleted once Daylet is left, its undo is out of sight
+        model.settle()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         show(intent)

@@ -585,6 +585,7 @@ impl Data {
         let preps = &st.preparations;
         let (occurrences, frame) = (&st.occurrences, st.settings.frame);
         let view = day_view(day, now, occurrences, preps);
+        let details = st.source.details();
         let sun = sun_day(day, frame, now, occurrences);
         let week_start = day
             .checked_sub_days(Days::new(day.weekday_from_monday()))
@@ -623,12 +624,20 @@ impl Data {
                 .iter()
                 .map(|a| AgendaDto {
                     uid: a.occurrence.uid.clone(),
-                    calendar: match &a.origin {
-                        Origin::Calendar(address) => Some(address.clone()),
-                        Origin::Contacts => None,
-                    },
+                    calendar: calendar_of(&a.origin),
                     title: a.title.clone(),
                     slot: SlotDto::of(a.when),
+                    place: details
+                        .get(&(a.occurrence.clone(), a.when))
+                        .map(|d| d.place.clone())
+                        .unwrap_or_default(),
+                    later: details
+                        .get(&(a.occurrence.clone(), a.when))
+                        .and_then(|d| d.ends)
+                        .map(|(date, at)| LaterDto {
+                            date: date.to_string(),
+                            time: hhmm(at),
+                        }),
                     past: a.past,
                 })
                 .collect(),
@@ -639,6 +648,7 @@ impl Data {
                     id: e.id.clone(),
                     title: e.title.clone(),
                     done: e.done,
+                    uid: e.occurrence.uid.clone(),
                     event: e.occurrence_title.clone(),
                     event_date: e.occurrence.day.to_string(),
                     intended: e.intended,
@@ -649,6 +659,10 @@ impl Data {
                 .iter()
                 .map(|g| AheadDto {
                     uid: g.occurrence.uid.clone(),
+                    calendar: occurrences
+                        .iter()
+                        .find(|o| o.key == g.occurrence)
+                        .and_then(|o| calendar_of(&o.origin)),
                     learn: occurrences
                         .iter()
                         .find(|o| o.key == g.occurrence)
@@ -813,7 +827,17 @@ pub struct AgendaDto {
     pub calendar: Option<String>,
     pub title: String,
     pub slot: Option<SlotDto>,
+    /// May be empty.
+    pub place: String,
+    /// When it ends, if that is on a later day; the slot then stops at midnight.
+    pub later: Option<LaterDto>,
     pub past: bool,
+}
+
+#[derive(Serialize)]
+pub struct LaterDto {
+    pub date: String,
+    pub time: String,
 }
 
 #[derive(Serialize)]
@@ -822,6 +846,8 @@ pub struct DueDto {
     pub id: String,
     pub title: String,
     pub done: bool,
+    /// UID of the event; with `event_date` the line it stands under on its day.
+    pub uid: String,
     pub event: String,
     pub event_date: String,
     pub intended: bool,
@@ -830,6 +856,8 @@ pub struct DueDto {
 #[derive(Serialize)]
 pub struct AheadDto {
     pub uid: String,
+    /// As in [`AgendaDto`].
+    pub calendar: Option<String>,
     /// Ask in passing whether to remember this event as a type.
     pub learn: bool,
     pub title: String,
@@ -870,6 +898,14 @@ impl HintDto {
                 lead: lead_name(lead),
             },
         }
+    }
+}
+
+/// The address of its calendar, none for a birthday from the contacts.
+fn calendar_of(origin: &Origin) -> Option<String> {
+    match origin {
+        Origin::Calendar(address) => Some(address.clone()),
+        Origin::Contacts => None,
     }
 }
 
@@ -1037,22 +1073,24 @@ impl TypeDto {
                     Cue::Calendar(c) => format!("Kalender {c}"),
                 })
                 .collect(),
-            preparations: t
-                .preparations
-                .iter()
-                .map(|p| TypePrepDto {
-                    title: p.title.clone(),
-                    lead: lead_name(p.lead),
-                })
-                .collect(),
+            preparations: t.preparations.iter().map(TypePrepDto::of).collect(),
         }
     }
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 pub struct TypePrepDto {
     pub title: String,
     pub lead: &'static str,
+}
+
+impl TypePrepDto {
+    fn of(p: &TypePreparation) -> Self {
+        Self {
+            title: p.title.clone(),
+            lead: lead_name(p.lead),
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -1080,14 +1118,7 @@ impl SuggestionDto {
                 },
                 Reason::Keyword(k) => ReasonDto::Keyword { word: k.clone() },
             },
-            preparations: s
-                .preparations
-                .iter()
-                .map(|p| TypePrepDto {
-                    title: p.title.clone(),
-                    lead: lead_name(p.lead),
-                })
-                .collect(),
+            preparations: s.preparations.iter().map(TypePrepDto::of).collect(),
         }
     }
 }
@@ -1267,6 +1298,9 @@ mod tests {
         assert_eq!(json["due"][0]["eventDate"], "2026-12-16");
         assert_eq!(json["agenda"][0]["slot"]["start"], "10:00");
         assert_eq!(json["agenda"][0]["uid"], "sync");
+        assert_eq!(json["agenda"][0]["place"], "");
+        assert!(json["agenda"][0]["later"].is_null());
+        assert_eq!(json["due"][0]["uid"], "dentist");
         assert_eq!(json["sun"]["phrase"]["kind"], "freeFrom");
         assert_eq!(json["suggestion"]["reason"]["kind"], "contacts");
         assert_eq!(json["suggestion"]["typeName"], "Geburtstag");

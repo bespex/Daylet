@@ -12,6 +12,7 @@ import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Events
 import android.provider.CalendarContract.Instances
 import android.provider.CalendarContract.Reminders as R
+import eu.spex.daylet.core.seriesRepeat
 import eu.spex.daylet.core.standInUid
 import kotlinx.serialization.Serializable
 import java.time.Instant
@@ -20,6 +21,7 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.util.UUID
 
 // Changing events in the phone's calendars (termine-bearbeiten.md). What follows from a new time is
 // worked out in the core (`daylet_core::edit`); here the event is read, written and deleted. DAVx⁵
@@ -55,6 +57,8 @@ data class PhoneEvent(
     val content: EventContent,
     val calendar: String,
     val color: Int?,
+    /** How it repeats (`series_repeat` in the core), `null` for a single event. */
+    val repeat: String?,
     /** One of a series that repeats. */
     val series: Boolean,
     /** The time of the whole series can be changed: nothing in it depends on the old one. */
@@ -158,6 +162,7 @@ object EventStore {
             ),
             calendar = cal.name,
             color = cal.color,
+            repeat = if (series) seriesRepeat(rule) else null,
             series = series,
             seriesTimeFree = series && cur.text(Instances.EXDATE).isBlank() && cur.text(Instances.RDATE).isBlank() &&
                 "UNTIL" !in rule.uppercase() && !hasExceptions(c, id),
@@ -186,6 +191,44 @@ object EventStore {
 
     /** Those that ring on the phone, as in [readPhone]. */
     private fun reminders(c: Context, id: Long): List<Int> = readReminders(c, id)[id].orEmpty().sorted()
+
+    /** The calendars new events can go into, by their id here. */
+    fun writable(c: Context): Map<Long, Calendar> {
+        val open = mutableSetOf<Long>()
+        c.contentResolver.query(
+            Calendars.CONTENT_URI, arrayOf(Calendars._ID),
+            "${Calendars.CALENDAR_ACCESS_LEVEL} >= ${Calendars.CAL_ACCESS_CONTRIBUTOR} AND ${Calendars.VISIBLE} = 1", null, null,
+        )?.use { cur -> while (cur.moveToNext()) open += cur.getLong(0) }
+        return readCalendars(c).filterKeys { it in open }
+    }
+
+    /** Make an event in the [calendar]; [rule] is its `RRULE`, if it repeats. Returns its row and UID. */
+    fun create(c: Context, calendar: Long, new: EventContent, rule: String?): Pair<Long, String> {
+        val uid = UUID.randomUUID().toString()
+        val values = ContentValues().apply {
+            put(Events.CALENDAR_ID, calendar)
+            // ours from the start, so the preparations find the event on every device
+            put(Events.UID_2445, uid)
+            put(Events.TITLE, new.title.trim())
+            put(Events.EVENT_LOCATION, new.place.trim())
+            put(Events.DESCRIPTION, new.notes.trim())
+            put(Events.EVENT_TIMEZONE, ZoneId.systemDefault().id)
+        }
+        span(values, new.time, new.time)
+        if (rule != null) {
+            values.put(Events.RRULE, rule)
+            asLength(values, new.time)
+        }
+        val made = c.contentResolver.insert(Events.CONTENT_URI, values)
+        val id = ContentUris.parseId(checkNotNull(made) { "Der Kalender hat den Termin nicht angenommen." })
+        if (new.reminders.isNotEmpty()) setReminders(c, id, new.reminders)
+        return id to uid
+    }
+
+    /** Take back [create]. */
+    fun remove(c: Context, id: Long) {
+        c.contentResolver.delete(uri(id), null, null)
+    }
 
     /** Whether the new time can apply to the whole series: the same days, only another hour. */
     fun wholeSeriesPossible(e: PhoneEvent, new: EventContent): Boolean {
@@ -221,10 +264,7 @@ object EventStore {
             values.put(Events.ORIGINAL_INSTANCE_TIME, e.begin)
             if (moved) {
                 span(values, old.time, new.time)
-                // an exception takes a length, the calendar works out its end
-                val length = values.getAsLong(Events.DTEND) - values.getAsLong(Events.DTSTART)
-                values.put(Events.DURATION, if (new.time.allDay) "P${length / 86_400_000}D" else "P${length / 1000}S")
-                values.remove(Events.DTEND)
+                asLength(values, new.time)
             } else {
                 values.put(Events.DTSTART, e.begin)
             }
@@ -280,6 +320,13 @@ object EventStore {
             values.put(Events.DTEND, millis(t.last, t.until))
             if (old.allDay) values.put(Events.EVENT_TIMEZONE, ZoneId.systemDefault().id)
         }
+    }
+
+    /** Series and their exceptions take a length; the calendar works out the end. */
+    private fun asLength(values: ContentValues, t: EventTime) {
+        val length = values.getAsLong(Events.DTEND) - values.getAsLong(Events.DTSTART)
+        values.put(Events.DURATION, if (t.allDay) "P${length / 86_400_000}D" else "P${length / 1000}S")
+        values.remove(Events.DTEND)
     }
 
     /** The series keeps its first day and gets the new hour, in the time zone it repeats in. */

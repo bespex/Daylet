@@ -18,7 +18,7 @@ pub mod sun;
 pub mod types;
 
 pub use day::{AgendaEntry, AheadEntry, AheadGroup, AheadHint, DayView, DueEntry, day_view};
-pub use edit::{Change, Draft};
+pub use edit::{Change, Draft, Repeat, Room, Taken, new_draft, repeat, room};
 pub use model::{Lead, Occurrence, OccurrenceKey, Origin, Preparation, When};
 pub use notify::{
     DayRule, Details, DetailsMap, Notice, NoticeDay, NoticeLog, NotifySettings, Plan, notices, plan,

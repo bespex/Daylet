@@ -35,6 +35,11 @@ import java.time.ZoneId
 // (`daylet_core::notify`); here are the alarm for the next one, the messages and what wakes Daylet:
 // the alarm, a change in the calendar, a restart, another clock or time zone.
 
+/** The way to a place in the map app; a link (video call) is no place to drive to. */
+fun routeTo(place: String): Intent? =
+    if (place.isBlank() || "://" in place) null
+    else Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(place)))
+
 /** One message as the core hands it over (`NoticeDto`). */
 @Serializable
 data class NoticeMessage(
@@ -181,9 +186,7 @@ object Reminders {
                 .putExtra(EXTRA_ID, m.id).putExtra(EXTRA_TAG, m.tag)
             b.addAction(action(c, "Später", PendingIntent.getBroadcast(c, 0, later, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)))
         }
-        // a link (video call) is no place to drive to
-        if (m.place.isNotBlank() && "://" !in m.place) {
-            val route = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(m.place)))
+        routeTo(m.place)?.let { route ->
             b.addAction(action(c, "Route", PendingIntent.getActivity(c, 0, route, PendingIntent.FLAG_IMMUTABLE)))
         }
         return b.build()

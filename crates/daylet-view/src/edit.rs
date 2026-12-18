@@ -2,13 +2,16 @@
 //! Daylet's own data. Writing the event itself is the platform's business (Android's calendar
 //! provider, later CalDAV).
 
-use chrono::{NaiveDate, NaiveTime};
+use chrono::{Datelike, Days, NaiveDate, NaiveDateTime, NaiveTime};
 use daylet_core::types::preparation_id;
-use daylet_core::{Change, Draft, OccurrenceKey};
+use daylet_core::{
+    Change, Draft, Occurrence, OccurrenceKey, Repeat, Suggestion, accept, new_draft, recognise,
+    room, sun_day,
+};
 use daylet_store::{Kind, Record, dismissed_id};
 use serde::{Deserialize, Serialize};
 
-use crate::{Data, hhmm, parse_date};
+use crate::{Data, TypePrepDto, hhmm, parse_date};
 
 /// The time of an event being edited; days `YYYY-MM-DD`, times `HH:MM`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,6 +36,7 @@ pub enum ChangeDto {
     Until { time: String },
     LastDay { date: String },
     AllDay { on: bool },
+    Length { minutes: i64 },
 }
 
 fn time(s: &str) -> Result<NaiveTime, String> {
@@ -42,33 +46,204 @@ fn time(s: &str) -> Result<NaiveTime, String> {
 impl DraftDto {
     /// The draft after a change.
     pub fn change(&self, change: &ChangeDto) -> Result<DraftDto, String> {
-        let draft = Draft {
-            first: parse_date(&self.first)?,
-            last: parse_date(&self.last)?,
-            from: time(&self.from)?,
-            until: time(&self.until)?,
-            all_day: self.all_day,
-        };
-        let d = draft.change(match change {
+        let d = self.draft()?.change(match change {
             ChangeDto::Day { date } => Change::Day(parse_date(date)?),
             ChangeDto::ShiftDay { days } => Change::ShiftDay(*days),
             ChangeDto::From { time: t } => Change::From(time(t)?),
             ChangeDto::Until { time: t } => Change::Until(time(t)?),
             ChangeDto::LastDay { date } => Change::LastDay(parse_date(date)?),
             ChangeDto::AllDay { on } => Change::AllDay(*on),
+            ChangeDto::Length { minutes } => Change::Length(*minutes),
         });
-        Ok(DraftDto {
+        Ok(Self::of(d))
+    }
+
+    fn of(d: Draft) -> Self {
+        DraftDto {
             first: d.first.to_string(),
             last: d.last.to_string(),
             from: hhmm(d.from),
             until: hhmm(d.until),
             all_day: d.all_day,
             minutes: d.minutes(),
+        }
+    }
+
+    fn draft(&self) -> Result<Draft, String> {
+        Ok(Draft {
+            first: parse_date(&self.first)?,
+            last: parse_date(&self.last)?,
+            from: time(&self.from)?,
+            until: time(&self.until)?,
+            all_day: self.all_day,
         })
     }
 }
 
+/// A day to choose: how much of it is free, for the line under it.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DayChoiceDto {
+    pub date: String,
+    pub free_percent: i64,
+}
+
+/// The day an event is being placed on; times in minutes since midnight.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RoomDto {
+    pub start: u32,
+    pub end: u32,
+    pub taken: Vec<[u32; 2]>,
+    /// Titles of what lies at the same time.
+    pub clashes: Vec<String>,
+    /// The week around it, free time without the event itself.
+    pub week: Vec<DayChoiceDto>,
+}
+
+/// The type that fits a title, offered while a new event is typed.
+#[derive(Debug, Serialize)]
+pub struct OfferDto {
+    pub name: String,
+    pub preparations: Vec<TypePrepDto>,
+}
+
+/// A preparation on the sheet of its event.
+#[derive(Debug, Serialize)]
+pub struct EventPrepDto {
+    pub id: String,
+    pub title: String,
+    pub done: bool,
+}
+
+/// `daily`, `weekly`, `monthly`, `yearly` or `other` for an `RRULE`.
+pub fn repeat_name(rule: &str) -> &'static str {
+    match daylet_core::repeat(rule) {
+        Repeat::Daily => "daily",
+        Repeat::Weekly => "weekly",
+        Repeat::Monthly => "monthly",
+        Repeat::Yearly => "yearly",
+        Repeat::Other => "other",
+    }
+}
+
 impl Data {
+    /// What is taken on the day of `draft`; `except` is the event itself, where it is now.
+    pub fn room(
+        &self,
+        draft: &DraftDto,
+        except: Option<&OccurrenceKey>,
+        now: NaiveDateTime,
+    ) -> Result<RoomDto, String> {
+        let draft = draft.draft()?;
+        let st = self.state();
+        let r = room(&draft, except, st.settings.frame, &st.occurrences);
+        let others: Vec<Occurrence> = st
+            .occurrences
+            .iter()
+            .filter(|o| Some(&o.key) != except)
+            .cloned()
+            .collect();
+        let monday = draft.first - Days::new(draft.first.weekday().num_days_from_monday().into());
+        Ok(RoomDto {
+            start: r.start,
+            end: r.end,
+            taken: r.taken.iter().map(|t| [t.start, t.end]).collect(),
+            clashes: r
+                .taken
+                .into_iter()
+                .filter(|t| t.clashes)
+                .map(|t| t.title)
+                .collect(),
+            week: monday
+                .iter_days()
+                .take(7)
+                .map(|d| DayChoiceDto {
+                    date: d.to_string(),
+                    free_percent: sun_day(d, st.settings.frame, now, &others).free_percent,
+                })
+                .collect(),
+        })
+    }
+
+    /// The days of the month `date` lies in.
+    pub fn month(&self, date: NaiveDate, now: NaiveDateTime) -> Vec<DayChoiceDto> {
+        let st = self.state();
+        let first = date.with_day(1).unwrap_or(date);
+        first
+            .iter_days()
+            .take_while(|d| d.month() == first.month())
+            .map(|d| DayChoiceDto {
+                date: d.to_string(),
+                free_percent: sun_day(d, st.settings.frame, now, &st.occurrences).free_percent,
+            })
+            .collect()
+    }
+
+    /// Where a new event on `day` is laid first.
+    pub fn new_event(&self, day: NaiveDate, now: NaiveDateTime) -> DraftDto {
+        let st = self.state();
+        DraftDto::of(new_draft(day, now, st.settings.frame, &st.occurrences))
+    }
+
+    /// The preparations of one event, open and done.
+    pub fn event_preparations(&self, key: &OccurrenceKey) -> Vec<EventPrepDto> {
+        self.state()
+            .preparations
+            .iter()
+            .filter(|p| &p.occurrence == key)
+            .map(|p| EventPrepDto {
+                id: p.id.clone(),
+                title: p.title.clone(),
+                done: p.done,
+            })
+            .collect()
+    }
+
+    fn type_for(&self, key: OccurrenceKey, title: &str) -> Option<Suggestion> {
+        let occ = Occurrence {
+            key,
+            title: title.into(),
+            when: daylet_core::When::AllDay,
+            origin: Default::default(),
+        };
+        let st = self.state();
+        let (t, reason) = recognise(&occ, &st.types)?;
+        (!t.preparations.is_empty()).then(|| Suggestion {
+            occurrence: occ.key.clone(),
+            title: occ.title.clone(),
+            type_id: t.id.clone(),
+            type_name: t.name.clone(),
+            reason,
+            preparations: t.preparations.clone(),
+        })
+    }
+
+    /// The preparations an event with this title usually needs.
+    pub fn offer(&self, title: &str) -> Option<OfferDto> {
+        let s = self.type_for(OccurrenceKey::new("", NaiveDate::MIN), title)?;
+        Some(OfferDto {
+            name: s.type_name,
+            preparations: s.preparations.iter().map(TypePrepDto::of).collect(),
+        })
+    }
+
+    /// Take the offer for a new event: its type's preparations with their leads.
+    pub fn take_offer(&self, key: &OccurrenceKey, title: &str) -> Result<(), String> {
+        let s = self
+            .type_for(key.clone(), title)
+            .ok_or("no type fits this title")?;
+        let all: Vec<usize> = (0..s.preparations.len()).collect();
+        let mut st = self.state();
+        for p in accept(&s, &all) {
+            if st.preparations.iter().all(|q| q.id != p.id) {
+                st.save(Record::Preparation(p.clone()))?;
+                st.preparations.push(p);
+            }
+        }
+        Ok(())
+    }
+
     /// An occurrence was moved by Daylet: its preparations and an ignored suggestion go along.
     /// A resolution for a day (*↑*) stays; it never counts beyond the event.
     pub fn move_event(&self, from: &OccurrenceKey, to: &OccurrenceKey) -> Result<(), String> {
@@ -134,6 +309,44 @@ mod tests {
         );
         let c: ChangeDto = serde_json::from_str(r#"{"kind":"lastDay","date":"bald"}"#).unwrap();
         assert!(d.change(&c).is_err());
+    }
+
+    #[test]
+    fn a_new_event_finds_its_room_and_takes_the_offer() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 18).unwrap();
+        let now = today.and_hms_opt(8, 0, 0).unwrap();
+        let data = Data::with_store(Store::in_memory().unwrap(), today, Events::Phone).unwrap();
+        data.set_phone(
+            r#"{"from":"2026-12-14","to":"2027-01-31","events":[{"uid":"m","calendar":"c",
+            "title":"Markt","date":"2026-12-19","start":"09:00","end":"11:00"}]}"#,
+        )
+        .unwrap();
+        let d = data.new_event(today.succ_opt().unwrap(), now);
+        assert_eq!((d.from.as_str(), d.until.as_str()), ("11:00", "12:00"));
+        let early = d
+            .change(&ChangeDto::From {
+                time: "10:00".into(),
+            })
+            .unwrap();
+        let r = data.room(&early, None, now).unwrap();
+        assert_eq!(
+            (r.clashes, r.taken),
+            (vec!["Markt".into()], vec![[540, 660]])
+        );
+        assert_eq!(r.week[0].date, "2026-12-14");
+        assert!(r.week[5].free_percent < r.week[4].free_percent);
+        // the event itself takes no room
+        let market = key("m", "2026-12-19").unwrap();
+        let r = data.room(&early, Some(&market), now).unwrap();
+        assert!(r.clashes.is_empty() && r.week[5].free_percent == 100);
+        assert_eq!(data.month(today, now).len(), 31);
+
+        assert!(data.offer("Kaffee").is_none());
+        assert_eq!(data.offer("Zahnarzt").unwrap().name, "Arzttermin");
+        let new = key("n", "2026-12-21").unwrap();
+        data.take_offer(&new, "Zahnarzt").unwrap();
+        data.take_offer(&new, "Zahnarzt").unwrap();
+        assert_eq!(data.event_preparations(&new).len(), 1);
     }
 
     #[test]

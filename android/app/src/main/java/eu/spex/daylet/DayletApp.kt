@@ -8,6 +8,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.time.LocalDate
 
 /**
  * One core per process: the app's pages and the reminders (which also run without a page) share it,
@@ -36,16 +37,41 @@ class DayletApp : Application() {
     var phoneRead = false
         private set
 
+    /** A day further away was viewed: the events are read up to there, and a bit beyond. */
+    private var earliest: LocalDate? = null
+    private var latest: LocalDate? = null
+
+    /** See [Hidden]. */
+    @Volatile
+    var hidden: Set<Hidden> = emptySet()
+
+    private fun from() = listOfNotNull(LocalDate.now().minusDays(DAYS_BACK), earliest).min()
+    private fun to() = listOfNotNull(LocalDate.now().plusDays(DAYS_AHEAD), latest).max()
+
+    /** Let the next [readPhone] reach [day] and the weeks around it; whether it did not so far. */
+    @Synchronized
+    fun reach(day: LocalDate): Boolean {
+        val (a, b) = day.minusDays(MARGIN) to day.plusDays(MARGIN)
+        val further = a < from() && day < LocalDate.now() || b > to()
+        if (a < from()) earliest = a
+        if (b > to()) latest = b
+        return further
+    }
+
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** Hand the phone's calendars and contacts to the core, as they are now. */
     suspend fun readPhone() = withContext(Dispatchers.IO) {
-        core.setPhone(readPhone(this@DayletApp))
+        core.setPhone(readPhone(this@DayletApp, from(), to(), hidden))
         phoneRead = true
     }
 
     /** Bring the reminders up to date in the background. */
     fun remind() {
         scope.launch { Reminders.update(this@DayletApp) }
+    }
+
+    private companion object {
+        const val MARGIN = 45L
     }
 }

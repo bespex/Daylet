@@ -57,6 +57,8 @@ pub struct Details {
     pub place: String,
     /// The user has declined the invitation: no reminder.
     pub declined: bool,
+    /// When it ends, if that is on a later day: the occurrence itself stops at midnight.
+    pub ends: Option<(NaiveDate, NaiveTime)>,
 }
 
 /// The details by occurrence; the time is part of the key, a series may come twice a day.

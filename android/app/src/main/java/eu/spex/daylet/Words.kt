@@ -1,6 +1,8 @@
 package eu.spex.daylet
 
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -16,6 +18,7 @@ object Dates {
 
 object Words {
     private val WEEKDAYS = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
+    private val MONTH = DateTimeFormatter.ofPattern("MMMM", Locale.GERMAN)
     private val WEEKDAY = DateTimeFormatter.ofPattern("EEEE", Locale.GERMAN)
     private val MONTHS = listOf("Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez")
 
@@ -144,6 +147,82 @@ object Words {
         }
     }
 
+    /** "Freitag, 18. Dezember"; another year is added. */
+    fun longDay(date: String, today: String): String {
+        val d = Dates.parse(date)
+        val year = if (d.year != Dates.parse(today).year) " ${d.year}" else ""
+        return "${weekdayLong(date)}, ${d.dayOfMonth}. ${d.format(MONTH)}$year"
+    }
+
+    /** Beside "Heute" the whole date, beside "Mittwoch" the rest of it: "23. Dezember". */
+    fun whichDay(date: String, today: String): String =
+        longDay(date, today).let { if (spokenDay(date, today) == weekdayLong(date)) it.substringAfter(", ") else it }
+
+    /** "Januar 2027" */
+    fun month(date: String): String = Dates.parse(date).let { "${it.format(MONTH)} ${it.year}" }
+
+    /** "Jan", "Feb", … */
+    fun monthShort(month: Int): String = MONTHS[month - 1]
+
+    /** "Heute", "Morgen" or the weekday: how one would say it. */
+    fun spokenDay(date: String, today: String): String = when (date) {
+        today -> "Heute"
+        Dates.shift(today, 1) -> "Morgen"
+        else -> weekdayLong(date)
+    }
+
+    /** "Sa 19. Dez" */
+    fun dayAndMonth(date: String, today: String): String = "${weekday(date)} ${headDate(date, today)}"
+
+    /** Minutes since midnight as "14:30". */
+    fun clockOf(minutes: Int): String = "%02d:%02d".format(Locale.ROOT, minutes / 60, minutes % 60)
+
+    /** "Heute, 14:30 – 15:30", "Morgen, ganztägig", "Freitag, 22:00 – Sa 19. Dez, 07:00" */
+    fun when_(t: EventTime, today: String): String {
+        val day = spokenDay(t.first, today)
+        val last = dayAndMonth(t.last, today)
+        return when {
+            t.allDay -> if (t.last == t.first) "$day, ganztägig" else "$day bis $last"
+            t.first != t.last -> "$day, ${t.from} – $last, ${t.until}"
+            t.from == t.until -> "$day, ${t.from}"
+            else -> "$day, ${t.from} – ${t.until}"
+        }
+    }
+
+    /** Below the bar an event is placed on: whether it fits there. */
+    fun fit(t: EventTime, clashes: List<String>, now: LocalDateTime): String = when {
+        t.last < now.toLocalDate().toString() -> "Dieser Tag ist schon vorbei."
+        t.allDay -> ""
+        Dates.parse(t.last).atTime(LocalTime.parse(t.until)) <= now -> "Diese Zeit ist schon vorbei."
+        clashes.isNotEmpty() -> "Überschneidet sich mit: ${clashes.joinToString(", ")}"
+        else -> "Passt, da ist frei."
+    }
+
+    /** "wöchentlich": the repetition of a new event, by its `RRULE`. */
+    fun rule(rule: String?): String = when (rule) {
+        "FREQ=DAILY" -> "täglich"
+        "FREQ=WEEKLY" -> "wöchentlich"
+        "FREQ=MONTHLY" -> "monatlich"
+        "FREQ=YEARLY" -> "jährlich"
+        else -> "wiederholt sich nie"
+    }
+
+    /** "jeden Freitag": a series, as the core names it. */
+    fun repeats(kind: String, date: String): String = when (kind) {
+        "daily" -> "jeden Tag"
+        "weekly" -> "jeden ${weekdayLong(date)}"
+        "monthly" -> "jeden Monat"
+        "yearly" -> "jedes Jahr"
+        else -> "wiederholt sich"
+    }
+
+    /** "Alle Freitage": the whole series as a choice. */
+    fun wholeSeries(kind: String, date: String): String = when (kind) {
+        "daily" -> "Alle Tage"
+        "weekly" -> "Alle ${weekdayLong(date)}e"
+        else -> "Alle Termine der Serie"
+    }
+
     /** "45 Min", "1 Std", "1 Std 30 Min" */
     fun length(minutes: Long): String = listOfNotNull(
         (minutes / 60).takeIf { it > 0 }?.let { "$it Std" },
@@ -174,6 +253,15 @@ object Words {
         else -> "Ganztägiger Termin"
     }
 
-    /** "10:00" or "ganztägig" */
-    fun slot(slot: Slot?): String = slot?.start ?: "ganztägig"
+    /** Under an appointment of the day: "bis 15:30 · Marktplatz 1"; a birthday says it in its title. */
+    fun below(a: AgendaEntry, today: String): String = listOfNotNull(
+        when {
+            a.calendar == null && a.slot == null -> null
+            a.slot == null -> "ganztägig" + (a.later?.let { " bis ${dayAndMonth(it.date, today)}" } ?: "")
+            a.later != null -> "bis ${dayAndMonth(a.later.date, today)}, ${a.later.time}"
+            a.slot.start == a.slot.end -> null
+            else -> "bis ${a.slot.end}"
+        },
+        a.place.lineSequence().first().trim().ifEmpty { null },
+    ).joinToString(" · ")
 }

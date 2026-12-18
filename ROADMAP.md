@@ -104,14 +104,15 @@ Voraussetzung: E3, E5
 
 Prüfung: Meldung aus dem Tray, Nachholen nach dem Aufwachen.
 
-## E9: Termine bearbeiten am Handy
+## E9: Termine anlegen und bearbeiten am Handy
 
 Status: in Arbeit
 
-Ziel: Vorhandene Termine lassen sich am Handy ändern und löschen, samt eigener Erinnerung.
+Ziel: Termine lassen sich am Handy ansehen, anlegen, verschieben, ändern und löschen, samt eigener Erinnerung.
 
 Voraussetzung: E5
 
 - [x] T18 Vorhandene Termine am Handy bearbeiten, mit eigener Erinnerung
+- [x] T20 Benutzerführung für Termine: ansehen, verschieben, anlegen, löschen, Tag wählen
 
 Prüfung: Die Änderung steht nach dem Abgleich auch in einer anderen Kalender-App; Serien bleiben vollständig.

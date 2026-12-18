@@ -1,13 +1,12 @@
 # Daylet: Termine ansehen, anlegen, ändern und löschen
 
-Stand: 2026-12-18 · Status: Entwurf, noch nicht freigegeben, nichts davon gebaut · Zum Ausprobieren:
-`.scratch/benutzerfuehrung/index.html` · Grundlage: [app-beschreibung.md](app-beschreibung.md) · Regeln für Zeiten und
+Stand: 2026-12-18 · Status: auf dem Handy gebaut (Schritte 1–5) und im Emulator geprüft, am Desktop noch nicht · Grundlage: [app-beschreibung.md](app-beschreibung.md) · Regeln für Zeiten und
 Serien: [termine-bearbeiten.md](termine-bearbeiten.md)
 
 Dieser Plan ergänzt das Bedienkonzept aus der App-Beschreibung und ersetzt es nicht. *Heute*, *Voraus*, ↑/↓, Sonnenband, KW
 und Griff, Wochenliste, Suche und Menü bleiben, wie sie sind.
 
-## 1. Was heute nicht stimmt
+## 1. Was vorher nicht stimmte
 
 - Das Blatt eines Termins ist Ansicht und Formular zugleich. Man sieht nicht, was sich ändern lässt.
 - Es gibt keine gemeinsame Kante, und alles wirkt gleich wichtig. Löschen sieht aus wie eine Angabe.
@@ -19,7 +18,7 @@ und Griff, Wochenliste, Suche und Menü bleiben, wie sie sind.
 
 | Regel | Im Tag und bei Vorbereitungen | Bei Terminen |
 |---|---|---|
-| **Antippen zeigt, es ändert nicht** | öffnet das Blatt der Vorbereitung | öffnet das Blatt des Termins |
+| **Antippen zeigt, es ändert nicht** | öffnet das Blatt der Vorbereitung (noch nicht gebaut) | öffnet das Blatt des Termins |
 | **Wischen blättert um das, worauf der Finger liegt** | Liste: Tag · Sonnenband: Woche | Woche im Blatt: Woche · Monat: Monat |
 | **Das Datum antippen wählt einen Tag** | oben im Kopf | in *Verschieben*, *Bearbeiten* und *Neuer Termin* |
 | **Wann etwas gilt** | Daylets eigene Daten sofort | Änderungen im Kalender erst mit *Sichern* |
@@ -36,7 +35,7 @@ und Griff, Wochenliste, Suche und Menü bleiben, wie sie sind.
 ## 3. Ansehen
 
 Titel, Zeit, Ort mit *Route*, darunter die Vorbereitungen: abhaken, mit *+ Vorbereitung* ergänzen. Unten zwei Knöpfe,
-*Verschieben* und *Bearbeiten*.
+*Verschieben* und *Bearbeiten*. Eine Notiz steht dabei, wenn es eine gibt.
 
 | Termin | Was anders ist |
 |---|---|
@@ -69,6 +68,7 @@ Anlegen ist Verschieben mit einem Namen davor.
 - Solange die Tastatur offen ist, zeigt das Blatt nur Titel, Zeit und Knöpfe.
 - Kalender: der zuletzt benutzte, beim ersten Mal wählt man ihn. Schreibgeschützte erscheinen nicht.
 - Wiederholung: *nie, täglich, wöchentlich, monatlich, jährlich*.
+- Das Plus fehlt, solange Daylet den Kalender nicht lesen darf.
 - Wer mit einem Titel abbricht, kann ihn mit *Rückgängig* zurückholen.
 
 ## 6. Bearbeiten
@@ -94,7 +94,8 @@ Technik.
 
 Ein Tipp auf das Datum öffnet den Monat. Wischen oder ‹ › blättert, ein Tipp auf „Januar 2027“ zeigt alle Monate des Jahres.
 *Heute* führt zurück. Der Strich unter jedem Tag zeigt wie in der Woche, wie viel frei ist. Das ist eine Auswahl und keine
-Monatsansicht: Termine stehen dort nicht, die Wochenliste bleibt der Überblick.
+Monatsansicht: Termine stehen dort nicht, die Wochenliste bleibt der Überblick. Termine liest Daylet 14 Tage zurück und 120
+voraus; wer weiter blättert, für den liest es nach.
 
 ## 10. Gestaltung
 
@@ -105,22 +106,16 @@ Monatsansicht: Termine stehen dort nicht, die Wochenliste bleibt der Überblick.
   dran ist, steht in *Heute* für sich, mit dem Ereignis darunter.
 - Tippflächen sind mindestens 40 hoch.
 
-## 11. Was sich in der App-Beschreibung ändert
+## 11. Technik
 
-- §2: Datum im Kopf wählt einen Tag; Vorbereitungen stehen unter ihrem Termin; leere Zonen entfallen ohne Hinweis.
-- §4: *Termin im System-Kalender öffnen* wird *Termin ansehen*. Das Blatt der Vorbereitung bekommt dieselbe Form.
-- §7: Das Plus ersetzt *Vorbereitung zu einem Termin hinzufügen*; das geht jetzt am Termin.
+- Freier Platz, Überschneidungen, Balken und Freizeit je Tag rechnet der Kern (`daylet_core::edit`, `daylet_view::edit`).
+- `EventSheet.kt` hält die Schritte des Blatts, `Days.kt` Woche, Monat und Sonnenbalken, `EventStore.kt` schreibt.
+- Ein gelöschter Termin ist bis zum Ablauf der Frist nur ausgeblendet (`DayletApp.hidden`).
 
-## 12. Umsetzung
+## 12. Offen
 
-1. Blatt: Ansehen, Bearbeiten, Löschen mit Rückgängig, Serienfrage.
-2. Tag wählen im Monat, im Kopf und im Blatt.
-3. Verschieben mit dem Sonnenbalken.
-4. Anlegen.
-5. Tag: Vorbereitungen unter ihrem Termin, leere Zeilen weg.
-6. Desktop: dieselben Schritte, das Blatt mittig, `N` für einen neuen Termin, Esc für zurück. Braucht Schreiben über CalDAV.
-
-Prüfung: jeder Schritt im Emulator mit Berührungen, dann am Handy mit DAVx⁵, einem einzelnen Termin und einer Serie.
+- Am Handy mit DAVx⁵ prüfen: ein einzelner Termin und eine Serie, anlegen, verschieben, löschen.
+- Desktop: dieselben Schritte, das Blatt mittig, `N` für einen neuen Termin, Esc für zurück. Braucht Schreiben über CalDAV.
 
 **Später:** auf „frei 12:40–14:30“ in der Wochenliste tippen; „Zahnarzt Di 15 Uhr“ im Titel verstehen; zu- und absagen;
 „dieser und alle folgenden“.

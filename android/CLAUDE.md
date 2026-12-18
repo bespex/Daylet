@@ -5,7 +5,7 @@ Konzept: `../app-beschreibung.md` (§7 Android), Plan: `../umsetzung.md`. Aufbau
 (`../../Tasqlet/android`).
 
 Stand (2026-12-18): Termine und Geburtstage kommen aus Kalendern und Kontakten des Handys (Stufe
-„Allein“). `PhoneSource.kt` liest sie nur roh (`CalendarContract.Instances` 14 Tage zurück bis 120 voraus,
+„Allein“). `PhoneSource.kt` liest sie nur roh (`CalendarContract.Instances` 14 Tage zurück bis 120 voraus, weiter, sobald man dorthin blättert,
 Kalender, Geburtstage aus `ContactsContract`) und gibt sie als JSON an den Kern (`Daylet.setPhone`); wählen,
 Geburtstage je Jahr und Doppel ausblenden macht `../crates/daylet-view/src/phone.rs`. Gelesen wird beim
 Start und jedes Mal, wenn die App wieder nach vorn kommt. Berechtigung: einmal beim ersten Start gefragt,
@@ -14,10 +14,10 @@ Unter *Verbindungen* die Kalender, die zählen.
 
 Oberfläche: Kopf wie bei Tasqlet (Logo 40 dp; auf der Grundlinie des Namens, in dessen Schrift Noto Sans und Größe, das Datum „**Freitag** 18. Dez“, wenn es nicht passt „**Fr** 18. Dez“) und Menü; Sonnenband mit Wochenleiste,
 Balken (vergangene Zeit blasser, Markierung für jetzt) und einer Zeile darunter (Satz links, offene
-Vorbereitungen kurz rechts); Griff unter dem Band (Tippen, Ziehen, auch „KW“) und zwei Finger öffnen
+Vorbereitungen kurz rechts, wenn es welche gibt); Tipp auf das Datum öffnet den Monat; Griff unter dem Band (Tippen, Ziehen, auch „KW“) und zwei Finger öffnen
 die Wochenliste (Kopf „**KW 51** 14.–20. Dez“, schmal nur die Spanne); seitlich wischen wechselt den Tag, auf dem ganzen Band und in
-der Wochenliste die Woche (gleitet zur Seite); Vorschlagskarte, *Heute*, *Voraus* mit ↑/↓, „+“
-und „Als Typ merken“; Meldung mit Rückgängig; Menü mit Verbindungen, Einstellungen und
+der Wochenliste die Woche (gleitet zur Seite); Vorschlagskarte, die Termine mit ihren Vorbereitungen, *Voraus* mit ↑/↓
+und „Als Typ merken“; Plus für einen neuen Termin; Meldung mit Rückgängig; Menü mit Verbindungen, Einstellungen und
 Typen & Katalog. Daylets eigene Daten liegen über `../crates/daylet-store` in `filesDir/data/daylet.db`
 (`Daylet.open`); geht das nicht, läuft die App auf den Beispieldaten im Speicher und zeigt den Fehler.
 
@@ -28,8 +28,11 @@ Prozess (`DayletApp`). Antippen öffnet den Tag und hebt den Termin hervor. Eins
 Zum Prüfen: Termin mit `adb shell content insert` anlegen, `adb shell am kill eu.spex.daylet`, warten;
 Tiefschlaf mit `adb shell dumpsys deviceidle force-idle`.
 
-Termine bearbeiten (`../termine-bearbeiten.md`): Antippen öffnet `EventSheet.kt`. Was aus einer neuen Zeit folgt, rechnet
-der Kern (`daylet_core::edit` über `changeDraft`); `EventStore.kt` schreibt in den Kalender des Handys. Testserien brauchen
+Termine (`../benutzerfuehrung.md`, Regeln in `../termine-bearbeiten.md`): Antippen öffnet `EventSheet.kt`, ein Blatt mit
+Schritten (`Step`: ansehen, verschieben, bearbeiten, neu, Tag wählen, Fragen); Woche, Monat und der Sonnenbalken zum
+Schieben stehen in `Days.kt`. Was aus einer neuen Zeit folgt, freier Platz und Überschneidungen rechnet der Kern
+(`daylet_core::edit` über `changeDraft`, `room`, `newEvent`); `EventStore.kt` schreibt in den Kalender des Handys. Gelöscht wird
+dort erst, wenn der Hinweis mit *Rückgängig* weg ist oder man die App verlässt (`Model.settle`). Testserien brauchen
 `_sync_id` (über die Sync-Adapter-URI), sonst lassen sie sich nur als Ganzes ändern.
 
 Es fehlen: Abgleich über CalDAV, Detailblatt einer Vorbereitung, Suche, i18n.
