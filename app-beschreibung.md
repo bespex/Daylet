@@ -63,7 +63,11 @@ Wochenleiste unter der Kopfzeile im Sonnenband.
 
 ### Voraus
 
-- Jedes kommende Ereignis mit Vorbereitungen ist eine Gruppe: Titel, Datum, Anzahl offener Punkte.
+- Ein kommendes Ereignis steht hier erst, **wenn sein Schatten den Tag erreicht**: sobald der Vorlauf
+  einer seiner Vorbereitungen begonnen hat oder man sich eine davon vorgenommen hat (entschieden
+  2026-12-18). Ein Geburtstag im Februar mit *ab 1 Woche vorher* erscheint also erst eine Woche
+  vorher. So bleibt der Tag ruhig; im besten Fall steht dort nichts.
+- Jedes solche Ereignis ist eine Gruppe: Titel, Datum, Anzahl offener Punkte.
 - Links an der Gruppe eine senkrechte Linie: **grau, solange Schatten offen ist, sonnenfarben, wenn
   alles erledigt ist.** Das Ereignis bleibt stehen, nur sein Schatten verschwindet.
 - Mit **+** am Ereignis ergänzt man eine Vorbereitung direkt in der Zeile.
@@ -108,6 +112,9 @@ erscheint oben in der Liste **eine** Vorschlagskarte:
 - **warum** Daylet das vorschlägt (*„erkannt über Kontakte“*),
 - die Vorbereitungen des Typs zum An- und Abwählen,
 - **Übernehmen** oder **Ignorieren** (mit Rückgängig).
+
+Vorgeschlagen wird ein Ereignis erst, wenn der längste Vorlauf seines Typs begonnen hat, also
+dann, wenn es auch unter *Voraus* stünde; nicht Monate im Voraus (entschieden 2026-12-18).
 
 Ohne Zustimmung entsteht nichts. Lieber ein Vorschlag zu wenig als einer zu viel.
 

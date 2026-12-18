@@ -145,17 +145,16 @@ fn today_holds_what_must_be_done_today() {
 }
 
 #[test]
-fn ahead_lists_later_occurrences_with_their_hints() {
+fn ahead_lists_later_occurrences_whose_shadow_has_reached_the_day() {
     let v = view(16);
     let titles: Vec<&str> = v.ahead.iter().map(|g| g.title.as_str()).collect();
+    // the dinner on the 21st (three days ahead) and New Year's Eve cast no shadow yet
     assert_eq!(
         titles,
         [
             "Müllabfuhr (Restmüll)",
             "Kurzreise nach Hamburg",
-            "Leas Geburtstag",
-            "Jahresabschluss-Essen",
-            "Silvester mit Freunden"
+            "Leas Geburtstag"
         ]
     );
 
@@ -171,21 +170,20 @@ fn ahead_lists_later_occurrences_with_their_hints() {
         hints(&v, "lea"),
         [("g1", AheadHint::Possible), ("g2", AheadHint::None)]
     );
+    let v = view(18);
     assert_eq!(
         hints(&v, "dinner"),
-        [
-            ("p5", AheadHint::Lead(Lead::ThreeDays)),
-            ("p6", AheadHint::None)
-        ]
+        [("p5", AheadHint::Possible), ("p6", AheadHint::None)]
     );
-    assert_eq!(hints(&v, "nye"), [("p7", AheadHint::Lead(Lead::DayBefore))]);
+    assert!(!v.ahead.iter().any(|g| g.occurrence.uid == "nye"));
+    assert_eq!(hints(&view(30), "nye"), [("p7", AheadHint::DueOnDay)]);
 }
 
 #[test]
 fn shadow_per_occurrence_counts_open_preparations() {
     let v = view(16);
     let open: Vec<usize> = v.ahead.iter().map(|g| g.open_count()).collect();
-    assert_eq!(open, [1, 2, 2, 1, 1]);
+    assert_eq!(open, [1, 2, 2]);
 }
 
 #[test]
@@ -200,7 +198,7 @@ fn a_day_without_anything_is_empty() {
     let v = view(25);
     assert!(v.agenda.is_empty());
     assert!(v.due.is_empty());
-    assert_eq!(v.ahead.len(), 1); // only New Year's Eve is still ahead
+    assert!(v.ahead.is_empty()); // New Year's Eve casts its shadow from the 30th
 }
 
 #[test]

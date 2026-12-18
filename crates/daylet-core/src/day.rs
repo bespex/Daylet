@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use chrono::{NaiveDate, NaiveDateTime};
 
-use crate::schedule::{due_day, is_possible_on};
+use crate::schedule::{casts_shadow_on, due_day, is_possible_on};
 use crate::{Lead, Occurrence, OccurrenceKey, Preparation, When};
 
 /// Everything the main view shows for one day.
@@ -149,6 +149,10 @@ pub fn day_view(
         .iter()
         .filter(|o| o.day() > day)
         .filter_map(|o| {
+            let shadow = preparations
+                .iter()
+                .filter(|p| p.occurrence == o.key)
+                .any(|p| casts_shadow_on(p, o.day(), day));
             let preparations: Vec<AheadEntry> = preparations
                 .iter()
                 .filter(|p| p.occurrence == o.key)
@@ -159,7 +163,7 @@ pub fn day_view(
                     hint: hint(p, o.day(), today, day),
                 })
                 .collect();
-            (!preparations.is_empty()).then(|| AheadGroup {
+            (shadow && !preparations.is_empty()).then(|| AheadGroup {
                 occurrence: o.key.clone(),
                 title: o.title.clone(),
                 when: o.when,

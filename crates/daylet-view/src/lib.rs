@@ -1121,8 +1121,10 @@ mod tests {
         assert!(dto.suggestion.is_none());
         data.edit_type(TypeEdit::Copy { id: "c-car".into() })
             .unwrap();
+        // and it is for the day itself: offered then, not before
+        assert!(data.suggestion(today).is_none());
         assert_eq!(
-            data.suggestion(today).unwrap().title,
+            data.suggestion(today + Days::new(6)).unwrap().title,
             "Reifenwechsel Werkstatt"
         );
     }
@@ -1144,11 +1146,14 @@ mod tests {
         let data = Data::example(today);
         let noon = today.and_hms_opt(12, 0, 0).unwrap();
         let dinner = |d: &DayDto| d.ahead.iter().find(|g| g.uid == "dinner").map(|g| g.learn);
-        assert_eq!(dinner(&data.day(today, noon)), Some(true));
+        // its shadow (three days ahead) reaches the day after tomorrow
+        assert_eq!(dinner(&data.day(today, noon)), None);
+        let later = today + Days::new(2);
+        assert_eq!(dinner(&data.day(later, noon)), Some(true));
         let k = OccurrenceKey::new("dinner", today + Days::new(5));
         data.add_preparation(&k, "Geschenkpapier kaufen").unwrap();
         data.learn_type(&k).unwrap();
-        assert_eq!(dinner(&data.day(today, noon)), Some(false));
+        assert_eq!(dinner(&data.day(later, noon)), Some(false));
         assert_eq!(data.types().own.last().unwrap().preparations.len(), 3);
     }
 
@@ -1173,7 +1178,7 @@ mod tests {
         let again = Data::open(&dir, today, Events::Example).unwrap();
         assert_eq!(again.open_today(noon), 2);
         assert_eq!(
-            again.suggestion(today).unwrap().title,
+            again.suggestion(today + Days::new(6)).unwrap().title,
             "Reifenwechsel Werkstatt"
         );
         assert_eq!(again.types().own.len(), 5);

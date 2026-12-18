@@ -113,7 +113,13 @@ pub fn suggestions(
         .filter(|o| o.day() >= today && !prepared.contains(&o.key) && !dismissed.contains(&o.key))
         .filter_map(|o| {
             let (t, reason) = recognise(o, types)?;
-            (!t.preparations.is_empty()).then(|| {
+            // offered once the longest lead of the type has begun, not months ahead
+            let lead = t.preparations.iter().map(|p| p.lead.days()).max()?;
+            let begun = o
+                .day()
+                .checked_sub_days(chrono::Days::new(lead))
+                .is_none_or(|d| d <= today);
+            begun.then(|| {
                 (
                     o,
                     Suggestion {
@@ -308,15 +314,22 @@ mod tests {
     }
 
     #[test]
-    fn suggestions_come_earliest_first() {
+    fn suggestions_come_once_the_lead_has_begun_earliest_first() {
         let t = types();
         let occs = vec![
             occ("doc", 18, "Zahnarzt", cal("p")),
+            occ("bin2", 19, "Restmüll", cal("p")),
             occ("bin", 17, "Restmüll", cal("p")),
         ];
-        let s = suggestions(d(16), &occs, &[], &t, &HashSet::new());
-        let ids: Vec<&str> = s.iter().map(|s| s.occurrence.uid.as_str()).collect();
-        assert_eq!(ids, ["bin", "doc"]);
+        let ids = |day| {
+            suggestions(d(day), &occs, &[], &t, &HashSet::new())
+                .iter()
+                .map(|s| s.occurrence.uid.clone())
+                .collect::<Vec<_>>()
+        };
+        // the dentist's card is for the day itself, the bin goes out the evening before
+        assert_eq!(ids(16), ["bin"]);
+        assert_eq!(ids(18), ["doc", "bin2"]);
     }
 
     #[test]
@@ -382,7 +395,17 @@ mod tests {
         // next year's dinner is recognised by its title
         preps.clear();
         let next = occ("dinner2", 28, "Jahresabschluss-Essen", cal("p"));
-        let s = suggestions(d(16), &[next], &preps, &t, &HashSet::new());
+        assert!(
+            suggestions(
+                d(16),
+                std::slice::from_ref(&next),
+                &preps,
+                &t,
+                &HashSet::new()
+            )
+            .is_empty()
+        );
+        let s = suggestions(d(25), &[next], &preps, &t, &HashSet::new());
         assert_eq!(s[0].type_id, "t-new");
     }
 

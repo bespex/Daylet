@@ -230,8 +230,18 @@ function recount(): void {
   if (today) today.open = snapshot.open;
 }
 
+/** From which day each event casts its shadow (the core: the earliest lead that has begun). */
+const SHADOW_FROM: Record<string, string> = {
+  trash: TODAY,
+  trip: TODAY,
+  dinner: "2026-12-18",
+  nye: "2026-12-30",
+};
+
 export function day(date?: string): Day {
   const copy: Day = structuredClone(snapshot);
+  const seen = date ?? TODAY;
+  copy.ahead = copy.ahead.filter((g) => (SHADOW_FROM[g.uid] ?? TODAY) <= seen);
   if (!date || date === TODAY) return copy;
   const entry = copy.week.find((d) => d.date === date);
   if (entry) {

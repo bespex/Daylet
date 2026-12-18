@@ -46,6 +46,12 @@ pub fn is_possible_on(
     !prep.done && prep.lead.before(event_day) <= day && due_day(prep, event_day, today) > day
 }
 
+/// Whether `prep` casts its shadow on `day`: its lead has begun, or it is a resolution. Only events
+/// with such a preparation stand under *Voraus*; the rest is not yet anything to think about.
+pub fn casts_shadow_on(prep: &Preparation, event_day: NaiveDate, day: NaiveDate) -> bool {
+    prep.intended.is_some() || prep.lead.before(event_day) <= day
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
