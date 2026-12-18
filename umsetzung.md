@@ -262,7 +262,9 @@ Wie in der Vision entschieden, zuerst Bedienung, dann Technik. Für die Technik:
 5. **Daylet-Sammlung schreiben und abgleichen**, offline mit Warteschlange. *Stand 2026-12-18:*
    lokaler Speicher `crates/daylet-store` (SQLite, je Eintrag das JSON des Daylet-Blocks) mit
    Warteschlange; Desktop und Handy behalten ihre Daten. Beim ersten Start legt Daylet die
-   Beispiel-Vorbereitungen und -Typen dort ab, ohne sie zum Abgleich vorzumerken. Plan: `ROADMAP.md`.
+   Beispiel-Vorbereitungen und -Typen dort ab, ohne sie zum Abgleich vorzumerken. Jeder Eintrag
+   wird als `VTODO` geschrieben und gelesen (`Record::to_ics`, `from_ics`, mit `calcard`); die
+   `UID` ist `daylet-<Art>-<Id>`, Namen ohne Daylet-Block gehören anderen Apps. Plan: `ROADMAP.md`.
 6. **Android:** Kalender des Handys (Stufe „Allein“), danach Abgleich über CalDAV und Kopplung.
 7. **Typ-Katalog** in `bespex/Data`, Übergabe an Tasqlet, später das Widget.
 

@@ -10,6 +10,7 @@ repository.workspace = true
 
 [dependencies]
 daylet-core = { path = "../daylet-core" }
+calcard = { version = "0.3", default-features = false }
 chrono = { version = "0.4", default-features = false, features = ["std", "serde"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }

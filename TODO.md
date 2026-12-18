@@ -6,10 +6,6 @@
 <!-- Fragestellungen, offene Entscheidungen, notwendige Abklärungen -->
 
 ## Aufgaben
-- [ ] T5 Daylet-Block lesen und schreiben (`VTODO` ↔ Vorbereitung, Typ, Einstellungen, Ignoriert)
-  - Warum: Das ist das Format auf dem Server. Es lässt sich ohne Netz vollständig testen.
-  - Fertig, wenn: Hin und zurück verlustfrei, Text anderer Apps vor `---daylet---` und unbekannte
-    Eigenschaften bleiben stehen (Tests mit `calcard`).
 - [ ] T6 Android: Kalender und Kontakte des Handys lesen (Stufe „Allein“)
   - Warum: Das Handy zeigt bisher nur Beispieldaten.
   - Fertig, wenn: Nach erteilter Berechtigung die echten Termine und Geburtstage im Tag stehen und

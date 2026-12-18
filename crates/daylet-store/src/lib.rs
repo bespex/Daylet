@@ -4,10 +4,12 @@
 //! Each [`Record`] is one row, its content the JSON of the Daylet block. Every change also leaves a
 //! mark in the queue of changes still to sync (`pending`); several changes to the same record
 //! before the next sync fall together into one, and a deleted record is queued as a deletion. Sync
-//! takes the queue in order ([`Store::pending`]) and clears what it sent ([`Store::sent`]). Termine
-//! and contacts are never stored here: they stay in the calendar.
+//! takes the queue in order ([`Store::pending`]) and clears what it sent ([`Store::sent`]). On the
+//! server each record is a `VTODO` ([`Record::to_ics`], [`Record::from_ics`]). Events and contacts
+//! are never stored here: they stay in the calendar.
 
 mod record;
+mod vtodo;
 
 use std::path::Path;
 
@@ -15,6 +17,7 @@ use chrono::NaiveDate;
 use rusqlite::{Connection, OptionalExtension, params};
 
 pub use record::{Kind, Record, SETTINGS_ID, Settings, dismissed_id};
+pub use vtodo::{List, MARKER};
 
 /// The file name in the app's data folder.
 pub const FILE_NAME: &str = "daylet.db";

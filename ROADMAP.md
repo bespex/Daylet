@@ -13,7 +13,7 @@ Ziel: Haken, Typen und Einstellungen überstehen einen Neustart, jede Änderung 
 
 - [x] T3 Lokaler Speicher im Kern (SQLite)
 - [x] T4 Warteschlange für Änderungen
-- [ ] T5 Daylet-Block lesen und schreiben (`VTODO` ↔ Vorbereitung, Typ, Einstellungen, Ignoriert)
+- [x] T5 Daylet-Block lesen und schreiben (`VTODO` ↔ Vorbereitung, Typ, Einstellungen, Ignoriert)
 
 Prüfung: Tests im Kern grün; Desktop-Vorschau und Handy behalten einen Haken nach dem Neustart.
 
