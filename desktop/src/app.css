@@ -2,8 +2,6 @@
    nothing else. Daylet's own: the cool grey of shadow (app-beschreibung.md §7). */
 
 @import "@bespex/themes/sx.css";
-/* Daylet's two themes, Sonne and Venus (themes/*.json, tools/themes.mjs), until they are in the kit. */
-@import "./themes.css";
 
 :root,
 [data-sx-theme] {
@@ -18,12 +16,16 @@
   --dl-veil: 0.12;
 }
 
-[data-sx-theme="venus"] {
-  --dl-busy: color-mix(in srgb, var(--sx-accent) 45%, var(--sx-bg));
-  --dl-noon: color-mix(in srgb, var(--sx-accent) 75%, #ffe08a);
-  --dl-glow: color-mix(in srgb, var(--sx-accent) 30%, transparent);
-  --dl-band: color-mix(in srgb, var(--sx-accent) 11%, var(--sx-bg));
-  --dl-veil: 0.2;
+/* The sun on a dark ground ("auto" shows Venus there): busy blocks sink into the ground, the band
+   takes its sheen from the accent. */
+@media (prefers-color-scheme: dark) {
+  [data-sx-theme="auto"] {
+    --dl-busy: color-mix(in srgb, var(--sx-accent) 45%, var(--sx-bg));
+    --dl-noon: color-mix(in srgb, var(--sx-accent) 75%, #ffe08a);
+    --dl-glow: color-mix(in srgb, var(--sx-accent) 30%, transparent);
+    --dl-band: color-mix(in srgb, var(--sx-accent) 11%, var(--sx-bg));
+    --dl-veil: 0.2;
+  }
 }
 
 html,

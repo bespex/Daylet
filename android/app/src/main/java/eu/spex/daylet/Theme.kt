@@ -14,8 +14,8 @@ import androidx.compose.ui.graphics.lerp
 
 /**
  * The colour roles of the desktop (`--sx-*` of the kit) for the phone, in Daylet's two themes:
- * Sonne (light) and Venus (dark). The values come from the files in `desktop/themes/` through the kit's
- * rules (`desktop/tools/themes.mjs` writes `Palette.gen.kt`); change them there, not here.
+ * Sonne (light) and Venus (dark), the kit's "auto" pair. `desktop/tools/themes.mjs` writes them from
+ * `@bespex/themes` into `Palette.gen.kt`; change them in the kit, not here.
  */
 @Immutable
 data class Palette(

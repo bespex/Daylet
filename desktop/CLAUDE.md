@@ -24,9 +24,10 @@ Icon: `src-tauri/icons/icon.svg` (aufgehende Sonne über einer Linie); die PNGs 
 - Farben und Stil nur über die Rollen `--sx-*` aus `@bespex/themes` (kit); eigene Variablen nur
   `--dl-shadow` (kühles Grau des Schattens), `--dl-busy` (Termine im Sonnenbalken) und das Licht
   der Sonne (`--dl-noon`, `--dl-glow`, `--dl-band`, `--dl-veil`).
-- Die Themes **Sonne** (hell) und **Venus** (dunkel) stehen in `themes/*.json`; `node tools/themes.mjs`
-  prüft sie mit den Regeln des Kits und schreibt `src/themes.css` und die Handy-Farben
-  (`../android/.../Palette.gen.kt`). Später wandern sie ins Kit.
+- Theme ist „Automatisch“ aus dem Kit: **Sonne** (hell) und **Venus** (dunkel). Die dunklen Werte der
+  `--dl-*` stehen in `src/app.css` unter `prefers-color-scheme: dark`. Nach einem Update von
+  `@bespex/themes` schreibt `node tools/themes.mjs` die Handy-Farben (`../android/.../Palette.gen.kt`)
+  neu und prüft die Regeln des Sonnenbalkens.
 - Vorlagen aus `../../Tasqlet/desktop` (Tray, Popover, Logo) übernehmen statt neu erfinden.
 - Code, Kommentare, Commits: Englisch. Konzept und Gespräch: Deutsch.
 - Commits ohne KI-Hinweise (kein `Co-Authored-By`, kein „Generated with“).
