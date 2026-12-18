@@ -1,6 +1,7 @@
 package eu.spex.daylet
 
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import java.util.Locale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.DropdownMenuItem
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -60,9 +62,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// The sub-views of the menu (app-beschreibung.md §8) and the search. Verbindungen shows the phone's
-// calendars to choose from (the CalDAV account for Daylet's own list follows); Einstellungen has the
-// reminders, the theme follows; Typen & Katalog works.
+// What the bottom bar leads to (app-beschreibung.md §8), and the search. Einstellungen is an overview
+// of its parts: Verbindungen with the phone's calendars to choose from (the CalDAV account for Daylet's
+// own list follows), Benachrichtigungen, Darstellung (the theme follows). Typen & Katalog works.
 
 /** "nur hier" or "alle Geräte": where a setting applies. */
 @Composable
@@ -106,7 +108,7 @@ fun ConnectionsPage(model: DayletModel) {
     val p = dl
     LaunchedEffect(Unit) { model.loadCalendars() }
     val calendars = model.calendars?.calendars.orEmpty()
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = PaddingValues(bottom = 48.dp)) {
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
             HorizontalDivider(color = p.line)
             Section("Termine und Geburtstage", shared = false) {
@@ -158,16 +160,108 @@ private fun CalendarRow(c: PhoneCalendar, onToggle: () -> Unit) {
     }
 }
 
+/** Holds the place of the second view (TODO T25) and says so; until then the week list is the overview. */
+@Composable
+fun OutlookPage(model: DayletModel) {
+    val p = dl
+    PageColumn {
+        HorizontalDivider(color = p.line)
+        Text("Der Ausblick ist noch in Arbeit", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = p.ink, modifier = Modifier.padding(top = 24.dp))
+        Text(
+            "Hier stehen bald alle Wochen untereinander, und du siehst, welcher Abend oder welches Wochenende frei ist.",
+            fontSize = 15.sp,
+            color = p.ink2,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        Text(
+            "Zur Wochenliste",
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = p.accentInk,
+            modifier = Modifier.padding(top = 6.dp).clickable(role = Role.Button) { model.page = Page.Week }.padding(vertical = 12.dp),
+        )
+    }
+}
+
+/**
+ * Settings as in Maillet: an overview of the parts, each with a line of how it stands now; a tap opens
+ * its page, whose logo leads back.
+ */
 @Composable
 fun SettingsPage(model: DayletModel) {
-    LaunchedEffect(Unit) { model.loadNotify() }
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 48.dp),
-    ) {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { model.loadCalendars(); model.loadNotify() }
+    PageColumn {
         HorizontalDivider(color = dl.line)
-        model.notify?.let { if (model.usesPhone) NotifySection(model, it) }
-        Section("Darstellung", shared = false) {
-            Body("Hell und dunkel folgen dem System. Das Farbthema folgt.", quiet = true)
+        val calendars = model.calendars?.calendars.orEmpty()
+        val blocked = model.usesPhone && model.access == false
+        Part(
+            Icons.Link, "Verbindungen",
+            when {
+                !model.usesPhone -> "Beispieldaten"
+                blocked -> "Kein Zugriff auf Kalender und Kontakte"
+                else -> Words.calendars(calendars.count { it.chosen }, calendars.size)
+            },
+            warn = blocked,
+        ) { model.page = Page.Connections }
+        model.notify?.let { n ->
+            if (!model.usesPhone) return@let
+            val silent = n.enabled && !model.mayNotify
+            Part(
+                Icons.Bell, "Benachrichtigungen",
+                when {
+                    !n.enabled -> "aus"
+                    silent -> "Von Android nicht erlaubt"
+                    n.timed == null -> "an, für Termine keine"
+                    else -> "Termine ${Words.before(n.timed)}"
+                },
+                warn = silent,
+            ) { model.page = Page.Notify }
+        }
+        Part(Icons.Contrast, "Darstellung", "Hell und dunkel wie das System") { model.page = Page.Display }
+        val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() }
+        if (version != null) Text("Version $version", fontSize = 13.sp, color = dl.ink3, modifier = Modifier.padding(top = 24.dp))
+    }
+}
+
+/** A part in the overview: its sign, its name, how it stands now, and ">" because it opens a page. */
+@Composable
+private fun Part(icon: String, title: String, summary: String, warn: Boolean = false, onClick: () -> Unit) {
+    val p = dl
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 64.dp).padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        LineIcon(icon, Modifier.width(40.dp), size = 22.dp, color = if (warn) p.accentInk else p.ink3)
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 16.sp, color = p.ink)
+            Text(summary, fontSize = 13.sp, color = if (warn) p.accentInk else p.ink3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        LineIcon(Icons.Next, Modifier.padding(start = 8.dp), size = 18.dp)
+    }
+    HorizontalDivider(Modifier.padding(start = 40.dp), color = p.line)
+}
+
+@Composable
+private fun PageColumn(content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) { content() }
+}
+
+@Composable
+fun NotifyPage(model: DayletModel) {
+    LaunchedEffect(Unit) { model.loadNotify() }
+    PageColumn {
+        HorizontalDivider(color = dl.line)
+        model.notify?.let { NotifySection(model, it) }
+    }
+}
+
+@Composable
+fun DisplayPage() {
+    PageColumn {
+        HorizontalDivider(color = dl.line)
+        Section("Hell oder dunkel", shared = false) {
+            Body("Folgt dem System. Das Farbthema folgt.", quiet = true)
         }
         Section("Anzeige", shared = true) {
             Body("Sonne zählt von 7 bis 22 Uhr.")
@@ -183,7 +277,7 @@ private val STEPS = listOf(null, 0, 5, 10, 15, 30, 60, 120, 1440)
 private fun NotifySection(model: DayletModel, n: NotifySettings) {
     val context = LocalContext.current
     val settings = LocalNotifySettings.current
-    Section("Benachrichtigungen", shared = false) {
+    Section("Dieses Handy", shared = false) {
         Setting("Auf diesem Handy erinnern", if (n.enabled) "an" else "aus") { model.notifyHere(!n.enabled) }
         if (n.enabled && !model.mayNotify) {
             Body("Android lässt Daylet noch keine Meldungen zeigen.")
@@ -316,7 +410,7 @@ fun TypesPage(model: DayletModel) {
     val types = model.types ?: return
     LazyColumn(
         Modifier.fillMaxSize().imePadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
     ) {
         item { HorizontalDivider(color = p.line) }
         item { ZoneTitle("Deine Typen", "${types.own.size}") }

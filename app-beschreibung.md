@@ -8,7 +8,7 @@ Android zieht die Woche auf und zoomt mit zwei Fingern; Vorbereitungen haben kei
 *↑ Heute* ist ein Vorsatz, keine Frist; das Widget ist zurückgestellt.
 
 Entschieden 2026-12-17: *Heute* zeigt, was heute sein muss, *Voraus*, was heute schon ginge (§2,
-*Wann eine Vorbereitung dran ist*); das Menü hat drei Seiten (§8). Beides ist im Clickdummy zu
+*Wann eine Vorbereitung dran ist*); Menü und Einstellungen: §8. Beides ist im Clickdummy zu
 sehen. Die Regeln dürfen sich in der Benutzung noch ändern.
 
 Entschieden 2026-12-18: Daylet soll die Kalender-App ersetzen und erinnert deshalb an Termine
@@ -42,7 +42,7 @@ darin keine Tabs, sondern drei Zonen von oben nach unten:
 ### Kopfzeile
 
 Wie bei Maillet: links das Wortzeichen **DAYLET** mit Lupe (Klick öffnet die Suche; in
-Unteransichten wird daraus ein Zurück-Pfeil), rechts das Menü. Auf dem Desktop sitzt in der Mitte
+Unteransichten wird daraus ein Zurück-Pfeil), rechts am Desktop das Menü, am Handy das Datum. Auf dem Desktop sitzt in der Mitte
 die **Tagesauswahl** der Woche: Kalenderwoche, sieben Tage als schlichter Text ohne Hintergrund
 und ohne Kacheln, darunter je Tag eine dünne Sonnenlinie (Länge = freie Zeit) und ein Punkt, wenn
 an dem Tag Schatten liegen. Der gewählte Tag ist nur kräftiger geschrieben. Auf Android steht die
@@ -173,7 +173,7 @@ Uhrzeit und der Zahl offener Vorbereitungen. Dazwischen die freien Stücke des T
 „frei 12:40–14:30“, „den ganzen Tag frei“): nur im Tagesrahmen, ab einer Stunde und nur von jetzt an.
 Heute zeigt eine Linie mit der Uhrzeit, wo man gerade steht; vorbei Gegangenes ist blasser,
 vergangene Tage ebenso. Ein Klick oder Tipp auf einen Tag öffnet ihn; wischen oder ‹ › wechselt die
-Woche. Kein Raster, keine Monatsansicht: die Liste reicht. Später kann ein Tipp auf ein freies Stück
+Woche. Die Wochenliste hat kein Raster; den Monat zeigt am Handy später der *Ausblick* (§7 Android). Später kann ein Tipp auf ein freies Stück
 dort einen Termin anlegen.
 
 **Vergangene Tage** zeigen nur noch ihre Termine. Vorbereitungen vergangener Ereignisse, erledigt
@@ -196,14 +196,19 @@ oder nicht, löscht Daylet am Folgetag; es gibt kein Archiv.
 ### Android
 
 - Eine Spalte: Kopfzeile, Sonnenband mit Wochenleiste, darunter Vorschlag, Heute und Voraus.
-- Das runde **Plus** unten rechts legt einen Termin an. Ansehen, verschieben, bearbeiten und löschen:
+- **Leiste unten** wie bei Tasqlet und Maillet: in der Mitte das runde Plus, rechts davon *Typen* (Typen &
+  Katalog) und *Einstellungen*, links *Tag* (führt immer zu heute) und *Ausblick*. Ein Punkt an
+  *Einstellungen* zeigt, dass Daylet die Kalender nicht lesen darf.
+- **Ausblick** (entschieden, noch nicht gebaut; die Seite sagt das): alle Wochen untereinander, angeordnet wie im
+  gewohnten Kalender, jeder Tag ein kleiner aufrechter Sonnenbalken von 7 bis 22 Uhr. „Wann passt es?“ mit *Abend*,
+  *Ganzer Tag* und *Wochenende* lässt freie Tage aufleuchten. Umschaltbar auf einen kompakten Monat mit Punkten.
+- Das **Plus** legt einen Termin an. Ansehen, verschieben, bearbeiten und löschen:
   [benutzerfuehrung.md](benutzerfuehrung.md).
 - **Woche aufziehen:** Unter dem Sonnenband sitzt ein Griff. Nach unten ziehen oder Tippen
   (auch auf „KW 51“) lässt die Wochenleiste zur Wochenliste wachsen; nach oben schieben
   klappt sie wieder ein.
 - **Zoomen:** Zwei Finger zusammenziehen zeigt die Woche, auseinanderziehen den Tag.
 - **Wischen:** seitlich über den Tag wechselt zum vorigen oder nächsten Tag.
-- Keine untere Navigationsleiste; alles Weitere über Menü und Suche.
 - Ein **Homescreen-Widget** ist bewusst zurückgestellt.
 
 ### Gemeinsam
@@ -215,8 +220,11 @@ oder nicht, löscht Daylet am Folgetag; es gibt kein Archiv.
 
 ## 8. Menü und Einstellungen
 
-Statt einer langen Einstellungsliste hat das Menü **drei Seiten**, eine je Anlass. Jede öffnet
-sich als Unteransicht wie die Suche, auch am Desktop im Popover. Jeder Abschnitt zeigt mit einer
+Am Desktop hat das Menü **drei Seiten**, eine je Anlass. Jede öffnet sich als Unteransicht wie die Suche,
+auch im Popover. Am Handy stehen sie in der Leiste unten: *Typen* als eigene Ansicht, alles andere unter
+*Einstellungen*, gegliedert wie bei Maillet: eine Übersicht mit *Verbindungen*, *Benachrichtigungen* und
+*Darstellung*, jede Zeile mit ihrem Stand („Beide Kalender zählen“, „Termine 15 Minuten vorher“); ein Tipp
+öffnet die Seite, das Logo führt zurück. Jeder Abschnitt zeigt mit einer
 kleinen Marke, ob er auf **allen Geräten** gilt (abgeglichen über die Daylet-Liste) oder **nur
 hier**.
 

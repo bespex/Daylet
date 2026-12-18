@@ -4,7 +4,7 @@ Stand: 2026-12-18 · Status: auf dem Handy gebaut (Schritte 1–5) und im Emulat
 Serien: [termine-bearbeiten.md](termine-bearbeiten.md)
 
 Dieser Plan ergänzt das Bedienkonzept aus der App-Beschreibung und ersetzt es nicht. *Heute*, *Voraus*, ↑/↓, Sonnenband, KW
-und Griff, Wochenliste, Suche und Menü bleiben, wie sie sind.
+und Griff, Wochenliste, Suche und Leiste bleiben, wie sie sind.
 
 ## 1. Was vorher nicht stimmte
 
@@ -62,7 +62,7 @@ oder Nachnamen allein, die auf viele passen, ergeben keinen Vorschlag.
 
 Anlegen ist Verschieben mit einem Namen davor.
 
-1. **Plus** unten rechts im Tag. Es legt immer einen Termin an.
+1. **Plus** in der Mitte der Leiste unten. Es legt immer einen Termin an, von jeder Seite aus.
 2. **„Was hast du vor?“** Der Termin liegt schon auf dem nächsten freien Platz des gezeigten Tages und dauert eine Stunde.
    Mit Titel und *Sichern* ist er fertig.
 3. **Zurechtrücken** wie beim Verschieben, dazu die Dauer: *30 Min*, *1 Std*, *2 Std*, *Ganztägig*.
@@ -73,7 +73,7 @@ Anlegen ist Verschieben mit einem Namen davor.
 - Solange die Tastatur offen ist, zeigt das Blatt nur Titel, Zeit und Knöpfe.
 - Kalender: der zuletzt benutzte, beim ersten Mal wählt man ihn. Schreibgeschützte erscheinen nicht.
 - Wiederholung: *nie, täglich, wöchentlich, monatlich, jährlich*.
-- Das Plus fehlt, solange Daylet den Kalender nicht lesen darf.
+- Darf Daylet den Kalender nicht lesen, fragt das Plus zuerst nach dem Zugriff.
 - Wer mit einem Titel abbricht, kann ihn mit *Rückgängig* zurückholen.
 
 ## 6. Bearbeiten
@@ -99,7 +99,7 @@ Technik.
 
 Ein Tipp auf das Datum öffnet den Monat. Wischen oder ‹ › blättert, ein Tipp auf „Januar 2027“ zeigt alle Monate des Jahres.
 *Heute* führt zurück. Der Strich unter jedem Tag zeigt wie in der Woche, wie viel frei ist. Das ist eine Auswahl und keine
-Monatsansicht: Termine stehen dort nicht, die Wochenliste bleibt der Überblick. Termine liest Daylet 14 Tage zurück und 120
+Monatsansicht: Termine stehen dort nicht, der Überblick ist die Wochenliste, später der Ausblick. Termine liest Daylet 14 Tage zurück und 120
 voraus; wer weiter blättert, für den liest es nach.
 
 ## 10. Gestaltung

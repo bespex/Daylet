@@ -1,6 +1,6 @@
 # TODO
 
-<!-- Nächste Kennungen: T24, I9. -->
+<!-- Nächste Kennungen: T26, I10. -->
 
 ## Offene Punkte
 <!-- Fragestellungen, offene Entscheidungen, notwendige Abklärungen -->
@@ -44,6 +44,14 @@
   - Warum: Ein Tipp auf eine Vorbereitung soll sie zeigen wie einen Termin; heute lässt sie sich nur abhaken.
   - Fertig, wenn: Vorlauf, *Für heute vornehmen*, *Termin ansehen* und *Entfernen* mit Rückgängig dort gehen.
   - Siehe: app-beschreibung.md#4-eine-vorbereitung-im-detail, benutzerfuehrung.md#2-regeln-die-überall-gelten
+- [ ] T25 Android: Ausblick bauen
+  - Warum: Beantwortet „Passt dir der 9.?“ und „Wann sehen wir uns?“. Das Icon ist schon in der Leiste, die Seite leer.
+  - Fertig, wenn: alle Wochen untereinander stehen, je Tag ein aufrechter Sonnenbalken (7 bis 22 Uhr, Termine dunkel),
+    darunter je Woche das Besondere ohne Regelmäßiges, Mehrtägiges als Streifen.
+  - [ ] „Wann passt es?“: *Abend*, *Ganzer Tag*, *Wochenende* lassen Freies aufleuchten (rechnet der Kern).
+  - [ ] Tipp auf einen Tag zeigt seine Termine, mit *Tag öffnen* und *Termin hier*.
+  - [ ] Umschalten auf einen kompakten Monat: Punkte je Termin, darunter der gewählte Tag.
+  - Siehe: app-beschreibung.md#android (zu klären: ob das Datum oben dann auch dorthin führt)
 
 ## Ideen
 <!-- Entwürfe. Nicht ohne ausdrückliche Freigabe umsetzen. -->

@@ -219,8 +219,12 @@ internal val json = Json {
     ignoreUnknownKeys = true
 }
 
-/** The views of the app; the menu leads to the last three. */
-enum class Page { Day, Week, Search, Connections, Settings, Types }
+/** The views of the app. Back leads to [parent]; the parts of the settings belong to their overview. */
+enum class Page(private val above: Page? = null) {
+    Day, Week, Outlook, Search, Types, Settings, Connections(Settings), Notify(Settings), Display(Settings);
+
+    val parent: Page get() = above ?: Day
+}
 
 /** A short notice at the bottom, with an undo where there is one. */
 data class Notice(
@@ -363,6 +367,7 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
 
     /** *+*: a new event on the viewed day, laid on the next free hour. */
     fun newEvent() = attempt {
+        if (page != Page.Day && page != Page.Week) page = Page.Day
         val date = day?.date ?: return@attempt
         val time = json.decodeFromString<EventTime>(core.newEvent(date))
         editing = EventEdit(null, null, EventContent("", time, "", "", emptyList()), Step.New)

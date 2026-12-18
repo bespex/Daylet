@@ -12,13 +12,14 @@ Start und jedes Mal, wenn die App wieder nach vorn kommt. Berechtigung: einmal b
 danach die Karte „Zugriff erlauben“ (führt in die Systemeinstellungen, wenn Android nicht mehr fragt).
 Unter *Verbindungen* die Kalender, die zählen.
 
-Oberfläche: Kopf wie bei Tasqlet (Logo 40 dp; auf der Grundlinie des Namens, in dessen Schrift Noto Sans und Größe, das Datum „**Freitag** 18. Dez“, wenn es nicht passt „**Fr** 18. Dez“) und Menü; Sonnenband mit Wochenleiste,
+Oberfläche: Kopf wie bei Tasqlet (Logo 40 dp; auf der Grundlinie des Namens, in dessen Schrift Noto Sans und Größe, das Datum „**Freitag** 18. Dez“, wenn es nicht passt „**Fr** 18. Dez“); Sonnenband mit Wochenleiste,
 Balken (vergangene Zeit blasser, Markierung für jetzt) und einer Zeile darunter (Satz links, offene
 Vorbereitungen kurz rechts, wenn es welche gibt); Tipp auf das Datum öffnet den Monat; Griff unter dem Band (Tippen, Ziehen, auch „KW“) und zwei Finger öffnen
 die Wochenliste (Kopf „**KW 51** 14.–20. Dez“, schmal nur die Spanne); seitlich wischen wechselt den Tag, auf dem ganzen Band und in
 der Wochenliste die Woche (gleitet zur Seite); Vorschlagskarte, die Termine mit ihren Vorbereitungen, *Voraus* mit ↑/↓
-und „Als Typ merken“; Plus für einen neuen Termin; Meldung mit Rückgängig; Menü mit Verbindungen, Einstellungen und
-Typen & Katalog. Daylets eigene Daten liegen über `../crates/daylet-store` in `filesDir/data/daylet.db`
+und „Als Typ merken“; Plus für einen neuen Termin; Meldung mit Rückgängig. Leiste unten
+(`BottomBar.kt`, wie Tasqlet und Maillet): Plus in der Mitte, rechts *Typen* und *Einstellungen* (Übersicht mit den Seiten
+Verbindungen, Benachrichtigungen, Darstellung), links *Tag* (immer heute) und *Ausblick* (nur Platzhalter, `OutlookPage`; TODO T25). Daylets eigene Daten liegen über `../crates/daylet-store` in `filesDir/data/daylet.db`
 (`Daylet.open`); geht das nicht, läuft die App auf den Beispieldaten im Speicher und zeigt den Fehler.
 
 Erinnerungen (`../benachrichtigungen.md`): Was wann gemeldet wird, rechnet der Kern (`daylet_core::notify`);

@@ -289,15 +289,34 @@ object Icons {
     const val Note = "M5 6h14M5 12h14M5 18h8"
     const val Again = "M5 11a7 7 0 0 1 12-4l2 2M19 5v4h-4M19 13a7 7 0 0 1-12 4l-2-2M5 19v-4h4"
     const val Calendar = "M5 6h14v14H5zM5 10h14M9 3v4M15 3v4"
+
+    /** Light and dark: a disc, half and half. */
+    const val Contrast = "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0zM12 4v16M15 5.200v13.600M18 7v10"
+    const val Next = "M9 5l7 7-7 7"
+
+    /** The sun over the horizon, as on the app's icon; the sun is the part that lives. */
+    const val Horizon = "M3 17h18M12 5.500v2.500M5 9l1.700 1.700M19 9l-1.700 1.700M7.500 20.500h9"
+    const val HorizonSun = "M7.500 17a4.500 4.500 0 0 1 9 0"
+
+    /** The day that lives on the [Calendar]. */
+    const val CalendarDay = "M13.800 14.600h1.400v1.400h-1.400z"
+    const val Link = "M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"
+
+    /** A type is a label; its hole is the part that lives in the bottom bar. */
+    const val Tag = "M4 5.500A1.500 1.500 0 0 1 5.500 4H12l8 8a1.500 1.500 0 0 1 0 2.100L14.100 20a1.500 1.500 0 0 1-2.100 0L4 12z"
+    const val TagHole = "M10.200 8.500a1.700 1.700 0 1 1-3.400 0 1.700 1.700 0 0 1 3.400 0z"
+
+    /** The kit's two sliders, one knob for itself. */
+    const val Sliders = "M4 7h9M19 7h1M4 17h1M11 17h9M10.200 17a2.200 2.200 0 1 1-4.400 0 2.200 2.200 0 0 1 4.400 0z"
+    const val SlidersKnob = "M18.200 7a2.200 2.200 0 1 1-4.400 0 2.200 2.200 0 0 1 4.400 0z"
 }
 
 @Composable
-fun LineIcon(path: String, modifier: Modifier = Modifier) {
-    val color = dl.ink3
+fun LineIcon(path: String, modifier: Modifier = Modifier, size: Dp = 20.dp, color: Color = dl.ink3) {
     val drawn = remember(path) { PathParser().parsePathString(path).toPath() }
     Box(modifier) {
-        Canvas(Modifier.size(20.dp)) {
-            val k = size.width / 24f
+        Canvas(Modifier.size(size)) {
+            val k = this.size.width / 24f
             withTransform({ scale(k, k, Offset.Zero) }) {
                 drawPath(drawn, color, style = Stroke(1.7f, cap = StrokeCap.Round, join = StrokeJoin.Round))
             }

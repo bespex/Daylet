@@ -174,6 +174,15 @@ object Words {
     /** "Sa 19. Dez" */
     fun dayAndMonth(date: String, today: String): String = "${weekday(date)} ${headDate(date, today)}"
 
+    /** How many of the calendars count. */
+    fun calendars(chosen: Int, all: Int): String = when {
+        all == 0 -> "Keine Kalender gefunden"
+        chosen < all -> "$chosen von $all Kalendern zählen"
+        all == 1 -> "1 Kalender zählt"
+        all == 2 -> "Beide Kalender zählen"
+        else -> "Alle $all Kalender zählen"
+    }
+
     /** Why Daylet offers a place: whose address it is, or that it was there before. */
     fun placeSource(o: PlaceOffer): String = o.contact?.let { "$it, aus dem Adressbuch" } ?: "wie schon einmal"
 

@@ -1,11 +1,6 @@
 package eu.spex.daylet
 
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.ui.draw.dropShadow
-import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpOffset
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.drawBehind
@@ -43,7 +38,12 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -56,7 +56,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -64,8 +63,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
@@ -88,7 +85,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
@@ -113,21 +109,24 @@ import kotlinx.coroutines.delay
 import java.time.LocalTime
 
 private val TITLES = mapOf(
+    Page.Outlook to "Ausblick",
     Page.Search to "Suche",
-    Page.Connections to "Verbindungen",
     Page.Settings to "Einstellungen",
+    Page.Connections to "Verbindungen",
+    Page.Notify to "Benachrichtigungen",
+    Page.Display to "Darstellung",
     Page.Types to "Typen & Katalog",
 )
 
 /**
  * The one column of app-beschreibung.md §7 (Android): head, sun band with the week strip, then
  * suggestion, *Heute* and *Voraus*. The week grows out of the strip (tap the handle or "KW",
- * pull it down, or pinch); a sideways swipe changes the day, on the band and in the week the week. No bottom bar: the rest is in the
- * menu and the search.
+ * pull it down, or pinch); a sideways swipe changes the day, on the band and in the week the week. The [BottomBar] has the day, the outlook,
+ * the plus, the types and the settings.
  */
 @Composable
 fun App(model: DayletModel = viewModel()) {
-    BackHandler(enabled = model.page != Page.Day) { model.page = Page.Day }
+    BackHandler(enabled = model.page != Page.Day) { model.page = model.page.parent }
 
     // Calendars and contacts: ask once at the first start, read anew whenever the app comes back.
     // Once Android no longer asks, "Zugriff erlauben" leads to the app's system settings.
@@ -196,6 +195,7 @@ val LocalAskAccess = staticCompositionLocalOf<() -> Unit> { {} }
 /** Opens Android's settings for Daylet's messages: allowing them, sound, lock screen. */
 val LocalNotifySettings = staticCompositionLocalOf<() -> Unit> { {} }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Frame(model: DayletModel) {
     val p = dl
@@ -217,15 +217,37 @@ private fun Frame(model: DayletModel) {
     }
 
     Box(Modifier.fillMaxSize().background(p.bg)) {
+        // Away while something is typed on a page; under a sheet it stays where it is.
+        val bar = page != Page.Search && !(WindowInsets.isImeVisible && model.editing == null)
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Head(model)
-            val day = model.day
-            when {
-                page == Page.Types -> TypesPage(model)
-                page == Page.Connections -> ConnectionsPage(model)
-                page == Page.Settings -> SettingsPage(model)
-                page == Page.Search -> SearchPage()
-                day != null -> DayPage(model, day, page == Page.Week, nowMinutes)
+            Box(Modifier.weight(1f).then(if (bar) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier)) {
+                val day = model.day
+                when (page) {
+                    Page.Outlook -> OutlookPage(model)
+                    Page.Types -> TypesPage(model)
+                    Page.Settings -> SettingsPage(model)
+                    Page.Connections -> ConnectionsPage(model)
+                    Page.Notify -> NotifyPage(model)
+                    Page.Display -> DisplayPage()
+                    Page.Search -> SearchPage()
+                    Page.Day, Page.Week -> if (day != null) DayPage(model, day, page == Page.Week, nowMinutes)
+                }
+                NoticeSpot(model, Modifier.align(Alignment.BottomCenter))
+            }
+            if (bar) {
+                val askAccess = LocalAskAccess.current
+                BottomBar(page, alert = model.usesPhone && model.access == false, onPage = {
+                    if (it == Page.Types) model.loadTypes()
+                    if (it == Page.Day) model.load(null)
+                    model.page = it
+                }) {
+                    when {
+                        !model.usesPhone -> model.notice = Notice("Daylet zeigt Beispieldaten, Termine lassen sich nicht anlegen.")
+                        model.access == false -> askAccess()
+                        else -> model.newEvent()
+                    }
+                }
             }
         }
         model.error?.let {
@@ -242,56 +264,37 @@ private fun Frame(model: DayletModel) {
                     .padding(12.dp),
             )
         }
-        if (page == Page.Day && model.usesPhone && model.access == true) {
-            // above a notice, so its undo can be reached
-            val lift by animateDpAsState(if (model.notice != null) 88.dp else 24.dp, label = "plus")
-            Box(
-                Modifier
-                    .align(Alignment.BottomEnd)
-                    .navigationBarsPadding()
-                    .padding(end = 20.dp, bottom = lift)
-                    .dropShadow(RoundedCornerShape(18.dp), Shadow(radius = 10.dp, color = p.ink.copy(alpha = 0.22f), offset = DpOffset(0.dp, 3.dp)))
-                    .size(56.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(p.accentFill)
-                    .clickable(role = Role.Button) { model.newEvent() }
-                    .semantics { contentDescription = "Neuer Termin" },
-                contentAlignment = Alignment.Center,
-            ) {
-                Canvas(Modifier.size(20.dp)) {
-                    val w = 2.dp.toPx()
-                    drawLine(p.onAccent, Offset(size.width / 2, 0f), Offset(size.width / 2, size.height), w, StrokeCap.Round)
-                    drawLine(p.onAccent, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), w, StrokeCap.Round)
-                }
-            }
-        }
-        AnimatedVisibility(
-            model.notice != null,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(16.dp),
-        ) {
-            model.notice?.let { n -> NoticeBar(n) { n.undo?.invoke(); model.notice = null } }
-        }
+    }
+}
+
+/** The notice above the bottom bar. */
+@Composable
+private fun NoticeSpot(model: DayletModel, modifier: Modifier) {
+    AnimatedVisibility(
+        model.notice != null,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = modifier.navigationBarsPadding().imePadding().padding(16.dp),
+    ) {
+        model.notice?.let { n -> NoticeBar(n) { n.undo?.invoke(); model.notice = null } }
     }
 }
 
 private fun minutesNow(): Int = LocalTime.now().let { it.hour * 60 + it.minute }
 
-/** Logo with magnifier (or the way back), the page's title, the menu. */
+/** Logo with magnifier (or the way back) and on the right the date or the page's title. */
 @Composable
 private fun Head(model: DayletModel) {
     val p = dl
     val page = model.page
     val day = model.day
-    var menu by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 10.dp),
+        Modifier.fillMaxWidth().padding(start = 8.dp, end = 14.dp, top = 8.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val sub = page != Page.Day && page != Page.Week
-        Logo(back = sub, label = if (sub) "Zurück zum Tag" else "Suchen", modifier = Modifier.alignByBaseline()) {
-            model.page = if (sub) Page.Day else Page.Search
+        Logo(back = sub, label = if (!sub) "Suchen" else if (page.parent == Page.Settings) "Zurück zu Einstellungen" else "Zurück zum Tag", modifier = Modifier.alignByBaseline()) {
+            model.page = if (sub) page.parent else Page.Search
         }
         // Set like the logo's name and on its line: the weekday (or the week) bold, the rest normal.
         val week = page == Page.Week && day != null
@@ -321,28 +324,6 @@ private fun Head(model: DayletModel) {
                 if (choose) Arrow(Modifier.padding(start = 6.dp))
             }
         }
-        Box {
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .clickable(role = Role.Button) { menu = true }
-                    .semantics { contentDescription = "Menü" },
-                contentAlignment = Alignment.Center,
-            ) {
-                Canvas(Modifier.size(20.dp)) {
-                    val w = 2.dp.toPx()
-                    for (y in listOf(0.25f, 0.5f, 0.75f)) {
-                        drawLine(p.ink2, Offset(size.width * 0.12f, size.height * y), Offset(size.width * 0.88f, size.height * y), w, StrokeCap.Round)
-                    }
-                }
-            }
-            DropdownMenu(menu, onDismissRequest = { menu = false }, containerColor = p.raised) {
-                MenuEntry("Verbindungen", "Kalender, Kontakte") { menu = false; model.page = Page.Connections }
-                MenuEntry("Einstellungen", "Darstellung, Start") { menu = false; model.page = Page.Settings }
-                MenuEntry("Typen & Katalog", "Vorbereitungen je Art") { menu = false; model.loadTypes(); model.page = Page.Types }
-            }
-        }
     }
 }
 
@@ -368,21 +349,6 @@ private fun HeadTitle(variants: List<AnnotatedString>, modifier: Modifier) {
         } ?: variants.last()
         Text(text, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
-}
-
-@Composable
-private fun MenuEntry(text: String, meta: String, onClick: () -> Unit) {
-    val p = dl
-    DropdownMenuItem(
-        text = {
-            // Name above, what it holds below: wide enough for both, never wrapped.
-            Column(Modifier.widthIn(min = 240.dp).padding(vertical = 4.dp)) {
-                Text(text, fontSize = 16.sp, color = p.ink, maxLines = 1, softWrap = false)
-                if (meta.isNotEmpty()) Text(meta, fontSize = 13.sp, color = p.ink3, maxLines = 1, softWrap = false)
-            }
-        },
-        onClick = onClick,
-    )
 }
 
 /** A sideways swipe: to the left [onNext], to the right [onPrevious]; taps and scrolling stay as they are. */
@@ -478,7 +444,8 @@ private fun SunBand(model: DayletModel, day: Day, week: Boolean, nowMinutes: Int
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        Words.phrase(day.sun.phrase, isToday),
+                        // without the calendars nobody knows whether the day is free
+                        if (day.source == "phone" && model.access == false) "" else Words.phrase(day.sun.phrase, isToday),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = p.ink,
@@ -735,7 +702,7 @@ private fun DayList(model: DayletModel, day: Day) {
             .swipe(day.date, onPrevious = { model.step(-1) }, onNext = { model.step(1) })
             .imePadding(),
         state = list,
-        contentPadding = PaddingValues(start = 20.dp, end = 10.dp, top = 12.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 10.dp, top = 12.dp, bottom = 24.dp),
     ) {
         if (noAccess) {
             item(key = "access") {
