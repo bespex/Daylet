@@ -7,6 +7,12 @@ import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -77,6 +83,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
@@ -206,7 +213,7 @@ private fun Head(model: DayletModel) {
     val day = model.day
     var menu by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val sub = page != Page.Day && page != Page.Week
@@ -214,18 +221,20 @@ private fun Head(model: DayletModel) {
             model.page = if (sub) Page.Day else Page.Search
         }
         Spacer(Modifier.weight(1f))
-        val title = TITLES[page] ?: day?.let { Words.dayName(it.date, it.today) }.orEmpty()
+        // As in Tasqlet: the title light and large, a short line under it (the date of the day).
+        val title = TITLES[page] ?: day?.let { Words.headTitle(it.date, it.today) }.orEmpty()
+        val detail = if (TITLES[page] == null) day?.let { Words.headDate(it.date, it.today) } else null
         val away = !sub && day != null && day.date != day.today
-        Text(
-            title,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Light,
-            color = p.ink,
-            modifier = Modifier
+        Column(
+            Modifier
                 .clip(RoundedCornerShape(8.dp))
                 .clickable(enabled = away, role = Role.Button) { model.today() }
-                .padding(horizontal = 6.dp, vertical = 4.dp),
-        )
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+            horizontalAlignment = Alignment.End,
+        ) {
+            Text(title, fontSize = 26.sp, lineHeight = 30.sp, letterSpacing = (-0.3).sp, fontWeight = FontWeight.Light, color = p.ink)
+            if (detail != null) Text(detail, fontSize = 13.sp, color = p.ink3)
+        }
         Box {
             Box(
                 Modifier
@@ -339,38 +348,64 @@ private fun SunBand(model: DayletModel, day: Day, week: Boolean, nowMinutes: Int
             Quiet("›", "Nächste Woche", { model.step(7) }, color = p.ink3)
         }
         if (!week) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .swipe(day.date, onPrevious = { model.step(-7) }, onNext = { model.step(7) })
-                    .padding(horizontal = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                for (d in day.week) WeekStripDay(d, day, Modifier.weight(1f)) { model.select(d.date) }
+            WeekSlide(day, Modifier.swipe(day.date, onPrevious = { model.step(-7) }, onNext = { model.step(7) })) { shown ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    for (d in shown.week) WeekStripDay(d, shown, Modifier.weight(1f)) { model.select(d.date) }
+                }
             }
-            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp)) {
-                Text(
-                    Words.longDate(day.date) + if (isToday) " · Heute" else "",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = p.ink,
-                )
-                Spacer(Modifier.height(8.dp))
+            // The date stands in the head; here only the bar and one line: the sentence on the
+            // left, the open shadow short on the right, never wrapped.
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp)) {
                 SunBar(day.sun, shadow = day.open > 0, now = if (isToday) nowMinutes else null, height = 14)
-                Spacer(Modifier.height(8.dp))
-                val sentence = Words.phrase(day.sun.phrase, isToday)
-                Row {
-                    if (sentence.isNotEmpty()) {
-                        Text(sentence, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = p.ink)
-                        Text(" · ", fontSize = 14.sp, color = p.ink2)
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        Words.phrase(day.sun.phrase, isToday),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = p.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (day.open > 0) {
+                        Box(Modifier.padding(start = 10.dp, end = 5.dp).size(7.dp).clip(CircleShape).background(p.shadow))
                     }
-                    Text(Words.shadowCount(day.open), fontSize = 14.sp, color = p.ink2)
+                    Text(
+                        Words.shadowShort(day.open),
+                        fontSize = 14.sp,
+                        color = p.ink2,
+                        maxLines = 1,
+                        modifier = Modifier.padding(start = if (day.open > 0) 0.dp else 10.dp)
+                            .semantics { contentDescription = Words.shadowCount(day.open) },
+                    )
                 }
             }
         }
         Handle(week) { model.page = if (it) Page.Week else Page.Day }
         HorizontalDivider(color = p.line)
     }
+}
+
+/**
+ * Shows [content] for the week of [day]; when the week changes, the old one slides out and the new
+ * one in from the side it comes from. Another day in the same week does not move anything.
+ */
+@Composable
+private fun WeekSlide(day: Day, modifier: Modifier = Modifier, content: @Composable (Day) -> Unit) {
+    AnimatedContent(
+        targetState = day,
+        contentKey = { it.week.firstOrNull()?.date },
+        transitionSpec = {
+            val forward = (targetState.week.firstOrNull()?.date ?: "") > (initialState.week.firstOrNull()?.date ?: "")
+            val sign = if (forward) 1 else -1
+            (slideInHorizontally(tween(260)) { sign * it } + fadeIn(tween(260)))
+                .togetherWith(slideOutHorizontally(tween(260)) { -sign * it } + fadeOut(tween(200)))
+                .using(SizeTransform(clip = true))
+        },
+        modifier = modifier,
+        label = "week",
+    ) { shown -> content(shown) }
 }
 
 /** One day in the strip: weekday, number, a sun line as long as the free time, a dot for shadow. */
@@ -448,41 +483,41 @@ private fun Handle(week: Boolean, onWeek: (Boolean) -> Unit) {
 @Composable
 private fun WeekSun(day: Day, nowMinutes: Int, onStep: (Long) -> Unit, onSelect: (String) -> Unit) {
     val p = dl
-    LazyColumn(
-        Modifier.fillMaxSize().swipe(day.date, onPrevious = { onStep(-7) }, onNext = { onStep(7) }),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)) {
-        items(day.week, key = { it.date }) { d ->
-            val past = d.date < day.today
-            val isToday = d.date == day.today
-            val sentence = Words.phrase(d.sun.phrase, isToday)
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable { onSelect(d.date) }
-                    .padding(horizontal = 6.dp, vertical = 12.dp),
-            ) {
-                Text(
-                    "${Words.weekday(d.date)} ${Words.dayOfMonth(d.date)}.",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (isToday) p.accentInk else if (past) p.ink3 else p.ink2,
-                    modifier = Modifier.width(60.dp),
-                )
-                Column(Modifier.weight(1f)) {
-                    SunBar(d.sun, shadow = d.open > 0, past = past, now = if (isToday) nowMinutes else null, height = 12)
-                    Spacer(Modifier.height(6.dp))
-                    Row {
-                        Text(
-                            if (past) (if (d.agenda.isNotEmpty()) "${d.agenda.size} Termine" else "") else sentence,
-                            fontSize = 13.sp,
-                            color = if (past) p.ink3 else p.ink2,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (d.open > 0 && !past) Text("${d.open} Schatten", fontSize = 13.sp, color = p.ink3)
-                    }
-                    if (!past && d.agenda.isNotEmpty()) {
-                        Text(d.agenda.joinToString(" · "), fontSize = 12.sp, color = p.ink3, maxLines = 1)
+    WeekSlide(day, Modifier.fillMaxSize().swipe(day.date, onPrevious = { onStep(-7) }, onNext = { onStep(7) })) { shown ->
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)) {
+            items(shown.week, key = { it.date }) { d ->
+                val past = d.date < day.today
+                val isToday = d.date == day.today
+                val sentence = Words.phrase(d.sun.phrase, isToday)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onSelect(d.date) }
+                        .padding(horizontal = 6.dp, vertical = 12.dp),
+                ) {
+                    Text(
+                        "${Words.weekday(d.date)} ${Words.dayOfMonth(d.date)}.",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isToday) p.accentInk else if (past) p.ink3 else p.ink2,
+                        modifier = Modifier.width(60.dp),
+                    )
+                    Column(Modifier.weight(1f)) {
+                        SunBar(d.sun, shadow = d.open > 0, past = past, now = if (isToday) nowMinutes else null, height = 12)
+                        Spacer(Modifier.height(6.dp))
+                        Row {
+                            Text(
+                                if (past) (if (d.agenda.isNotEmpty()) "${d.agenda.size} Termine" else "") else sentence,
+                                fontSize = 13.sp,
+                                color = if (past) p.ink3 else p.ink2,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (d.open > 0 && !past) Text("${d.open} Schatten", fontSize = 13.sp, color = p.ink3)
+                        }
+                        if (!past && d.agenda.isNotEmpty()) {
+                            Text(d.agenda.joinToString(" · "), fontSize = 12.sp, color = p.ink3, maxLines = 1)
+                        }
                     }
                 }
             }

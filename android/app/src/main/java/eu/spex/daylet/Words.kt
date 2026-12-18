@@ -16,7 +16,8 @@ object Dates {
 
 object Words {
     private val WEEKDAYS = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
-    private val LONG = DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMAN)
+    private val WEEKDAY = DateTimeFormatter.ofPattern("EEEE", Locale.GERMAN)
+    private val MONTHS = listOf("Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez")
 
     /** "Mo", "Di", … */
     fun weekday(date: String): String = WEEKDAYS[Dates.parse(date).dayOfWeek.value - 1]
@@ -30,8 +31,27 @@ object Words {
         return "${weekday(date)}, ${d.dayOfMonth}.${d.monthValue}."
     }
 
-    /** "Mittwoch, 16. Dezember" */
-    fun longDate(date: String): String = Dates.parse(date).format(LONG)
+    /**
+     * The title of a day in the head: "Heute", "Morgen", "Gestern", else the weekday ("Montag").
+     */
+    fun headTitle(date: String, today: String): String = when (date) {
+        today -> "Heute"
+        Dates.shift(today, 1) -> "Morgen"
+        Dates.shift(today, -1) -> "Gestern"
+        else -> Dates.parse(date).format(WEEKDAY)
+    }
+
+    /**
+     * The line under it: "Fr 18. Dez" under a relative title, "21. Dez" under a weekday; another
+     * year is added ("5. Jan 2027").
+     */
+    fun headDate(date: String, today: String): String {
+        val d = Dates.parse(date)
+        val relative = headTitle(date, today).let { it == "Heute" || it == "Morgen" || it == "Gestern" }
+        val day = "${d.dayOfMonth}. ${MONTHS[d.monthValue - 1]}"
+        val year = if (d.year != Dates.parse(today).year) " ${d.year}" else ""
+        return (if (relative) "${weekday(date)} " else "") + day + year
+    }
 
     /** "Heute", "Morgen" or "Do 17." – the target of ↑ and of a resolution. */
     fun dayName(date: String, today: String): String = when (date) {
@@ -66,6 +86,9 @@ object Words {
 
     /** "noch 2 Schatten offen" */
     fun shadowCount(open: Int): String = if (open == 0) "schattenfrei" else "noch $open Schatten offen"
+
+    /** The short form beside the sentence under the bar: "3 offen", "schattenfrei". */
+    fun shadowShort(open: Int): String = if (open == 0) "schattenfrei" else "$open offen"
 
     fun lead(lead: Lead): String = when (lead) {
         Lead.SameDay -> "am Tag"

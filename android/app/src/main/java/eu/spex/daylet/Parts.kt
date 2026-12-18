@@ -73,7 +73,8 @@ fun Logo(back: Boolean, label: String, onClick: () -> Unit) {
             .semantics { contentDescription = "Daylet, $label" }
             .padding(horizontal = 4.dp, vertical = 4.dp),
     ) {
-        Canvas(Modifier.height(30.dp).aspectRatio(372f / 112f)) {
+        // as high as Tasqlet's logo (40 dp), so the apps of the kit look alike
+        Canvas(Modifier.height(40.dp).aspectRatio(372f / 112f)) {
             val k = size.width / 372f
             withTransform({ scale(k, k, Offset.Zero) }) {
                 val stroke = Stroke(width = 6.5f, cap = StrokeCap.Round, join = StrokeJoin.Round)
@@ -93,8 +94,10 @@ fun Logo(back: Boolean, label: String, onClick: () -> Unit) {
 // ---- sun ----------------------------------------------------------------------------------------
 
 /**
- * One daylight bar: the frame in the accent, appointments as darker blocks, a line at [now]
- * (minutes since midnight), a grey veil while shadow is open, grey for a day that is over.
+ * One daylight bar: the frame in the accent, appointments as darker blocks, a grey veil while
+ * shadow is open, grey for a day that is over. At [now] (minutes since midnight) what has passed
+ * fades and a marker stands out above and below the bar, ringed in the background so it shows on
+ * appointments too.
  */
 @Composable
 fun SunBar(sun: Sun, shadow: Boolean, past: Boolean = false, now: Int? = null, height: Int = 12) {
@@ -122,10 +125,20 @@ fun SunBar(sun: Sun, shadow: Boolean, past: Boolean = false, now: Int? = null, h
                     size = Size(x(e) - x(s), size.height),
                 )
             }
-            if (now != null && now > sun.frameStart && now < sun.frameEnd) {
-                drawRect(p.ink, topLeft = Offset(x(now) - 1.dp.toPx(), 0f), size = Size(2.dp.toPx(), size.height))
+            if (now != null && now > sun.frameStart) {
+                drawRect(p.bg.copy(alpha = 0.45f), size = Size(x(now), size.height))
             }
             if (shadow && !past) drawRect(p.shadow.copy(alpha = p.veil))
+        }
+        if (now != null && now > sun.frameStart && now < sun.frameEnd) {
+            val mx = x(now)
+            val reach = 5.dp.toPx()
+            val top = Offset(mx, -reach)
+            val bottom = Offset(mx, size.height + reach)
+            drawLine(p.bg, top, bottom, 5.dp.toPx(), StrokeCap.Round)
+            drawLine(p.ink, top, bottom, 2.5.dp.toPx(), StrokeCap.Round)
+            drawCircle(p.bg, 5.dp.toPx(), top)
+            drawCircle(p.ink, 3.5.dp.toPx(), top)
         }
     }
 }

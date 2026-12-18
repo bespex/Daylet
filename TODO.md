@@ -1,6 +1,6 @@
 # TODO
 
-<!-- Nächste Kennungen: T12, I1. -->
+<!-- Nächste Kennungen: T12, I2. -->
 
 ## Offene Punkte
 <!-- Fragestellungen, offene Entscheidungen, notwendige Abklärungen -->
@@ -37,3 +37,7 @@
 
 ## Ideen
 <!-- Entwürfe. Nicht ohne ausdrückliche Freigabe umsetzen. -->
+- I1 Wochenansicht als Raster oder Liste
+  - Herunterziehen oder Herauszoomen zeigt die Woche als klassisches Kalenderraster (Stunden im Tagesrahmen,
+    freie Zeit golden) oder als Terminliste je Tag, oben umschaltbar; ersetzt das heutige Wochen-Sonnenbild.
+    Entwurf mit offenen Fragen liegt lokal (nicht im Repository) unter `.scratch/kalenderansicht/`.
