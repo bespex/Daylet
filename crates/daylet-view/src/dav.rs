@@ -1,0 +1,330 @@
+//! The desktop's source (umsetzung.md §3.1): calendars, events and birthdays of a CalDAV/CardDAV
+//! account, read with `daylet-dav` and turned into the same [`SourceData`] the phone hands over.
+//! Recurrences are expanded here with `calcard`, in the machine's time zone.
+
+use calcard::common::PartialDateTime;
+use calcard::common::timezone::Tz;
+use calcard::icalendar::dates::TimeOrDelta;
+use calcard::icalendar::{
+    ICalendar, ICalendarComponentType, ICalendarProperty, ICalendarStatus, ICalendarValue,
+};
+use calcard::vcard::{VCard, VCardProperty, VCardValue};
+use chrono::{DateTime, Days, Local, NaiveDate, NaiveDateTime};
+use daylet_dav::{Client, Kind};
+
+use crate::source::{SourceBirthday, SourceCalendar, SourceData, SourceEvent};
+
+/// How many occurrences one event may unfold into (a daily series over decades stays below).
+const EXPAND_LIMIT: usize = 50_000;
+
+/// The access to an account.
+#[derive(Debug, Clone)]
+pub struct Account {
+    /// `https://dav.example.org/` or a deeper path.
+    pub address: String,
+    pub user: String,
+    pub password: String,
+}
+
+/// Everything the account holds for the days `from` to `to`: its calendars with events (task lists
+/// are left out), and the birthdays of all its address books.
+pub fn read(account: &Account, from: NaiveDate, to: NaiveDate) -> Result<SourceData, String> {
+    let client = Client::new(&account.address, &account.user, &account.password)
+        .map_err(|e| e.to_string())?;
+    let homes = client.discover().map_err(|e| e.to_string())?;
+    let mut data = SourceData {
+        from: Some(from),
+        to: Some(to),
+        ..SourceData::default()
+    };
+    let (start, end) = (utc_stamp(from), utc_stamp(to + Days::new(1)));
+    if let Some(home) = &homes.calendars {
+        for c in client.collections(home).map_err(|e| e.to_string())? {
+            if c.kind != Kind::Calendar || !c.accepts("VEVENT") {
+                continue;
+            }
+            let address = c.url.to_string();
+            for entry in client
+                .events_between(&c.url, &start, &end)
+                .map_err(|e| e.to_string())?
+            {
+                data.events
+                    .extend(events_from_ics(&entry.body, &address, from, to));
+            }
+            data.calendars.push(SourceCalendar {
+                name: c.name.clone().unwrap_or_else(|| last_segment(&address)),
+                address,
+                account: account.user.clone(),
+                color: c.color.as_deref().and_then(argb),
+            });
+        }
+    }
+    if let Some(home) = &homes.address_books {
+        for book in client.collections(home).map_err(|e| e.to_string())? {
+            if book.kind != Kind::AddressBook {
+                continue;
+            }
+            let urls: Vec<_> = client
+                .list(&book.url)
+                .map_err(|e| e.to_string())?
+                .into_iter()
+                .map(|r| r.url)
+                .collect();
+            for card in client
+                .get_many(&book.url, Kind::AddressBook, &urls)
+                .map_err(|e| e.to_string())?
+            {
+                data.birthdays.extend(birthday_from_vcard(&card.body));
+            }
+        }
+    }
+    Ok(data)
+}
+
+/// The occurrences of the events in one calendar object between `from` and `to`, in local time.
+/// Cancelled ones are left out; an event spanning days is placed on its first day.
+pub fn events_from_ics(
+    ics: &str,
+    calendar: &str,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Vec<SourceEvent> {
+    let Ok(cal) = ICalendar::parse(ics) else {
+        return Vec::new();
+    };
+    let expanded = cal.expand_dates(Tz::Floating, EXPAND_LIMIT);
+    let mut events = Vec::new();
+    for occurrence in expanded.events {
+        let Some(comp) = cal.component_by_id(occurrence.comp_id) else {
+            continue;
+        };
+        if comp.component_type != ICalendarComponentType::VEvent {
+            continue;
+        }
+        let cancelled = comp
+            .property(&ICalendarProperty::Status)
+            .and_then(|s| s.values.first())
+            .is_some_and(|v| matches!(v, ICalendarValue::Status(ICalendarStatus::Cancelled)));
+        if cancelled {
+            continue;
+        }
+        let all_day = comp
+            .property(&ICalendarProperty::Dtstart)
+            .and_then(|p| p.values.first())
+            .is_some_and(|v| matches!(v, ICalendarValue::PartialDateTime(d) if d.hour.is_none()));
+        let start = local(occurrence.start);
+        let end = match occurrence.end {
+            TimeOrDelta::Time(t) => local(t),
+            TimeOrDelta::Delta(d) => start + d,
+        };
+        let date = start.date();
+        if date < from || date > to {
+            continue;
+        }
+        // all-day ends are exclusive: an event of one day ends the next morning
+        let last = if all_day {
+            end.date().pred_opt().unwrap_or(date).max(date)
+        } else {
+            end.date()
+        };
+        let title = comp
+            .property(&ICalendarProperty::Summary)
+            .and_then(|s| s.values.first())
+            .and_then(|v| v.as_text())
+            .unwrap_or_default()
+            .to_string();
+        events.push(SourceEvent {
+            uid: comp.uid().unwrap_or_default().to_string(),
+            calendar: calendar.to_string(),
+            title,
+            date,
+            all_day,
+            start: (!all_day).then(|| start.format("%H:%M").to_string()),
+            end: (!all_day).then(|| end.format("%H:%M").to_string()),
+            end_date: (last > date).then_some(last),
+        });
+    }
+    events.sort_by(|a, b| (a.date, &a.start).cmp(&(b.date, &b.start)));
+    events
+}
+
+/// The birthday of a contact, if its card has one (`BDAY`, with or without year).
+pub fn birthday_from_vcard(vcf: &str) -> Option<SourceBirthday> {
+    let card = VCard::parse(vcf).ok()?;
+    let text = |p: &VCardProperty| {
+        card.property(p)
+            .and_then(|e| e.values.first())
+            .and_then(|v| match v {
+                VCardValue::Text(t) => Some(t.trim().to_string()),
+                _ => None,
+            })
+            .filter(|t| !t.is_empty())
+    };
+    let date = match card.property(&VCardProperty::Bday)?.values.first()? {
+        VCardValue::PartialDateTime(d) => date_of(d)?,
+        VCardValue::Text(t) => t.trim().to_string(),
+        _ => return None,
+    };
+    let name = text(&VCardProperty::Fn)?;
+    let uid = card
+        .uid()
+        .map(String::from)
+        .unwrap_or_else(|| format!("{name}@{date}"));
+    Some(SourceBirthday { uid, name, date })
+}
+
+/// `yyyy-MM-dd`, or `--MM-dd` without a year.
+fn date_of(d: &PartialDateTime) -> Option<String> {
+    let (m, day) = (d.month?, d.day?);
+    Some(match d.year {
+        Some(y) => format!("{y:04}-{m:02}-{day:02}"),
+        None => format!("--{m:02}-{day:02}"),
+    })
+}
+
+/// A moment as seen here: floating times (and dates) stay as written, others move to local time.
+fn local(t: DateTime<Tz>) -> NaiveDateTime {
+    if t.timezone().is_floating() {
+        t.naive_local()
+    } else {
+        t.with_timezone(&Local).naive_local()
+    }
+}
+
+/// The start of a day here, as iCalendar UTC (`20261218T230000Z`).
+fn utc_stamp(day: NaiveDate) -> String {
+    let midnight = day.and_hms_opt(0, 0, 0).unwrap_or_default();
+    let utc = midnight
+        .and_local_timezone(Local)
+        .earliest()
+        .map(|t| t.naive_utc())
+        .unwrap_or(midnight);
+    utc.format("%Y%m%dT%H%M%SZ").to_string()
+}
+
+/// `#rrggbb` as Android's signed ARGB, so both sources give the same.
+fn argb(color: &str) -> Option<i64> {
+    let rgb = u32::from_str_radix(color.strip_prefix('#')?.get(..6)?, 16).ok()?;
+    Some(i64::from((0xff00_0000 | rgb) as i32))
+}
+
+fn last_segment(address: &str) -> String {
+    address
+        .trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .unwrap_or(address)
+        .to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn d(m: u32, day: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(2026, m, day).unwrap()
+    }
+
+    fn cal(body: &str) -> String {
+        format!("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\n{body}END:VCALENDAR\r\n")
+    }
+
+    #[test]
+    fn a_weekly_series_unfolds_with_exceptions_and_a_moved_occurrence() {
+        let ics = cal(
+            "BEGIN:VEVENT\r\nUID:sync\r\nDTSTAMP:20261201T000000Z\r\nSUMMARY:Projekt-Sync\r\n\
+             DTSTART:20261130T100000\r\nDTEND:20261130T110000\r\nRRULE:FREQ=WEEKLY\r\n\
+             EXDATE:20261214T100000\r\nEND:VEVENT\r\n\
+             BEGIN:VEVENT\r\nUID:sync\r\nDTSTAMP:20261201T000000Z\r\nSUMMARY:Projekt-Sync (verschoben)\r\n\
+             RECURRENCE-ID:20261221T100000\r\nDTSTART:20261222T140000\r\nDTEND:20261222T150000\r\n\
+             END:VEVENT\r\n",
+        );
+        let events = events_from_ics(&ics, "/cal/arbeit/", d(12, 7), d(12, 28));
+        let seen: Vec<_> = events
+            .iter()
+            .map(|e| {
+                format!(
+                    "{} {} {}",
+                    e.date,
+                    e.start.as_deref().unwrap_or("-"),
+                    e.title
+                )
+            })
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                "2026-12-07 10:00 Projekt-Sync",
+                "2026-12-22 14:00 Projekt-Sync (verschoben)",
+                "2026-12-28 10:00 Projekt-Sync",
+            ]
+        );
+        assert!(
+            events
+                .iter()
+                .all(|e| e.uid == "sync" && e.calendar == "/cal/arbeit/")
+        );
+    }
+
+    #[test]
+    fn all_day_events_end_on_their_last_day_and_cancelled_ones_are_left_out() {
+        let ics = cal(
+            "BEGIN:VEVENT\r\nUID:muell\r\nDTSTAMP:20261201T000000Z\r\nSUMMARY:Müllabfuhr\r\n\
+             DTSTART;VALUE=DATE:20261219\r\nDTEND;VALUE=DATE:20261220\r\nEND:VEVENT\r\n\
+             BEGIN:VEVENT\r\nUID:urlaub\r\nDTSTAMP:20261201T000000Z\r\nSUMMARY:Urlaub\r\n\
+             DTSTART;VALUE=DATE:20261221\r\nDTEND;VALUE=DATE:20261224\r\nEND:VEVENT\r\n\
+             BEGIN:VEVENT\r\nUID:weg\r\nDTSTAMP:20261201T000000Z\r\nSUMMARY:Abgesagt\r\n\
+             STATUS:CANCELLED\r\nDTSTART:20261219T090000\r\nDTEND:20261219T100000\r\nEND:VEVENT\r\n",
+        );
+        let events = events_from_ics(&ics, "c", d(12, 14), d(12, 31));
+        assert_eq!(events.len(), 2);
+        assert!(events[0].all_day && events[0].end_date.is_none());
+        assert_eq!(events[1].title, "Urlaub");
+        assert_eq!(events[1].end_date, Some(d(12, 23)));
+    }
+
+    #[test]
+    fn times_in_utc_are_shown_in_local_time() {
+        let ics = cal(
+            "BEGIN:VEVENT\r\nUID:call\r\nDTSTAMP:20261201T000000Z\r\nSUMMARY:Call\r\n\
+             DTSTART:20261218T120000Z\r\nDTEND:20261218T123000Z\r\nEND:VEVENT\r\n",
+        );
+        let events = events_from_ics(&ics, "c", d(12, 17), d(12, 19));
+        let expected = chrono::Utc
+            .with_ymd_and_hms(2026, 12, 18, 12, 0, 0)
+            .unwrap()
+            .with_timezone(&Local)
+            .format("%H:%M")
+            .to_string();
+        assert_eq!(events[0].start.as_deref(), Some(expected.as_str()));
+    }
+
+    #[test]
+    fn birthdays_come_with_or_without_year() {
+        let lea = birthday_from_vcard(
+            "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:urn:uuid:lea\r\nFN:Lea Meier\r\nBDAY:19901220\r\nEND:VCARD\r\n",
+        )
+        .unwrap();
+        assert_eq!(
+            (lea.uid.as_str(), lea.name.as_str(), lea.date.as_str()),
+            ("urn:uuid:lea", "Lea Meier", "1990-12-20")
+        );
+        let tom = birthday_from_vcard(
+            "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:tom\r\nFN:Tom\r\nBDAY:--0301\r\nEND:VCARD\r\n",
+        )
+        .unwrap();
+        assert_eq!(tom.date, "--03-01");
+        assert!(
+            birthday_from_vcard("BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Ohne\r\nEND:VCARD\r\n").is_none()
+        );
+    }
+
+    #[test]
+    fn colours_become_android_argb() {
+        assert_eq!(argb("#008000"), Some(-16744448));
+        assert_eq!(argb("#3f51b5ff"), Some(-12627531));
+        assert_eq!(argb("blau"), None);
+    }
+
+    use chrono::TimeZone;
+}

@@ -6,13 +6,6 @@
 <!-- Fragestellungen, offene Entscheidungen, notwendige Abklärungen -->
 
 ## Aufgaben
-- [ ] T11 Desktop: Termine und Geburtstage über CalDAV/CardDAV lesen
-  - Warum: Der Desktop liest dieselben Kalender wie das Handy, nur direkt vom Server statt über
-    DAVx⁵ und das System.
-  - Fertig, wenn: Gewählte Kalender und Kontakt-Geburtstage im Tag stehen, Wiederholungen aufgelöst
-    (`calcard`), der Geburtstagskalender des Servers ausgeblendet, und dieselbe Vorbereitung am
-    Desktop und am Handy zum selben Termin gehört (UID und Vorkommen, §3.2).
-  - Siehe: umsetzung.md#31-desktop-nur-caldav-und-carddav
 - [ ] T8 Abgleich der Daylet-Sammlung
   - Warum: Vorbereitungen, Typen und Einstellungen sollen auf beiden Geräten gleich sein, auch nach
     Offline-Zeiten.

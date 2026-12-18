@@ -265,6 +265,11 @@ Wie in der Vision entschieden, zuerst Bedienung, dann Technik. Für die Technik:
    über dieselben Beispieldaten (`crates/daylet-view`, `android/ffi`), um beide Oberflächen zu vergleichen
    und fein abzustimmen, bevor die Technik sie festlegt; siehe `android/CLAUDE.md`.
 4. **CalDAV/CardDAV lesen:** Einrichtung, Kalender wählen, Termine und Geburtstage.
+   *Stand 2026-12-18:* Lesen steht (`crates/daylet-view/src/dav.rs`): Kalender mit `VEVENT` über
+   `calendar-query` im Zeitraum, Wiederholungen mit `calcard` in der Ortszeit, Geburtstage aus allen
+   Adressbüchern; dasselbe Format wie am Handy (`source.rs`), daher dieselbe Auswahl und dieselben
+   Doppel-Regeln. Ein Geburtstagskalender des Servers wird nicht eigens erkannt: seine Einträge fallen
+   weg, wenn derselbe Name am selben Tag aus den Kontakten kommt. Einrichtung und Wahl: T9.
 5. **Daylet-Sammlung schreiben und abgleichen**, offline mit Warteschlange. *Stand 2026-12-18:*
    lokaler Speicher `crates/daylet-store` (SQLite, je Eintrag das JSON des Daylet-Blocks) mit
    Warteschlange; Desktop und Handy behalten ihre Daten. Beim ersten Start legt Daylet die

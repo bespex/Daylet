@@ -38,7 +38,7 @@ Ziel: Der Desktop liest seine Kalender über CalDAV/CardDAV und gleicht die Dayl
 Voraussetzung: E1
 
 - [x] T7 CalDAV-Client `daylet-dav`
-- [ ] T11 Desktop: Termine und Geburtstage über CalDAV/CardDAV lesen
+- [x] T11 Desktop: Termine und Geburtstage über CalDAV/CardDAV lesen
 - [ ] T8 Abgleich der Daylet-Sammlung
 - [ ] T9 Desktop: Verbindung einrichten und regelmäßig abgleichen
 

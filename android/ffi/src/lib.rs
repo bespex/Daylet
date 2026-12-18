@@ -62,7 +62,7 @@ impl Daylet {
     }
 
     /// What the phone's calendars and contacts hold, read by the app (JSON of
-    /// `daylet_view::phone::PhoneData`).
+    /// `daylet_view::source::SourceData`).
     pub fn set_phone(&self, json: String) -> Result<()> {
         Ok(self.data.set_phone(&json)?)
     }

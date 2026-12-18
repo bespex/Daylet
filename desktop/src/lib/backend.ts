@@ -61,6 +61,13 @@ export function hidePopover(): Promise<void> {
   return inTauri ? call("hide_popover") : Promise.resolve();
 }
 
+/** Called when the events were read anew from the account. */
+export async function onEventsChanged(fn: () => void): Promise<void> {
+  if (!inTauri) return;
+  const { listen } = await import("@tauri-apps/api/event");
+  await listen("events-changed", fn);
+}
+
 /** Called when the popover is shown again, to refresh. */
 export async function onShown(fn: () => void): Promise<void> {
   if (!inTauri) return;

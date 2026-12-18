@@ -6,6 +6,8 @@
 //! the caller decides on which thread it runs. Requests carry nothing but what they need: no
 //! cookies, no `User-Agent`.
 
+#[cfg(feature = "testing")]
+pub mod testing;
 mod xml;
 
 use std::fmt;
@@ -324,10 +326,6 @@ impl Client {
     /// Creates a calendar named `name` for these components below `home` and returns it as the
     /// server keeps it. Some servers choose the address themselves; then it is found by its name.
     pub fn make_calendar(&self, home: &Url, name: &str, components: &[&str]) -> Result<Collection> {
-        let slug = format!("{}/", unique_slug());
-        let target = home
-            .join(&slug)
-            .map_err(|e| Error::Address(e.to_string()))?;
         let comps: String = components
             .iter()
             .map(|c| format!(r#"<c:comp name="{}"/>"#, escape(c)))
@@ -342,16 +340,38 @@ impl Client {
 </c:mkcalendar>"#,
             escape(name)
         );
+        self.make(home, "MKCALENDAR", &body, name)
+    }
+
+    /// Creates an address book named `name` below `home` (extended `MKCOL`, RFC 5689).
+    pub fn make_address_book(&self, home: &Url, name: &str) -> Result<Collection> {
+        let body = format!(
+            r#"<?xml version="1.0" encoding="utf-8"?>
+<d:mkcol xmlns:d="DAV:" xmlns:a="{CARDDAV}">
+  <d:set><d:prop>
+    <d:resourcetype><d:collection/><a:addressbook/></d:resourcetype>
+    <d:displayname>{}</d:displayname>
+  </d:prop></d:set>
+</d:mkcol>"#,
+            escape(name)
+        );
+        self.make(home, "MKCOL", &body, name)
+    }
+
+    fn make(&self, home: &Url, verb: &str, body: &str, name: &str) -> Result<Collection> {
+        let target = home
+            .join(&format!("{}/", unique_slug()))
+            .map_err(|e| Error::Address(e.to_string()))?;
         let response = self.send(
-            method("MKCALENDAR"),
+            method(verb),
             &target,
             None,
-            Some(body),
-            HeaderMap::new(),
+            Some(body.to_string()),
+            xml_headers(),
         )?;
         let status = response.status();
         if !status.is_success() {
-            return Err(self.status_error("MKCALENDAR", &target, status));
+            return Err(self.status_error(verb, &target, status));
         }
         let all = self.collections(home)?;
         let made = all
@@ -359,7 +379,7 @@ impl Client {
             .find(|c| same(&c.url, &target))
             .or_else(|| all.iter().find(|c| c.name.as_deref() == Some(name)))
             .cloned();
-        made.ok_or_else(|| Error::NotFound(format!("new calendar {name}")))
+        made.ok_or_else(|| Error::NotFound(format!("new collection {name}")))
     }
 
     /// The address of a new entry named `name` (e.g. `daylet-prep-1.ics`) in `collection`.
@@ -435,6 +455,36 @@ impl Client {
                         body: body.text.clone(),
                     });
                 }
+            }
+        }
+        Ok(entries)
+    }
+
+    /// The events of a calendar with an occurrence between `start` and `end` (UTC as in iCalendar,
+    /// `20261218T000000Z`), with their content. Recurring events come whole; expanding them is up
+    /// to the caller.
+    pub fn events_between(&self, collection: &Url, start: &str, end: &str) -> Result<Vec<Entry>> {
+        let collection = dir(collection);
+        let body = format!(
+            r#"<?xml version="1.0" encoding="utf-8"?>
+<c:calendar-query xmlns:d="DAV:" xmlns:c="{CALDAV}">
+  <d:prop><d:getetag/><c:calendar-data/></d:prop>
+  <c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT">
+    <c:time-range start="{}" end="{}"/>
+  </c:comp-filter></c:comp-filter></c:filter>
+</c:calendar-query>"#,
+            escape(start),
+            escape(end)
+        );
+        let (responses, _) = self.report(&collection, 1, body)?;
+        let mut entries = Vec::new();
+        for r in responses {
+            if let Some(data) = r.prop(CALDAV, "calendar-data") {
+                entries.push(Entry {
+                    url: self.resolve(&collection, &r.href)?,
+                    etag: r.text(DAV, "getetag"),
+                    body: data.text.clone(),
+                });
             }
         }
         Ok(entries)

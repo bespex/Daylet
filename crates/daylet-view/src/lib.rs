@@ -2,9 +2,9 @@
 //! day with its week, the suggestion card and the types. The desktop hands it to its webview, the
 //! Android app gets it through `android/ffi`, so both show the same and behave the same.
 //!
-//! The events are either the example of the click dummy, placed around today (the desktop until
-//! its CalDAV client comes, umsetzung.md step 4), or what the phone's calendars and contacts hold
-//! ([`phone`], set by the Android app). What the user adds and changes (preparations, own types, ignored
+//! The events are either the example of the click dummy, placed around today (the browser preview,
+//! the desktop without a server), or what calendars and contacts hold ([`source`]): the phone's, set
+//! by the Android app, or a CalDAV/CardDAV account's, read by the desktop ([`dav`]). What the user adds and changes (preparations, own types, ignored
 //! suggestions) is kept in `daylet-store` when the app opens one ([`Data::open`]), else in memory
 //! ([`Data::example`], the browser preview and tests). The rules are in `daylet-core`; this crate
 //! only assembles and translates.
@@ -22,9 +22,10 @@ use daylet_core::{
 use daylet_store::{Kind, Record, Settings, Store, dismissed_id};
 use serde::{Deserialize, Serialize};
 
-pub mod phone;
+pub mod dav;
+pub mod source;
 
-use phone::{PhoneCalendar, PhoneData};
+use source::{SourceCalendar, SourceData};
 
 /// Where the events come from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,6 +34,8 @@ pub enum Events {
     Example,
     /// The phone's calendars and contacts, handed over with [`Data::set_phone`].
     Phone,
+    /// A CalDAV/CardDAV account, read with [`dav::read`] and handed over with [`Data::set_source`].
+    Server,
 }
 
 /// The key of an occurrence from its UID and day (`YYYY-MM-DD`), as the frontends send it.
@@ -55,8 +58,8 @@ pub struct Data {
 struct State {
     events: Events,
     occurrences: Vec<Occurrence>,
-    /// What the phone handed over last; kept to choose calendars anew.
-    phone: PhoneData,
+    /// What the source handed over last; kept to choose calendars anew.
+    source: SourceData,
     settings: Settings,
     preparations: Vec<Preparation>,
     types: Vec<EventType>,
@@ -267,7 +270,7 @@ impl Data {
             state: Mutex::new(State {
                 events: Events::Example,
                 occurrences,
-                phone: PhoneData::default(),
+                source: SourceData::default(),
                 settings: Settings::default(),
                 preparations,
                 types,
@@ -289,8 +292,8 @@ impl Data {
     pub fn with_store(store: Store, today: NaiveDate, events: Events) -> Result<Self, String> {
         let mut data = Self::example(today);
         let st = data.state.get_mut().unwrap_or_else(|e| e.into_inner());
-        if events == Events::Phone {
-            st.events = Events::Phone;
+        if events != Events::Example {
+            st.events = events;
             st.occurrences.clear();
             st.preparations.clear();
         }
@@ -341,16 +344,24 @@ impl Data {
         day_view(now.date(), now, &st.occurrences, &st.preparations).open_count()
     }
 
-    /// What the phone's calendars and contacts hold now (JSON of [`PhoneData`]); replaces the
+    /// What the phone's calendars and contacts hold now (JSON of [`SourceData`]); replaces the
     /// events if they come from the phone.
     pub fn set_phone(&self, json: &str) -> Result<(), String> {
-        let phone: PhoneData = serde_json::from_str(json).map_err(|e| e.to_string())?;
-        let mut st = self.state();
-        if st.events != Events::Phone {
+        let phone: SourceData = serde_json::from_str(json).map_err(|e| e.to_string())?;
+        if self.state().events != Events::Phone {
             return Err("the events do not come from the phone".into());
         }
-        st.occurrences = phone.occurrences(&st.settings.calendars);
-        st.phone = phone;
+        self.set_source(phone)
+    }
+
+    /// What the calendars and contacts hold now; replaces the events unless they are the example.
+    pub fn set_source(&self, source: SourceData) -> Result<(), String> {
+        let mut st = self.state();
+        if st.events == Events::Example {
+            return Err("the events are the example".into());
+        }
+        st.occurrences = source.occurrences(&st.settings.calendars);
+        st.source = source;
         Ok(())
     }
 
@@ -361,7 +372,7 @@ impl Data {
         CalendarsDto {
             source: source_name(st.events),
             calendars: st
-                .phone
+                .source
                 .calendars
                 .iter()
                 .map(|c| CalendarDto {
@@ -376,7 +387,7 @@ impl Data {
     pub fn choose_calendar(&self, address: &str, chosen: bool) -> Result<(), String> {
         let mut st = self.state();
         let all: Vec<String> = st
-            .phone
+            .source
             .calendars
             .iter()
             .map(|c| c.address.clone())
@@ -403,7 +414,7 @@ impl Data {
             ..st.settings.clone()
         };
         st.save(Record::Settings(settings.clone()))?;
-        st.occurrences = st.phone.occurrences(&settings.calendars);
+        st.occurrences = st.source.occurrences(&settings.calendars);
         st.settings = settings;
         Ok(())
     }
@@ -583,7 +594,7 @@ impl Data {
                 WeekDayDto {
                     entries: day_sheet(d, now, frame, occurrences, preps)
                         .into_iter()
-                        .map(|e| SheetDto::of(e, &st.phone.calendars))
+                        .map(|e| SheetDto::of(e, &st.source.calendars))
                         .collect(),
                     date: d.to_string(),
                     sun: SunDto::of(&sun_day(d, frame, now, occurrences)),
@@ -682,7 +693,7 @@ fn hhmm(t: NaiveTime) -> String {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DayDto {
-    /// Where the events come from: `example` or `phone`.
+    /// Where the events come from: `example`, `phone` or `server`.
     pub source: &'static str,
     pub date: String,
     pub today: String,
@@ -735,7 +746,7 @@ pub enum SheetDto {
 }
 
 impl SheetDto {
-    fn of(entry: SheetEntry, calendars: &[PhoneCalendar]) -> Self {
+    fn of(entry: SheetEntry, calendars: &[SourceCalendar]) -> Self {
         match entry {
             SheetEntry::Event {
                 key,
@@ -856,6 +867,7 @@ fn source_name(events: Events) -> &'static str {
     match events {
         Events::Example => "example",
         Events::Phone => "phone",
+        Events::Server => "server",
     }
 }
 
@@ -869,7 +881,7 @@ pub struct CalendarsDto {
 #[derive(Serialize)]
 pub struct CalendarDto {
     #[serde(flatten)]
-    pub calendar: PhoneCalendar,
+    pub calendar: SourceCalendar,
     pub chosen: bool,
 }
 

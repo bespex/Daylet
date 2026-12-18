@@ -1,10 +1,11 @@
-//! The phone's calendars and contacts as the Android app reads them (`umsetzung.md` §3.2), and the
-//! occurrences made from them.
+//! Calendars and contacts as a source hands them over, and the occurrences made from them: the
+//! phone's (`umsetzung.md` §3.2), read by the Android app from the system's tables and passed as
+//! JSON, or a CalDAV/CardDAV account's, read by the desktop ([`crate::dav`]).
 //!
-//! The app only reads the system's tables and hands them over as JSON: calendars, the occurrences
-//! of their events in a range (recurrences already resolved by Android's `Instances`) and the
-//! birthdays of the contacts. Choosing calendars, birthdays per year and dropping doubles happen
-//! here and in `daylet-core`, the same as on the desktop.
+//! Either way the source gives calendars, the occurrences of their events in a range (recurrences
+//! resolved: by Android's `Instances`, or by `calcard`) and the birthdays of the contacts. Choosing
+//! calendars, birthdays per year and dropping doubles happen here and in `daylet-core`, the same on
+//! both devices.
 
 use chrono::{NaiveDate, NaiveTime};
 use daylet_core::{Birthday, Occurrence, OccurrenceKey, Origin, When, with_birthdays};
@@ -13,22 +14,22 @@ use serde::{Deserialize, Serialize};
 /// What the app read, for the days `from` to `to`.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct PhoneData {
+pub struct SourceData {
     pub from: Option<NaiveDate>,
     pub to: Option<NaiveDate>,
     #[serde(default)]
-    pub calendars: Vec<PhoneCalendar>,
+    pub calendars: Vec<SourceCalendar>,
     #[serde(default)]
-    pub events: Vec<PhoneEvent>,
+    pub events: Vec<SourceEvent>,
     #[serde(default)]
-    pub birthdays: Vec<PhoneBirthday>,
+    pub birthdays: Vec<SourceBirthday>,
 }
 
-/// A calendar on the phone. `address` is the address of the collection on the server for calendars
-/// synced by DAVx⁵ (the same on the desktop), else a local name the app makes up.
+/// A calendar. `address` is the address of the collection on the server: read directly on the
+/// desktop, from DAVx⁵ on the phone (the same address); for local calendars a name the app makes up.
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct PhoneCalendar {
+pub struct SourceCalendar {
     pub address: String,
     pub name: String,
     #[serde(default)]
@@ -41,7 +42,7 @@ pub struct PhoneCalendar {
 /// One occurrence of an event, in local time.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct PhoneEvent {
+pub struct SourceEvent {
     /// `UID` of the event (`Events.UID_2445`); empty for some local calendars.
     #[serde(default)]
     pub uid: String,
@@ -65,14 +66,14 @@ pub struct PhoneEvent {
 /// A birthday from the contacts: `date` as Android keeps it, `yyyy-MM-dd` or `--MM-dd`.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct PhoneBirthday {
+pub struct SourceBirthday {
     /// The contact's vCard `UID` (DAVx⁵: `RawContacts.SYNC1`), else a local key.
     pub uid: String,
     pub name: String,
     pub date: String,
 }
 
-impl PhoneBirthday {
+impl SourceBirthday {
     fn birthday(&self) -> Option<Birthday> {
         let md = self.date.trim().trim_start_matches('-');
         let parts: Vec<&str> = md.split('-').collect();
@@ -95,7 +96,7 @@ fn time(s: Option<&str>) -> Option<NaiveTime> {
     NaiveTime::parse_from_str(s?.trim(), "%H:%M").ok()
 }
 
-impl PhoneEvent {
+impl SourceEvent {
     fn occurrence(&self) -> Occurrence {
         let when = match (self.all_day, time(self.start.as_deref())) {
             (false, Some(start)) => {
@@ -128,19 +129,19 @@ impl PhoneEvent {
     }
 }
 
-impl PhoneData {
+impl SourceData {
     /// The occurrences of the chosen calendars (`chosen` empty: all) and the birthdays.
     pub fn occurrences(&self, chosen: &[String]) -> Vec<Occurrence> {
         let events = self
             .events
             .iter()
             .filter(|e| chosen.is_empty() || chosen.contains(&e.calendar))
-            .map(PhoneEvent::occurrence)
+            .map(SourceEvent::occurrence)
             .collect();
         let birthdays: Vec<Birthday> = self
             .birthdays
             .iter()
-            .filter_map(PhoneBirthday::birthday)
+            .filter_map(SourceBirthday::birthday)
             .collect();
         let dates = self.events.iter().map(|e| e.date);
         let from = self.from.or_else(|| dates.clone().min());
@@ -156,7 +157,7 @@ impl PhoneData {
 mod tests {
     use super::*;
 
-    fn data() -> PhoneData {
+    fn data() -> SourceData {
         serde_json::from_str(
             r#"{
               "from": "2026-12-14", "to": "2027-01-31",

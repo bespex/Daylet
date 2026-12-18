@@ -7,9 +7,11 @@ Stand: erster Rahmen. Tray-Symbol (ksni) mit Punkt für offenen Schatten, Popove
 Logo, Tagesauswahl, Sonnenband, *Heute* und *Voraus*, Wochenliste (Klick auf die KW),
 Vorschlagskarte, Vorbereitung ergänzen und als Typ merken, Menü mit drei Seiten (Verbindungen und
 Einstellungen noch Platzhalter, Typen & Katalog bedienbar); Daten aus dem Kern (`../crates/daylet-view`,
-dieselben wie in der Android-App; `src-tauri/src/view.rs` sind nur die Befehle). Termine sind noch die
-Beispieldaten; Daylets eigene Daten (Vorbereitungen, Typen, ignorierte Vorschläge) liegen in
-`../crates/daylet-store`, Datei `~/.local/share/daylet/daylet.db` (anderer Ordner: `DAYLET_DATA_DIR`). Es fehlen: Kalender, Einzelinstanz und `--toggle`, Theme, Suche,
+dieselben wie in der Android-App; `src-tauri/src/view.rs` sind nur die Befehle). Termine und Geburtstage kommen von
+einem CalDAV/CardDAV-Konto (`../crates/daylet-view/src/dav.rs`, gelesen beim Start und alle 15 Minuten,
+danach Ereignis `events-changed`); bis die App das Konto selbst einrichtet (Schlüsselbund), aus
+`DAYLET_DAV_ADDRESS`, `DAYLET_DAV_USER`, `DAYLET_DAV_PASSWORD`, ohne sie die Beispieldaten. Daylets eigene Daten (Vorbereitungen, Typen, ignorierte Vorschläge) liegen in
+`../crates/daylet-store`, Datei `~/.local/share/daylet/daylet.db` (anderer Ordner: `DAYLET_DATA_DIR`). Es fehlen: Einrichtung des Kontos, Wahl der Kalender, Einzelinstanz und `--toggle`, Theme, Suche,
 i18n.
 
 Icon: `src-tauri/icons/icon.svg` (aufgehende Sonne über einer Linie); die PNGs daraus mit

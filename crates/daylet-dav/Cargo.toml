@@ -12,9 +12,14 @@ repository.workspace = true
 quick-xml = "0.38"
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls"] }
 webpki-root-certs = "1"
+tempfile = { version = "3.27.0", optional = true }
+
+[features]
+# A Radicale for tests, also for the crates using this one.
+testing = ["dep:tempfile"]
 
 [dev-dependencies]
-tempfile = "3.27.0"
+daylet-dav = { path = ".", features = ["testing"] }
 
 [lints]
 workspace = true

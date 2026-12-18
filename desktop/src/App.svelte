@@ -12,6 +12,7 @@
     hidePopover,
     intendPreparation,
     learnType,
+    onEventsChanged,
     onShown,
     togglePreparation,
   } from "./lib/backend";
@@ -144,6 +145,7 @@
 
   onMount(() => {
     void load();
+    void onEventsChanged(() => void load());
     void onShown(() => {
       // Each time the popover opens: today, fresh.
       selected = undefined;
@@ -218,10 +220,14 @@
     <main class="scroll">
       <section class="page">
         <h2 class="zone"><span>Konto</span><span class="scope">nur hier</span></h2>
-        <p>
-          Noch keine Verbindung: Daylet zeigt Beispieldaten. CalDAV und CardDAV einrichten kommt mit dem nächsten großen
-          Schritt.
-        </p>
+        {#if day?.source === "server"}
+          <p>Verbunden über CalDAV und CardDAV. Die Termine werden beim Start und alle 15 Minuten neu gelesen.</p>
+        {:else}
+          <p>
+            Noch keine Verbindung: Daylet zeigt Beispieldaten. CalDAV und CardDAV einrichten kommt mit dem nächsten
+            großen Schritt.
+          </p>
+        {/if}
         <h2 class="zone"><span>Kalender, die zählen</span><span class="scope shared">alle Geräte</span></h2>
         <p class="empty">Erscheint, sobald ein Konto verbunden ist.</p>
       </section>
@@ -333,7 +339,7 @@
   {/if}
 
   <footer class="foot sx-chrome">
-    <span><i class="dot"></i>Beispieldaten</span>
+    <span><i class="dot"></i>{day?.source === "server" ? "Kalender des Kontos" : "Beispieldaten"}</span>
     <span class="hint">{view === "day" ? "Klick auf KW: Woche · Esc schließt" : "Esc zurück"}</span>
   </footer>
 </div>
