@@ -6,18 +6,6 @@
 <!-- Fragestellungen, offene Entscheidungen, notwendige Abklärungen -->
 
 ## Aufgaben
-- [ ] T3 Lokaler Speicher im Kern (SQLite)
-  - Warum: Bisher hält `daylet-view` alles im Speicher. Nach einem Neustart sind Haken und Typen weg.
-  - Fertig, wenn: Vorbereitungen, eigene Typen, ignorierte Vorschläge und Einstellungen einen
-    Neustart überstehen, auf Desktop und Handy.
-  - [ ] eigenes Crate `daylet-store` (`rusqlite` mit `bundled`), Schema mit Version
-  - [ ] Ids nach §3.3 fest aus Termin-UID, Vorkommen und Vorbereitung (`preparation_id`)
-  - [ ] `daylet-view` liest und schreibt über den Speicher; Beispieldaten nur noch für die Vorschau
-  - Siehe: umsetzung.md#33-daylets-eigene-daten-im-kalender
-- [ ] T4 Warteschlange für Änderungen
-  - Warum: Offline geänderte Einträge müssen beim nächsten Abgleich hinaus, in der richtigen Folge.
-  - Fertig, wenn: Jede Änderung einen Eintrag in der Warteschlange hinterlässt, mehrere Änderungen am
-    selben Eintrag zu einer zusammenfallen und Tests das zeigen.
 - [ ] T5 Daylet-Block lesen und schreiben (`VTODO` ↔ Vorbereitung, Typ, Einstellungen, Ignoriert)
   - Warum: Das ist das Format auf dem Server. Es lässt sich ohne Netz vollständig testen.
   - Fertig, wenn: Hin und zurück verlustfrei, Text anderer Apps vor `---daylet---` und unbekannte
@@ -25,7 +13,7 @@
 - [ ] T6 Android: Kalender und Kontakte des Handys lesen (Stufe „Allein“)
   - Warum: Das Handy zeigt bisher nur Beispieldaten.
   - Fertig, wenn: Nach erteilter Berechtigung die echten Termine und Geburtstage im Tag stehen und
-    Haken über T3 erhalten bleiben.
+    Haken im lokalen Speicher erhalten bleiben.
   - [ ] Berechtigungen `READ_CALENDAR`, `READ_CONTACTS`, freundliche Ablehnung
   - [ ] Vorkommen aus `CalendarContract.Instances`, UID aus `Events.UID_2445`, Ersatz über Titel und
     Beginn ohne UID (§3.4)

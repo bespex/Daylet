@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/daylet-core", "crates/daylet-view", "desktop/src-tauri"]
+members = ["crates/daylet-core", "crates/daylet-store", "crates/daylet-view", "desktop/src-tauri"]
 resolver = "3"
 
 [workspace.package]

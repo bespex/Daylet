@@ -3,13 +3,15 @@ package eu.spex.daylet
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import eu.spex.daylet.core.Daylet
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import java.io.File
 
 // What the core hands over for one day: the JSON of `crates/daylet-view` (DayDto), the same the
 // desktop's webview reads (`desktop/src/lib/types.ts`). Dates are YYYY-MM-DD, times HH:MM, sun
@@ -142,8 +144,17 @@ data class Notice(val text: String, val undo: (() -> Unit)? = null)
  * The app's state over the core: the viewed day, the page, the notice. Every change goes to the
  * core and the day is read anew, so the phone shows exactly what the desktop would.
  */
-class DayletModel : ViewModel() {
-    private val core = Daylet.example()
+class DayletModel(app: Application) : AndroidViewModel(app) {
+    /** Why the stored data could not be opened; the app then runs on the example in memory. */
+    private var openError: String? = null
+
+    /** Daylet's own data live in the app's files. */
+    private val core = try {
+        Daylet.open(File(app.filesDir, "data").absolutePath)
+    } catch (e: Exception) {
+        openError = e.message ?: e.toString()
+        Daylet.example()
+    }
 
     var day by mutableStateOf<Day?>(null)
         private set
@@ -158,6 +169,7 @@ class DayletModel : ViewModel() {
 
     init {
         load()
+        openError?.let { error = it }
     }
 
     private fun attempt(block: () -> Unit) {

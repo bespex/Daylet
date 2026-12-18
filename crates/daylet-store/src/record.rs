@@ -1,0 +1,390 @@
+//! One stored entry of Daylet's own data and its JSON (`umsetzung.md` §3.3).
+//!
+//! Every record is one entry on the device and later one `VTODO` on the server: a preparation, an
+//! own type, an ignored suggestion or the shared settings. The JSON is the content of the Daylet
+//! block (`{"v":1,"kind":…}`); on the server the visible parts of a preparation (name, done, for
+//! today) also go into `SUMMARY`, `STATUS` and `DTSTART`.
+
+use chrono::{NaiveDate, NaiveTime};
+use daylet_core::{Cue, DayFrame, EventType, Lead, OccurrenceKey, Preparation, TypePreparation};
+use serde::{Deserialize, Serialize};
+
+/// Version of the JSON; a newer one is not read but left alone.
+pub const VERSION: u32 = 1;
+
+/// The id of the one settings record.
+pub const SETTINGS_ID: &str = "settings";
+
+/// The kinds of records, as they appear in the JSON and in the database.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Kind {
+    Preparation,
+    Type,
+    Dismissed,
+    Settings,
+}
+
+impl Kind {
+    pub const ALL: [Kind; 4] = [
+        Kind::Preparation,
+        Kind::Type,
+        Kind::Dismissed,
+        Kind::Settings,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Kind::Preparation => "prep",
+            Kind::Type => "type",
+            Kind::Dismissed => "dismissed",
+            Kind::Settings => "settings",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Kind> {
+        Kind::ALL.into_iter().find(|k| k.name() == name)
+    }
+}
+
+/// Settings both devices share: which calendars count and the frame of the day for the sunshine.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Settings {
+    pub frame: DayFrame,
+    /// Addresses of the calendars that count; empty means all.
+    pub calendars: Vec<String>,
+}
+
+/// One entry of Daylet's own data.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Record {
+    Preparation(Preparation),
+    Type(EventType),
+    /// The suggestion for this occurrence was ignored.
+    Dismissed(OccurrenceKey),
+    Settings(Settings),
+}
+
+impl Record {
+    pub fn kind(&self) -> Kind {
+        match self {
+            Record::Preparation(_) => Kind::Preparation,
+            Record::Type(_) => Kind::Type,
+            Record::Dismissed(_) => Kind::Dismissed,
+            Record::Settings(_) => Kind::Settings,
+        }
+    }
+
+    /// The id within its kind; fixed, so two devices name the same entry alike.
+    pub fn id(&self) -> String {
+        match self {
+            Record::Preparation(p) => p.id.clone(),
+            Record::Type(t) => t.id.clone(),
+            Record::Dismissed(k) => dismissed_id(k),
+            Record::Settings(_) => SETTINGS_ID.into(),
+        }
+    }
+
+    /// The day after which the record is no longer needed: the day of its occurrence.
+    pub fn occurrence_day(&self) -> Option<NaiveDate> {
+        match self {
+            Record::Preparation(p) => Some(p.occurrence.day),
+            Record::Dismissed(k) => Some(k.day),
+            Record::Type(_) | Record::Settings(_) => None,
+        }
+    }
+
+    pub fn to_json(&self) -> String {
+        // Serialising plain structs of strings, numbers and lists cannot fail.
+        serde_json::to_string(&Wire::of(self)).unwrap_or_default()
+    }
+
+    pub fn from_json(json: &str) -> Result<Record, String> {
+        let wire: Wire = serde_json::from_str(json).map_err(|e| e.to_string())?;
+        wire.into_record()
+    }
+}
+
+/// The id of an ignored suggestion: event UID and day.
+pub fn dismissed_id(key: &OccurrenceKey) -> String {
+    format!("{}@{}", key.uid, key.day)
+}
+
+// The JSON. Separate from the domain types so the core stays free of serialisation and the format
+// can only change on purpose.
+
+#[derive(Serialize, Deserialize)]
+struct Wire {
+    v: u32,
+    #[serde(flatten)]
+    body: Body,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+enum Body {
+    Prep {
+        id: String,
+        event: String,
+        occ: NaiveDate,
+        title: String,
+        #[serde(default)]
+        done: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        intended: Option<NaiveDate>,
+        #[serde(default)]
+        lead: WireLead,
+    },
+    Type {
+        id: String,
+        name: String,
+        #[serde(default)]
+        cues: Vec<WireCue>,
+        #[serde(default)]
+        preparations: Vec<WireTypePrep>,
+    },
+    Dismissed {
+        event: String,
+        occ: NaiveDate,
+    },
+    Settings {
+        #[serde(default = "default_start")]
+        start: NaiveTime,
+        #[serde(default = "default_end")]
+        end: NaiveTime,
+        #[serde(default)]
+        calendars: Vec<String>,
+    },
+}
+
+fn default_start() -> NaiveTime {
+    DayFrame::default().start
+}
+
+fn default_end() -> NaiveTime {
+    DayFrame::default().end
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Default)]
+#[serde(rename_all = "camelCase")]
+enum WireLead {
+    #[default]
+    SameDay,
+    DayBefore,
+    ThreeDays,
+    OneWeek,
+}
+
+impl From<Lead> for WireLead {
+    fn from(lead: Lead) -> Self {
+        match lead {
+            Lead::SameDay => WireLead::SameDay,
+            Lead::DayBefore => WireLead::DayBefore,
+            Lead::ThreeDays => WireLead::ThreeDays,
+            Lead::OneWeek => WireLead::OneWeek,
+        }
+    }
+}
+
+impl From<WireLead> for Lead {
+    fn from(lead: WireLead) -> Self {
+        match lead {
+            WireLead::SameDay => Lead::SameDay,
+            WireLead::DayBefore => Lead::DayBefore,
+            WireLead::ThreeDays => Lead::ThreeDays,
+            WireLead::OneWeek => Lead::OneWeek,
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum WireCue {
+    Keyword(String),
+    Calendar(String),
+    Birthday,
+}
+
+#[derive(Serialize, Deserialize)]
+struct WireTypePrep {
+    title: String,
+    #[serde(default)]
+    lead: WireLead,
+}
+
+impl Wire {
+    fn of(record: &Record) -> Self {
+        let body = match record {
+            Record::Preparation(p) => Body::Prep {
+                id: p.id.clone(),
+                event: p.occurrence.uid.clone(),
+                occ: p.occurrence.day,
+                title: p.title.clone(),
+                done: p.done,
+                intended: p.intended,
+                lead: p.lead.into(),
+            },
+            Record::Type(t) => Body::Type {
+                id: t.id.clone(),
+                name: t.name.clone(),
+                cues: t
+                    .cues
+                    .iter()
+                    .map(|c| match c {
+                        Cue::Keyword(k) => WireCue::Keyword(k.clone()),
+                        Cue::Calendar(c) => WireCue::Calendar(c.clone()),
+                        Cue::Birthday => WireCue::Birthday,
+                    })
+                    .collect(),
+                preparations: t
+                    .preparations
+                    .iter()
+                    .map(|p| WireTypePrep {
+                        title: p.title.clone(),
+                        lead: p.lead.into(),
+                    })
+                    .collect(),
+            },
+            Record::Dismissed(k) => Body::Dismissed {
+                event: k.uid.clone(),
+                occ: k.day,
+            },
+            Record::Settings(s) => Body::Settings {
+                start: s.frame.start,
+                end: s.frame.end,
+                calendars: s.calendars.clone(),
+            },
+        };
+        Wire { v: VERSION, body }
+    }
+
+    fn into_record(self) -> Result<Record, String> {
+        if self.v > VERSION {
+            return Err(format!("written by a newer Daylet (version {})", self.v));
+        }
+        Ok(match self.body {
+            Body::Prep {
+                id,
+                event,
+                occ,
+                title,
+                done,
+                intended,
+                lead,
+            } => Record::Preparation(Preparation {
+                id,
+                occurrence: OccurrenceKey::new(event, occ),
+                title,
+                done,
+                intended,
+                lead: lead.into(),
+            }),
+            Body::Type {
+                id,
+                name,
+                cues,
+                preparations,
+            } => Record::Type(EventType {
+                id,
+                name,
+                cues: cues
+                    .into_iter()
+                    .map(|c| match c {
+                        WireCue::Keyword(k) => Cue::Keyword(k),
+                        WireCue::Calendar(c) => Cue::Calendar(c),
+                        WireCue::Birthday => Cue::Birthday,
+                    })
+                    .collect(),
+                preparations: preparations
+                    .into_iter()
+                    .map(|p| TypePreparation::new(p.title, p.lead.into()))
+                    .collect(),
+            }),
+            Body::Dismissed { event, occ } => Record::Dismissed(OccurrenceKey::new(event, occ)),
+            Body::Settings {
+                start,
+                end,
+                calendars,
+            } => Record::Settings(Settings {
+                frame: DayFrame { start, end },
+                calendars,
+            }),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn day(d: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(2026, 12, d).unwrap()
+    }
+
+    #[test]
+    fn every_kind_survives_the_round_trip() {
+        let mut prep = Preparation::new(
+            "trip@2026-12-18#koffer-packen",
+            OccurrenceKey::new("trip", day(18)),
+            "Koffer packen",
+            Lead::DayBefore,
+        );
+        prep.done = true;
+        prep.intended = Some(day(17));
+        let ty = EventType {
+            id: "t-1".into(),
+            name: "Reise".into(),
+            cues: vec![
+                Cue::Birthday,
+                Cue::Keyword("Flug".into()),
+                Cue::Calendar("/cal/privat/".into()),
+            ],
+            preparations: vec![TypePreparation::new("Tickets prüfen", Lead::ThreeDays)],
+        };
+        let records = [
+            Record::Preparation(prep),
+            Record::Type(ty),
+            Record::Dismissed(OccurrenceKey::new("lea", day(19))),
+            Record::Settings(Settings {
+                frame: DayFrame {
+                    start: NaiveTime::from_hms_opt(6, 30, 0).unwrap(),
+                    end: NaiveTime::from_hms_opt(23, 0, 0).unwrap(),
+                },
+                calendars: vec!["/cal/privat/".into()],
+            }),
+        ];
+        for r in records {
+            assert_eq!(Record::from_json(&r.to_json()).unwrap(), r);
+        }
+    }
+
+    #[test]
+    fn the_json_is_the_daylet_block() {
+        let prep = Preparation::new(
+            "p",
+            OccurrenceKey::new("trash", day(17)),
+            "Tonne",
+            Lead::DayBefore,
+        );
+        let json: serde_json::Value =
+            serde_json::from_str(&Record::Preparation(prep).to_json()).unwrap();
+        assert_eq!(json["v"], 1);
+        assert_eq!(json["kind"], "prep");
+        assert_eq!(json["event"], "trash");
+        assert_eq!(json["occ"], "2026-12-17");
+        assert_eq!(json["lead"], "dayBefore");
+        assert!(json.get("intended").is_none());
+    }
+
+    #[test]
+    fn missing_fields_take_their_defaults_and_newer_versions_are_refused() {
+        let r = Record::from_json(r#"{"v":1,"kind":"settings"}"#).unwrap();
+        assert_eq!(r, Record::Settings(Settings::default()));
+        let p = Record::from_json(
+            r#"{"v":1,"kind":"prep","id":"x","event":"e","occ":"2026-12-17","title":"T","extra":1}"#,
+        )
+        .unwrap();
+        assert!(matches!(p, Record::Preparation(p) if !p.done && p.lead == Lead::SameDay));
+        assert!(Record::from_json(r#"{"v":2,"kind":"settings"}"#).is_err());
+        assert!(Record::from_json(r#"{"v":1,"kind":"journal"}"#).is_err());
+    }
+}

@@ -63,8 +63,7 @@ pub fn dismiss_suggestion(
     date: String,
     dismissed: bool,
 ) -> Result<(), String> {
-    app.state::<Data>().dismiss(key(uid, &date)?, dismissed);
-    Ok(())
+    app.state::<Data>().dismiss(key(uid, &date)?, dismissed)
 }
 
 /// A freely typed preparation for an event.

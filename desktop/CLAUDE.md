@@ -6,9 +6,10 @@ Svelte 5 + TypeScript (`src/`). Konzept: `../app-beschreibung.md`, Plan: `../ums
 Stand: erster Rahmen. Tray-Symbol (ksni) mit Punkt für offenen Schatten, Popover (eine Spalte) mit
 Logo, Tagesauswahl, Sonnenband, *Heute* und *Voraus*, Wochen-Sonnenbild (Klick auf die KW),
 Vorschlagskarte, Vorbereitung ergänzen und als Typ merken, Menü mit drei Seiten (Verbindungen und
-Einstellungen noch Platzhalter, Typen & Katalog bedienbar); Daten aus dem Kern, aber Beispieldaten im
-Speicher (`../crates/daylet-view`, dieselben wie in der Android-App; `src-tauri/src/view.rs` sind nur die
-Befehle). Es fehlen: Kalender, Einzelinstanz und `--toggle`, Theme, Suche,
+Einstellungen noch Platzhalter, Typen & Katalog bedienbar); Daten aus dem Kern (`../crates/daylet-view`,
+dieselben wie in der Android-App; `src-tauri/src/view.rs` sind nur die Befehle). Termine sind noch die
+Beispieldaten; Daylets eigene Daten (Vorbereitungen, Typen, ignorierte Vorschläge) liegen in
+`../crates/daylet-store`, Datei `~/.local/share/daylet/daylet.db` (anderer Ordner: `DAYLET_DATA_DIR`). Es fehlen: Kalender, Einzelinstanz und `--toggle`, Theme, Suche,
 i18n.
 
 Icon: `src-tauri/icons/icon.svg` (aufgehende Sonne über einer Linie); die PNGs daraus mit

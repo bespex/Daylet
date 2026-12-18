@@ -1,10 +1,11 @@
 //! The bridge from Daylet's view to the Android app (UniFFI). It only translates: the rules are in
-//! `daylet-core`, the view and the example data in `daylet-view`. The app gets the same JSON the
+//! `daylet-core`, the view and the example data in `daylet-view`, the stored data in `daylet-store`. The app gets the same JSON the
 //! desktop's webview gets and reads it into its own classes (`Model.kt`), so both apps share one
 //! description of a day.
 
 uniffi::setup_scaffolding!();
 
+use std::path::Path;
 use std::sync::Arc;
 
 use chrono::{Local, NaiveDateTime};
@@ -34,7 +35,7 @@ fn json(value: &impl serde::Serialize) -> Result<String> {
     serde_json::to_string(value).map_err(|e| DayletError::Invalid(e.to_string()))
 }
 
-/// Daylet's data for the app's lifetime: for now the example of the click dummy around today.
+/// Daylet's data for the app's lifetime: the stored own data over the example events around today.
 #[derive(uniffi::Object)]
 pub struct Daylet {
     data: Data,
@@ -42,12 +43,20 @@ pub struct Daylet {
 
 #[uniffi::export]
 impl Daylet {
-    /// The example data, placed around today.
+    /// The example data, placed around today, kept in memory only.
     #[uniffi::constructor]
     pub fn example() -> Arc<Self> {
         Arc::new(Self {
             data: Data::example(now().date()),
         })
+    }
+
+    /// Daylet's own data in the folder `dir` (the app's files), the events still the example.
+    #[uniffi::constructor]
+    pub fn open(dir: String) -> Result<Arc<Self>> {
+        Ok(Arc::new(Self {
+            data: Data::open(Path::new(&dir), now().date())?,
+        }))
     }
 
     /// The view of a day (`YYYY-MM-DD`, or today) as JSON.
@@ -79,8 +88,7 @@ impl Daylet {
 
     /// Ignore the suggestion for an event, or take that back (`dismissed: false`).
     pub fn dismiss_suggestion(&self, uid: String, date: String, dismissed: bool) -> Result<()> {
-        self.data.dismiss(key(uid, &date)?, dismissed);
-        Ok(())
+        Ok(self.data.dismiss(key(uid, &date)?, dismissed)?)
     }
 
     /// A freely typed preparation for an event.

@@ -2,11 +2,14 @@
 //! day with its week, the suggestion card and the types. The desktop hands it to its webview, the
 //! Android app gets it through `android/ffi`, so both show the same and behave the same.
 //!
-//! Until the calendar is connected (umsetzung.md step 4) the data are the example of the click
-//! dummy, placed around today, held in memory; ticking, accepting and editing types change them
-//! until the app ends. The rules are in `daylet-core`; this crate only assembles and translates.
+//! Until the calendar is connected (umsetzung.md step 4) the events are the example of the click
+//! dummy, placed around today. What the user adds and changes (preparations, own types, ignored
+//! suggestions) is kept in `daylet-store` when the app opens one ([`Data::open`]), else in memory
+//! ([`Data::example`], the browser preview and tests). The rules are in `daylet-core`; this crate
+//! only assembles and translates.
 
 use std::collections::HashSet;
+use std::path::Path;
 use std::sync::Mutex;
 
 use chrono::{Days, NaiveDate, NaiveDateTime, NaiveTime, Timelike};
@@ -15,6 +18,7 @@ use daylet_core::{
     Phrase, Preparation, Reason, TypePreparation, When, accept, day_view, offers_type, suggestions,
     sun_day, type_from_event, types::preparation_id,
 };
+use daylet_store::{Kind, Record, Store, dismissed_id};
 use serde::{Deserialize, Serialize};
 
 /// The key of an occurrence from its UID and day (`YYYY-MM-DD`), as the frontends send it.
@@ -40,13 +44,34 @@ struct State {
     types: Vec<EventType>,
     catalog: Vec<EventType>,
     dismissed: HashSet<OccurrenceKey>,
-    next_id: u32,
+    /// Where changes go at once; `None` keeps them in memory only.
+    store: Option<Store>,
 }
 
 impl State {
-    fn new_id(&mut self, prefix: &str) -> String {
-        self.next_id += 1;
-        format!("{prefix}-{}", self.next_id)
+    /// An id `prefix-N` that no preparation and no type has yet.
+    fn new_id(&self, prefix: &str) -> String {
+        let taken = |id: &str| {
+            self.preparations.iter().any(|p| p.id == id) || self.types.iter().any(|t| t.id == id)
+        };
+        (1..)
+            .map(|n| format!("{prefix}-{n}"))
+            .find(|id| !taken(id))
+            .unwrap_or_default()
+    }
+
+    fn save(&self, record: Record) -> Result<(), String> {
+        match &self.store {
+            Some(store) => Ok(store.put(&record)?),
+            None => Ok(()),
+        }
+    }
+
+    fn forget(&self, kind: Kind, id: &str) -> Result<(), String> {
+        match &self.store {
+            Some(store) => Ok(store.delete(kind, id)?),
+            None => Ok(()),
+        }
     }
 }
 
@@ -227,10 +252,48 @@ impl Data {
                 types,
                 catalog,
                 dismissed: HashSet::new(),
-                next_id: 0,
+                store: None,
             }),
             frame: DayFrame::default(),
         }
+    }
+
+    /// The data kept in the database in `dir`. At the very first start the example's preparations
+    /// and types are placed there (not queued for sync); entries of past days are dropped.
+    pub fn open(dir: &Path, today: NaiveDate) -> Result<Self, String> {
+        Self::with_store(Store::open_in(dir)?, today)
+    }
+
+    /// Like [`Data::open`] over a given store.
+    pub fn with_store(store: Store, today: NaiveDate) -> Result<Self, String> {
+        let mut data = Self::example(today);
+        let st = data.state.get_mut().unwrap_or_else(|e| e.into_inner());
+        if store.meta("seeded")?.is_none() {
+            if store.is_empty()? {
+                for p in &st.preparations {
+                    store.put_quietly(&Record::Preparation(p.clone()))?;
+                }
+                for t in &st.types {
+                    store.put_quietly(&Record::Type(t.clone()))?;
+                }
+            }
+            store.set_meta("seeded", "1")?;
+        }
+        store.prune(today)?;
+        st.preparations.clear();
+        st.types.clear();
+        for record in store.load()?.records {
+            match record {
+                Record::Preparation(p) => st.preparations.push(p),
+                Record::Type(t) => st.types.push(t),
+                Record::Dismissed(k) => {
+                    st.dismissed.insert(k);
+                }
+                Record::Settings(s) => data.frame = s.frame,
+            }
+        }
+        st.store = Some(store);
+        Ok(data)
     }
 
     fn state(&self) -> std::sync::MutexGuard<'_, State> {
@@ -267,7 +330,8 @@ impl Data {
             .find(|p| p.id == id)
             .ok_or_else(|| format!("unknown preparation {id}"))?;
         change(p);
-        Ok(())
+        let record = Record::Preparation(p.clone());
+        st.save(record)
     }
 
     pub fn suggestion(&self, today: NaiveDate) -> Option<daylet_core::Suggestion> {
@@ -297,17 +361,24 @@ impl Data {
         if new.is_empty() {
             return Err("nothing chosen".into());
         }
-        self.state().preparations.extend(new);
+        let mut st = self.state();
+        for p in new {
+            st.save(Record::Preparation(p.clone()))?;
+            st.preparations.push(p);
+        }
         Ok(())
     }
 
-    pub fn dismiss(&self, key: OccurrenceKey, dismissed: bool) {
+    pub fn dismiss(&self, key: OccurrenceKey, dismissed: bool) -> Result<(), String> {
         let mut st = self.state();
         if dismissed {
+            st.save(Record::Dismissed(key.clone()))?;
             st.dismissed.insert(key);
         } else {
+            st.forget(Kind::Dismissed, &dismissed_id(&key))?;
             st.dismissed.remove(&key);
         }
+        Ok(())
     }
 
     /// A freely typed preparation for an event (*+* under *Voraus*); lead *am Tag*.
@@ -322,8 +393,9 @@ impl Data {
         if st.preparations.iter().any(|p| p.id == id) {
             id = st.new_id(&id);
         }
-        st.preparations
-            .push(Preparation::new(id, key.clone(), title, Lead::SameDay));
+        let p = Preparation::new(id, key.clone(), title, Lead::SameDay);
+        st.save(Record::Preparation(p.clone()))?;
+        st.preparations.push(p);
         Ok(())
     }
 
@@ -333,6 +405,7 @@ impl Data {
         let mut st = self.state();
         let id = st.new_id("t");
         let learned = type_from_event(id, &occ, &st.preparations);
+        st.save(Record::Type(learned.clone()))?;
         st.types.push(learned);
         Ok(())
     }
@@ -360,8 +433,12 @@ impl Data {
                 .find(|t| &t.id == id)
                 .cloned()
                 .ok_or_else(|| format!("unknown catalog type {id}"))?;
-            let new_id = st.new_id("t");
-            st.types.push(EventType { id: new_id, ..t });
+            let new = EventType {
+                id: st.new_id("t"),
+                ..t
+            };
+            st.save(Record::Type(new.clone()))?;
+            st.types.push(new);
             return Ok(());
         }
         let id = match &edit {
@@ -395,7 +472,8 @@ impl Data {
             }
             TypeEdit::Copy { .. } => {}
         }
-        Ok(())
+        let record = Record::Type(t.clone());
+        st.save(record)
     }
 
     pub fn day(&self, day: NaiveDate, now: NaiveDateTime) -> DayDto {
@@ -863,9 +941,9 @@ mod tests {
         let today = NaiveDate::from_ymd_opt(2026, 12, 16).unwrap();
         let data = Data::example(today);
         let k = data.suggestion(today).unwrap().occurrence;
-        data.dismiss(k.clone(), true);
+        data.dismiss(k.clone(), true).unwrap();
         assert!(data.suggestion(today).is_none());
-        data.dismiss(k, false);
+        data.dismiss(k, false).unwrap();
         assert!(data.suggestion(today).is_some());
     }
 
@@ -881,6 +959,47 @@ mod tests {
         data.learn_type(&k).unwrap();
         assert_eq!(dinner(&data.day(today, noon)), Some(false));
         assert_eq!(data.types().own.last().unwrap().preparations.len(), 3);
+    }
+
+    #[test]
+    fn changes_survive_a_restart_and_wait_for_sync() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 16).unwrap();
+        let noon = today.and_hms_opt(12, 0, 0).unwrap();
+        let dir = std::env::temp_dir().join(format!("daylet-view-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let first = Data::open(&dir, today).unwrap();
+        // the example was placed, but is nothing to sync
+        assert_eq!(first.open_today(noon), 3);
+        let id = first.day(today, noon).due[0].id.clone();
+        first.preparation(&id, |p| p.done = true).unwrap();
+        let lea = first.suggestion(today).unwrap().occurrence;
+        first.dismiss(lea, true).unwrap();
+        first
+            .edit_type(TypeEdit::Copy { id: "c-car".into() })
+            .unwrap();
+        drop(first);
+
+        let again = Data::open(&dir, today).unwrap();
+        assert_eq!(again.open_today(noon), 2);
+        assert_eq!(
+            again.suggestion(today).unwrap().title,
+            "Reifenwechsel Werkstatt"
+        );
+        assert_eq!(again.types().own.len(), 5);
+        let queue = Store::open_in(&dir).unwrap().pending().unwrap();
+        let kinds: Vec<Kind> = queue.iter().map(|p| p.kind).collect();
+        assert_eq!(kinds, [Kind::Preparation, Kind::Dismissed, Kind::Type]);
+        drop(again);
+
+        // the next day the entries of the past day are gone, the example is not placed again
+        let tomorrow = today.succ_opt().unwrap();
+        let later = Data::open(&dir, tomorrow).unwrap();
+        let st = later.state();
+        assert!(st.preparations.iter().all(|p| p.occurrence.day >= tomorrow));
+        assert!(!st.preparations.is_empty());
+        drop(st);
+        drop(later);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// The shape both frontends read (`desktop/src/lib/types.ts`, the Kotlin classes of the app).

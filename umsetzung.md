@@ -259,7 +259,10 @@ Wie in der Vision entschieden, zuerst Bedienung, dann Technik. Für die Technik:
    über dieselben Beispieldaten (`crates/daylet-view`, `android/ffi`), um beide Oberflächen zu vergleichen
    und fein abzustimmen, bevor die Technik sie festlegt; siehe `android/CLAUDE.md`.
 4. **CalDAV/CardDAV lesen:** Einrichtung, Kalender wählen, Termine und Geburtstage.
-5. **Daylet-Sammlung schreiben und abgleichen**, offline mit Warteschlange.
+5. **Daylet-Sammlung schreiben und abgleichen**, offline mit Warteschlange. *Stand 2026-12-18:*
+   lokaler Speicher `crates/daylet-store` (SQLite, je Eintrag das JSON des Daylet-Blocks) mit
+   Warteschlange; Desktop und Handy behalten ihre Daten. Beim ersten Start legt Daylet die
+   Beispiel-Vorbereitungen und -Typen dort ab, ohne sie zum Abgleich vorzumerken. Plan: `ROADMAP.md`.
 6. **Android:** Kalender des Handys (Stufe „Allein“), danach Abgleich über CalDAV und Kopplung.
 7. **Typ-Katalog** in `bespex/Data`, Übergabe an Tasqlet, später das Widget.
 

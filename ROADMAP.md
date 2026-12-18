@@ -7,12 +7,12 @@ Stand: 2026-12-18
 
 ## E1: Offline speichern
 
-Status: offen
+Status: in Arbeit
 
 Ziel: Haken, Typen und Einstellungen überstehen einen Neustart, jede Änderung steht für den Abgleich bereit.
 
-- [ ] T3 Lokaler Speicher im Kern (SQLite)
-- [ ] T4 Warteschlange für Änderungen
+- [x] T3 Lokaler Speicher im Kern (SQLite)
+- [x] T4 Warteschlange für Änderungen
 - [ ] T5 Daylet-Block lesen und schreiben (`VTODO` ↔ Vorbereitung, Typ, Einstellungen, Ignoriert)
 
 Prüfung: Tests im Kern grün; Desktop-Vorschau und Handy behalten einen Haken nach dem Neustart.

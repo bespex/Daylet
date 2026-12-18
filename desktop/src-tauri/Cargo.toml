@@ -19,6 +19,7 @@ tauri-build = { version = "2", features = [] }
 daylet-view = { path = "../../crates/daylet-view" }
 tauri = { version = "2", features = ["image-png"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+dirs = "7.0.0"
 ksni = "0.3"
 x11rb = "0.13"
 gtk = "0.18"

@@ -9,7 +9,9 @@ vergleichen. Kopf mit Logo (Lupe / Zurück-Winkel), Seitentitel und Menü; Sonne
 Balken und Satz; Griff unter dem Band (Tippen, Ziehen, auch „KW“) und zwei Finger öffnen das
 Wochen-Sonnenbild; seitlich wischen wechselt den Tag; Vorschlagskarte, *Heute*, *Voraus* mit ↑/↓, „+“
 und „Als Typ merken“; Meldung mit Rückgängig; Menü mit Verbindungen und Einstellungen (Platzhalter) und
-Typen & Katalog. Es fehlen: Kalender des Handys, Detailblatt einer Vorbereitung, Suche, i18n.
+Typen & Katalog. Daylets eigene Daten liegen über `../crates/daylet-store` in `filesDir/data/daylet.db`
+(`Daylet.open`); geht das nicht, läuft die App auf den Beispieldaten im Speicher und zeigt den Fehler.
+Es fehlen: Kalender des Handys, Detailblatt einer Vorbereitung, Suche, i18n.
 
 ## Regeln
 
