@@ -6,9 +6,12 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.provider.CalendarContract.Calendars as C
 import android.provider.CalendarContract.Attendees
+import android.provider.CalendarContract.Events
 import android.provider.CalendarContract.Instances as I
 import android.provider.CalendarContract.Reminders as R
 import android.provider.ContactsContract.CommonDataKinds.Event as E
+import android.provider.ContactsContract.CommonDataKinds.Organization
+import android.provider.ContactsContract.CommonDataKinds.StructuredPostal as Postal
 import android.provider.ContactsContract.Data as D
 import android.provider.ContactsContract.RawContacts as Raw
 import kotlinx.serialization.json.JsonArray
@@ -200,3 +203,50 @@ private fun readBirthdays(context: Context): List<JsonObject> {
     }
     return result
 }
+
+/** How far back earlier events are asked where they were. */
+private const val PLACES_BACK = 730L
+
+/**
+ * What the phone knows about places (`KnownPlaces` in the core): where earlier events were, and the
+ * addresses of the contacts. Read when a sheet opens, kept nowhere.
+ */
+fun readPlaces(context: Context): String {
+    val past = mutableListOf<JsonObject>()
+    val zone = ZoneId.systemDefault()
+    if (context.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED) {
+        val since = LocalDate.now().minusDays(PLACES_BACK).atStartOfDay(zone).toInstant().toEpochMilli()
+        context.contentResolver.query(
+            Events.CONTENT_URI, arrayOf(Events.TITLE, Events.EVENT_LOCATION, Events.DTSTART),
+            "${Events.EVENT_LOCATION} != '' AND ${Events.DTSTART} >= ? AND ${Events.DELETED} = 0", arrayOf("$since"), null,
+        )?.use { cur ->
+            while (cur.moveToNext()) {
+                val title = cur.getString(0).orEmpty()
+                val place = cur.getString(1).orEmpty().oneLine()
+                if (title.isNotBlank() && place.isNotBlank()) {
+                    past += obj("title" to title, "place" to place, "date" to Instant.ofEpochMilli(cur.getLong(2)).atZone(zone).toLocalDate())
+                }
+            }
+        }
+    }
+    val contacts = mutableListOf<JsonObject>()
+    if (context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
+        val companies = mutableMapOf<Long, String>()
+        context.contentResolver.query(
+            D.CONTENT_URI, arrayOf(D.CONTACT_ID, Organization.COMPANY), "${D.MIMETYPE} = ?", arrayOf(Organization.CONTENT_ITEM_TYPE), null,
+        )?.use { cur -> while (cur.moveToNext()) cur.getString(1)?.let { companies[cur.getLong(0)] = it } }
+        context.contentResolver.query(
+            Postal.CONTENT_URI, arrayOf(Postal.CONTACT_ID, Postal.DISPLAY_NAME, Postal.FORMATTED_ADDRESS), null, null, null,
+        )?.use { cur ->
+            while (cur.moveToNext()) {
+                val address = cur.getString(2).orEmpty().oneLine()
+                if (address.isBlank()) continue
+                contacts += obj("name" to cur.getString(1).orEmpty(), "organization" to companies[cur.getLong(0)].orEmpty(), "address" to address)
+            }
+        }
+    }
+    return obj("past" to JsonArray(past), "contacts" to JsonArray(contacts)).toString()
+}
+
+/** An address over several lines as one: "Marktplatz 1, 12345 Musterstadt". */
+private fun String.oneLine() = lineSequence().map { it.trim().trimEnd(',') }.filter { it.isNotEmpty() }.joinToString(", ")

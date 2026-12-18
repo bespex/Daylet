@@ -243,6 +243,13 @@ private fun ColumnScope.ViewStep(model: DayletModel, edit: EventEdit) {
                 }
             }) { Text(c.place, fontSize = 16.sp, color = p.ink) }
         }
+        if (c.place.isBlank() && edit.own) {
+            // written like every change of the event: with *Sichern*
+            PlaceIdea(model, edit) {
+                edit.go(Step.Edit)
+                edit.new = edit.new.copy(place = it)
+            }
+        }
         if (c.notes.isNotBlank()) {
             Marked(Icons.Note) { Text(c.notes.trim(), fontSize = 16.sp, color = p.ink, maxLines = 6, overflow = TextOverflow.Ellipsis) }
         }
@@ -370,9 +377,18 @@ private fun ColumnScope.NewStep(model: DayletModel, edit: EventEdit) {
                         if (edit.offerTaken) "Mit Vorbereitung: $what" else "Vorher: $what",
                         fontSize = 16.sp, color = p.ink2, modifier = Modifier.weight(1f),
                     )
-                    if (edit.offerTaken) Quiet("Ohne", "Ohne Vorbereitung", { edit.offerTaken = false })
-                    else Quiet("Dazu", "Vorbereitung dazu: $what", { edit.offerTaken = true }, color = p.accentInk)
+                    Box(Modifier.offset(x = 10.dp)) {
+                        if (edit.offerTaken) Quiet("Ohne", "Ohne Vorbereitung", { edit.offerTaken = false })
+                        else Quiet("Dazu", "Vorbereitung dazu: $what", { edit.offerTaken = true }, color = p.accentInk)
+                    }
                 }
+            }
+            if (edit.new.place.isBlank()) {
+                PlaceIdea(model, edit) { edit.new = edit.new.copy(place = it) }
+            } else {
+                Marked(Icons.Pin, after = {
+                    Box(Modifier.offset(x = 10.dp)) { Quiet("Ohne", "Ohne Ort", { edit.new = edit.new.copy(place = "") }) }
+                }) { Text(edit.new.place, fontSize = 16.sp, color = p.ink) }
             }
         }
         Placing(model, edit, short = typing)
@@ -440,6 +456,7 @@ private fun ColumnScope.EditStep(model: DayletModel, edit: EventEdit) {
             }
             Line()
             Marked(Icons.Pin) { Written(c.place, "Ort") { edit.new = c.copy(place = it.replace("\n", " ")) } }
+            if (c.place.isBlank()) PlaceIdea(model, edit, icon = false) { edit.new = edit.new.copy(place = it) }
         } else {
             Title(c.title)
         }
@@ -484,6 +501,45 @@ private fun ColumnScope.EditStep(model: DayletModel, edit: EventEdit) {
         Problem(edit)
     }
     SaveFoot(model, edit)
+}
+
+/**
+ * An offer for the place, recognised from the title: the address of a contact, or where it was the
+ * last time. *Dazu* takes it; if several fit equally well, *Wählen* lists them.
+ */
+@Composable
+private fun PlaceIdea(model: DayletModel, edit: EventEdit, icon: Boolean = true, onTake: (String) -> Unit) {
+    val p = dl
+    val title = edit.new.title
+    val found = model.placesFor(title) ?: return
+    val first = found.offers.first()
+    var open by remember(title) { mutableStateOf(false) }
+    Marked(if (icon) Icons.Pin else "", after = {
+        Box(Modifier.offset(x = 10.dp)) {
+            if (found.sure) Quiet("Dazu", "Ort dazu: ${first.place}", { onTake(first.place) }, color = p.accentInk)
+            else Quiet("Wählen", "Ort wählen", { open = true }, color = p.accentInk)
+            DropdownMenu(open, onDismissRequest = { open = false }, containerColor = p.raised) {
+                for (o in found.offers) DropdownMenuItem(
+                    text = {
+                        Column(Modifier.padding(vertical = 4.dp)) {
+                            Text(o.place, fontSize = 16.sp, color = p.ink)
+                            Small(Words.placeSource(o))
+                        }
+                    },
+                    onClick = { open = false; onTake(o.place) },
+                )
+            }
+        }
+    }) {
+        val more = found.offers.size - 1
+        Column(if (more > 0) Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Orte zeigen") { open = true } else Modifier) {
+            Text(if (found.sure) "${first.place}?" else "Welcher Ort?", fontSize = 16.sp, color = p.ink2)
+            Small(
+                if (!found.sure) "${found.offers.size} Orte passen zum Titel"
+                else Words.placeSource(first) + if (more > 0) " · $more weitere" else "",
+            )
+        }
+    }
 }
 
 /** *Beginn* or *Ende*: its day and its time, each opens its own choice. */
@@ -657,7 +713,8 @@ private fun Problem(edit: EventEdit) {
 @Composable
 private fun Marked(icon: String, top: Int = 12, after: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
-        LineIcon(icon, Modifier.align(Alignment.Top).padding(top = top.dp).width(34.dp))
+        if (icon.isEmpty()) Spacer(Modifier.width(34.dp))
+        else LineIcon(icon, Modifier.align(Alignment.Top).padding(top = top.dp).width(34.dp))
         Column(Modifier.weight(1f).padding(vertical = 10.dp), content = content)
         after?.invoke()
     }

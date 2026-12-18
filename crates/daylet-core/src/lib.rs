@@ -11,6 +11,7 @@ pub mod day;
 pub mod edit;
 mod model;
 pub mod notify;
+pub mod place;
 pub mod schedule;
 pub mod sheet;
 pub mod sources;

@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use chrono::{Local, NaiveDateTime};
 use daylet_view::edit::{DraftDto, repeat_name, stand_in};
+use daylet_view::place::KnownPlaces;
 use daylet_view::{Data, Events, TypeEdit, key, parse_date};
 
 /// Something the app asked for could not be done (unknown id, empty title, a bad date).
@@ -49,6 +50,15 @@ pub fn change_draft(draft: String, change: String) -> Result<String> {
 #[uniffi::export]
 pub fn series_repeat(rule: String) -> String {
     repeat_name(&rule).into()
+}
+
+/// Where an event with this title could be, as JSON (`daylet_view::place::PlacesDto`); `known` is
+/// what the phone knows about places (`KnownPlaces`).
+#[uniffi::export]
+pub fn suggest_places(title: String, known: String) -> Result<String> {
+    let known: KnownPlaces =
+        serde_json::from_str(&known).map_err(|e| DayletError::Invalid(e.to_string()))?;
+    json(&known.offers(&title))
 }
 
 /// What stands in for the UID of an event that has none.

@@ -43,6 +43,11 @@ Titel, Zeit, Ort mit *Route*, darunter die Vorbereitungen: abhaken, mit *+ Vorbe
 | schreibgeschützter Kalender | nur Vorbereitungen, keine Knöpfe |
 | Einladung von jemand anderem | statt der zwei Knöpfe nur *Erinnerung ändern* |
 
+**Ort vorschlagen:** Fehlt der Ort, sieht Daylet nach, wo ein Termin mit demselben Titel schon war, und sucht im Adressbuch nach
+der Person oder Praxis aus dem Titel. „Marktplatz 1?“ steht dann mit *Dazu* im Blatt, auch beim Anlegen und Bearbeiten. Passen
+mehrere gleich gut, heißt es *Wählen*. Geschrieben wird auch das erst mit *Sichern*. Adressen bleiben auf dem Gerät; Vornamen
+oder Nachnamen allein, die auf viele passen, ergeben keinen Vorschlag.
+
 ## 4. Verschieben
 
 - **Tag:** in der Woche antippen, zur nächsten wischen oder über das Datum einen beliebigen wählen.
@@ -109,6 +114,7 @@ voraus; wer weiter blättert, für den liest es nach.
 ## 11. Technik
 
 - Freier Platz, Überschneidungen, Balken und Freizeit je Tag rechnet der Kern (`daylet_core::edit`, `daylet_view::edit`).
+- Den Ort sucht `daylet_core::place`; `readPlaces` liest frühere Orte (zwei Jahre) und Adressen, wenn ein Blatt aufgeht.
 - `EventSheet.kt` hält die Schritte des Blatts, `Days.kt` Woche, Monat und Sonnenbalken, `EventStore.kt` schreibt.
 - Ein gelöschter Termin ist bis zum Ablauf der Frist nur ausgeblendet (`DayletApp.hidden`).
 

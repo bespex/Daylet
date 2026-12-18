@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 pub mod dav;
 pub mod edit;
 pub mod notify;
+pub mod place;
 pub mod source;
 
 use source::{SourceCalendar, SourceData};

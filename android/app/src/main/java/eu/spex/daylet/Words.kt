@@ -174,6 +174,9 @@ object Words {
     /** "Sa 19. Dez" */
     fun dayAndMonth(date: String, today: String): String = "${weekday(date)} ${headDate(date, today)}"
 
+    /** Why Daylet offers a place: whose address it is, or that it was there before. */
+    fun placeSource(o: PlaceOffer): String = o.contact?.let { "$it, aus dem Adressbuch" } ?: "wie schon einmal"
+
     /** Minutes since midnight as "14:30". */
     fun clockOf(minutes: Int): String = "%02d:%02d".format(Locale.ROOT, minutes / 60, minutes % 60)
 

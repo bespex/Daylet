@@ -114,5 +114,6 @@ Voraussetzung: E5
 
 - [x] T18 Vorhandene Termine am Handy bearbeiten, mit eigener Erinnerung
 - [x] T20 Benutzerführung für Termine: ansehen, verschieben, anlegen, löschen, Tag wählen
+- [x] T22 Ort aus Adressbuch und früheren Terminen vorschlagen
 
 Prüfung: Die Änderung steht nach dem Abgleich auch in einer anderen Kalender-App; Serien bleiben vollständig.

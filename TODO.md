@@ -1,6 +1,6 @@
 # TODO
 
-<!-- Nächste Kennungen: T22, I7. -->
+<!-- Nächste Kennungen: T23, I9. -->
 
 ## Offene Punkte
 <!-- Fragestellungen, offene Entscheidungen, notwendige Abklärungen -->
@@ -51,11 +51,6 @@
 - I3 Dauerhafte Meldung mit dem Tag
   - Eine stille, angeheftete Meldung am Handy: nächster Termin, freie Zeit, offene Vorbereitungen. Ausgeschaltet, bis
     man sie will. Baut auf dem Wecker der Erinnerungen auf.
-- I4 Ort aus dem Adressbuch vorschlagen
-  - Fehlt einem Termin der Ort, sucht Daylet im Titel nach einem Kontakt: einer Person („Geburtstagsfeier“ mit Namen) oder
-    einer Praxis, Werkstatt, Firma („Zahnarzt“). Das Blatt zeigt „Ort: …?“ mit *Dazu*; *Route* geht danach wie sonst.
-  - Nur Vorschlag, nie von selbst eingetragen. Bei mehreren Treffern wählen; die Wahl merkt sich der Typ („Zahnarzt“ ist
-    diese Praxis). Gesucht wird nur auf dem Gerät. Die Erkennung gehört in den Kern, neben die Typen.
 - I5 Personen zu einem Termin einladen
   - *Einladen* im Blatt, Personen aus dem Adressbuch, die Einladung geht als Mail mit Kalenderdatei über Maillet hinaus.
   - Zu klären: ob der Kalender-Server die Einladung selbst verschickt (dann kommen Zusagen zurück, aber es drohen
@@ -64,3 +59,10 @@
   - Für große Vorhaben (Feier, Umzug) legt *In Tasqlet planen* am Termin eine Aufgabe mit Termin und Datum an. Daylet zeigt
     nur eine Zeile dazu und hakt sie ab, wenn Tasqlet fertig ist. Für eine einzelne Vorbereitung ist das schon im Konzept.
   - Siehe: app-beschreibung.md#4-eine-vorbereitung-im-detail, vision.md
+- I7 Termin aus Text oder Foto (KI)
+  - Eine Nachricht, einen Brief oder ein Foto mit Daylet teilen; das Blatt *Neuer Termin* geht ausgefüllt auf. Die KI füllt
+    nur das Blatt, gesichert wird von Hand. Ohne KI bleibt alles, wie es ist. Fortgeschickt wird nur, was man teilt.
+  - Zu klären: wo die KI läuft (eigener Zugang in den Einstellungen oder auf dem Gerät).
+- I8 Vorbereitungen von der KI vorschlagen
+  - Passt kein Typ („Kita-Fasching“), schlägt auf Tippen die KI ein bis drei Vorbereitungen mit Vorlauf vor. *Als Typ merken*
+    macht daraus einen Typ, danach braucht es sie dafür nicht mehr. Baut auf I7 auf.

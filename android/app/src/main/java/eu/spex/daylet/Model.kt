@@ -9,6 +9,7 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import eu.spex.daylet.core.changeDraft
+import eu.spex.daylet.core.suggestPlaces
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -202,6 +203,14 @@ data class Room(val start: Int, val end: Int, val taken: List<List<Int>>, val cl
 @Serializable
 data class Offer(val name: String, val preparations: List<TypePrep>)
 
+/** Where an event could be: [contact]'s address, or where one of this title was before. */
+@Serializable
+data class PlaceOffer(val place: String, val contact: String? = null)
+
+/** Best first; unless [sure], the user has to choose. */
+@Serializable
+data class PlaceOffers(val offers: List<PlaceOffer>, val sure: Boolean)
+
 @Serializable
 data class EventPrep(val id: String, val title: String, val done: Boolean)
 
@@ -343,8 +352,12 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
             return
         }
         calendar({ EventStore.find(daylet, calendar, uid, date, slot?.start) }) { found ->
-            if (found != null) editing = EventEdit(found, key, found.content, Step.View)
-            else notice = Notice("Der Termin ist nicht mehr da.")
+            if (found == null) {
+                notice = Notice("Der Termin ist nicht mehr da.")
+                return@calendar
+            }
+            editing = EventEdit(found, key, found.content, Step.View)
+            if (found.content.place.isBlank()) loadPlaces()
         }
     }
 
@@ -353,6 +366,23 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
         val date = day?.date ?: return@attempt
         val time = json.decodeFromString<EventTime>(core.newEvent(date))
         editing = EventEdit(null, null, EventContent("", time, "", "", emptyList()), Step.New)
+        loadPlaces()
+    }
+
+    /** What the phone knows about places, read anew for every sheet that may offer one. */
+    private var places by mutableStateOf<String?>(null)
+
+    private fun loadPlaces() {
+        viewModelScope.launch {
+            places = withContext(Dispatchers.IO) { quietly { readPlaces(daylet) } }
+        }
+    }
+
+    /** Where an event called [title] could be; `null` for no idea. */
+    fun placesFor(title: String): PlaceOffers? {
+        val known = places ?: return null
+        if (title.isBlank()) return null
+        return quietly { json.decodeFromString<PlaceOffers>(suggestPlaces(title, known)) }?.takeIf { it.offers.isNotEmpty() }
     }
 
     fun room(e: EventEdit): Room? = quietly {
