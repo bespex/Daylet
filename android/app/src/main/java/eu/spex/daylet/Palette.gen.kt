@@ -17,16 +17,16 @@ val Sonne = Palette(
     ink = Color(0xFF33281D),
     ink2 = Color(0xFF574C41),
     ink3 = Color(0xFF746A5F),
-    accent = Color(0xFFBB7700),
-    accentInk = Color(0xFF9E5C00),
-    accentSoft = Color(0xFFEFDDC3),
+    accent = Color(0xFFCC6F00),
+    accentInk = Color(0xFFAE5300),
+    accentSoft = Color(0xFFF2DCC3),
     accentFill = Color(0xFFA8642A),
     onAccent = Color(0xFFFFFFFF),
     shadow = Color(0xFF78797C),
-    busy = Color(0xFF7A521E),
+    busy = Color(0xFF834E1E),
     toast = Color(0xFF33281D),
     onToast = Color(0xFFFDF8EE),
-    toastAction = Color(0xFFC8831E),
+    toastAction = Color(0xFFDA7B1E),
 )
 
 /** Venus (dark) */
