@@ -62,7 +62,8 @@
 - I7 Termin aus Text oder Foto (KI)
   - Eine Nachricht, einen Brief oder ein Foto mit Daylet teilen; das Blatt *Neuer Termin* geht ausgefüllt auf. Die KI füllt
     nur das Blatt, gesichert wird von Hand. Ohne KI bleibt alles, wie es ist. Fortgeschickt wird nur, was man teilt.
-  - Zu klären: wo die KI läuft (eigener Zugang in den Einstellungen oder auf dem Gerät).
+  - Die KI läuft zuerst über einen eigenen Zugang in den Einstellungen; ein Modell auf dem Gerät kann später dazukommen.
+  - Siehe: termin-aus-text.md
 - I8 Vorbereitungen von der KI vorschlagen
   - Passt kein Typ („Kita-Fasching“), schlägt auf Tippen die KI ein bis drei Vorbereitungen mit Vorlauf vor. *Als Typ merken*
     macht daraus einen Typ, danach braucht es sie dafür nicht mehr. Baut auf I7 auf.
