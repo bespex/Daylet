@@ -222,8 +222,10 @@ private fun Head(model: DayletModel) {
         }
         Spacer(Modifier.weight(1f))
         // As in Tasqlet: the title light and large, a short line under it (the date of the day).
-        val title = TITLES[page] ?: day?.let { Words.headTitle(it.date, it.today) }.orEmpty()
-        val detail = if (TITLES[page] == null) day?.let { Words.headDate(it.date, it.today) } else null
+        val week = page == Page.Week && day != null
+        val title = TITLES[page] ?: day?.let { if (week) "KW ${it.weekNumber}" else Words.headTitle(it.date, it.today) }.orEmpty()
+        val detail = if (TITLES[page] != null) null
+        else day?.let { if (week) Words.weekRange(it.week.first().date, it.week.last().date) else Words.headDate(it.date, it.today) }
         val away = !sub && day != null && day.date != day.today
         Column(
             Modifier
@@ -313,8 +315,10 @@ private fun DayPage(model: DayletModel, day: Day, week: Boolean, nowMinutes: Int
             .pinch(onWeek = { model.page = Page.Week }, onDay = { model.page = Page.Day }),
     ) {
         SunBand(model, day, week, nowMinutes)
+        // the week list's line for now and its free stretches move with the clock
+        LaunchedEffect(nowMinutes, week) { if (week) model.load() }
         if (week) {
-            WeekSun(day, nowMinutes, onStep = { model.step(it) }) { model.select(it) }
+            WeekList(day, onStep = { model.step(it) }) { model.select(it) }
         } else {
             DayList(model, day)
         }
@@ -479,49 +483,115 @@ private fun Handle(week: Boolean, onWeek: (Boolean) -> Unit) {
     }
 }
 
-/** The week's sun picture (app-beschreibung.md §7): one daylight bar per day, a tap opens it. */
+/**
+ * The week as a list in the style of a calendar sheet: per day the weekday and date on the left, on
+ * the right the appointments with the colour of their calendar, the free stretches between them and,
+ * today, the line for now with the time. A tap opens the day; a sideways swipe changes the week.
+ */
 @Composable
-private fun WeekSun(day: Day, nowMinutes: Int, onStep: (Long) -> Unit, onSelect: (String) -> Unit) {
-    val p = dl
+private fun WeekList(day: Day, onStep: (Long) -> Unit, onSelect: (String) -> Unit) {
     WeekSlide(day, Modifier.fillMaxSize().swipe(day.date, onPrevious = { onStep(-7) }, onNext = { onStep(7) })) { shown ->
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 16.dp, top = 4.dp, bottom = 48.dp)) {
             items(shown.week, key = { it.date }) { d ->
-                val past = d.date < day.today
-                val isToday = d.date == day.today
-                val sentence = Words.phrase(d.sun.phrase, isToday)
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { onSelect(d.date) }
-                        .padding(horizontal = 6.dp, vertical = 12.dp),
-                ) {
-                    Text(
-                        "${Words.weekday(d.date)} ${Words.dayOfMonth(d.date)}.",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isToday) p.accentInk else if (past) p.ink3 else p.ink2,
-                        modifier = Modifier.width(60.dp),
+                WeekListDay(d, shown, onSelect)
+                HorizontalDivider(color = dl.line)
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeekListDay(d: WeekDay, day: Day, onSelect: (String) -> Unit) {
+    val p = dl
+    val past = d.date < day.today
+    val isToday = d.date == day.today
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable { onSelect(d.date) }
+            .alpha(if (past) 0.5f else 1f)
+            .padding(vertical = 8.dp),
+    ) {
+        Column(Modifier.width(44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            val ink = if (isToday) p.accentInk else p.ink
+            Text(Words.weekday(d.date), fontSize = 12.sp, color = if (isToday) p.accentInk else p.ink3)
+            Text(Words.dayOfMonth(d.date), fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, color = ink)
+            Box(
+                Modifier
+                    .padding(top = 3.dp)
+                    .size(5.dp)
+                    .clip(CircleShape)
+                    .background(if (d.open > 0 && !past) p.shadow else androidx.compose.ui.graphics.Color.Transparent),
+            )
+        }
+        Column(Modifier.weight(1f).padding(start = 8.dp)) {
+            if (d.entries.isEmpty()) {
+                Text("nichts", fontSize = 13.sp, color = p.ink3, modifier = Modifier.padding(top = 4.dp, bottom = 2.dp))
+            }
+            for (e in d.entries) {
+                when (e) {
+                    is SheetEntry.Event -> SheetEvent(e)
+                    is SheetEntry.Free -> Text(
+                        "\u2600\uFE0E " + Words.free(e.from, e.until, d.sun.frameStart, d.sun.frameEnd),
+                        fontSize = 12.sp,
+                        color = p.accentInk,
+                        modifier = Modifier.padding(start = 11.dp, top = 1.dp, bottom = 1.dp),
                     )
-                    Column(Modifier.weight(1f)) {
-                        SunBar(d.sun, shadow = d.open > 0, past = past, now = if (isToday) nowMinutes else null, height = 12)
-                        Spacer(Modifier.height(6.dp))
-                        Row {
-                            Text(
-                                if (past) (if (d.agenda.isNotEmpty()) "${d.agenda.size} Termine" else "") else sentence,
-                                fontSize = 13.sp,
-                                color = if (past) p.ink3 else p.ink2,
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (d.open > 0 && !past) Text("${d.open} Schatten", fontSize = 13.sp, color = p.ink3)
-                        }
-                        if (!past && d.agenda.isNotEmpty()) {
-                            Text(d.agenda.joinToString(" · "), fontSize = 12.sp, color = p.ink3, maxLines = 1)
-                        }
-                    }
+                    is SheetEntry.Now -> NowLine(e.time)
                 }
             }
         }
+    }
+}
+
+/** One appointment: a stroke in its calendar's colour, the time, the title, the open preparations. */
+@Composable
+private fun SheetEvent(e: SheetEntry.Event) {
+    val p = dl
+    val stroke = when {
+        e.birthday -> p.accent
+        e.color != null -> runCatching { androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(e.color)) }
+            .getOrDefault(p.lineStrong)
+        else -> p.lineStrong
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 2.dp).height(IntrinsicSize.Min).alpha(if (e.past) 0.5f else 1f),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(3.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(stroke))
+        Text(
+            e.slot?.start ?: "ganzt.",
+            fontSize = 12.sp,
+            color = p.ink3,
+            modifier = Modifier.padding(start = 8.dp).width(44.dp),
+        )
+        Text(
+            e.title,
+            fontSize = 14.sp,
+            color = p.ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false).padding(vertical = 2.dp),
+        )
+        if (e.open > 0) {
+            Box(Modifier.padding(start = 6.dp, end = 4.dp).size(6.dp).clip(CircleShape).background(p.shadow))
+            Text("${e.open} offen", fontSize = 12.sp, color = p.ink3, maxLines = 1)
+        }
+    }
+}
+
+/** Today's line for now, the time at its right end. */
+@Composable
+private fun NowLine(time: String) {
+    val p = dl
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Canvas(Modifier.weight(1f).height(8.dp)) {
+            val y = size.height / 2
+            drawCircle(p.ink, 4.dp.toPx(), Offset(4.dp.toPx(), y))
+            drawLine(p.ink, Offset(4.dp.toPx(), y), Offset(size.width, y), 2.dp.toPx())
+        }
+        Text(time, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = p.ink, modifier = Modifier.padding(start = 6.dp))
     }
 }
 

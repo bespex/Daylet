@@ -57,7 +57,7 @@ Daylet/
 |---|---|
 | **Modell** | `Event` (aus Kalender oder Adressbuch), `Occurrence` (ein Vorkommen eines wiederkehrenden Termins), `EventType`, `Preparation` (Name, erledigt, für heute vorgenommen), `Suggestion` |
 | **Schatten** | Je Vorkommen die offenen Vorbereitungen; was davon unter *Heute* und was unter *Voraus* steht |
-| **Sonne** | Freie Zeit je Tag aus Terminen und Tagesrahmen (z. B. 7–22 Uhr), der Satz zum Tag („Freier Nachmittag ab 16 Uhr“), das Wochen-Sonnenbild |
+| **Sonne** | Freie Zeit je Tag aus Terminen und Tagesrahmen (z. B. 7–22 Uhr), der Satz zum Tag („Freier Nachmittag ab 16 Uhr“), die Wochenliste mit den freien Stücken je Tag (`sheet`) |
 | **Typen** | Erkennung (Stichworte im Titel, Kalender, Kontakt-Geburtstag), Vorbereitungen je Typ, Katalog übernehmen, „Als Typ merken“ |
 | **Vorschläge** | Welche Ereignisse einen Vorschlag bekommen, mit Begründung; Ignorieren wird gemerkt |
 | **Ereignisquellen** | Eine Schnittstelle `EventSource`; dahinter CalDAV/CardDAV (Desktop) oder die Kalender und Kontakte des Handys, abgeglichen von DAVx⁵ (Android, siehe 3.2) |
@@ -155,8 +155,9 @@ zum selben Termin gehören:
 
 ### 3.3 Daylets eigene Daten im Kalender
 
-Daylet speichert nur, was es selbst hinzufügt. Termine und Kontakte bleiben unverändert, Daylet
-schreibt **nie** in die Termine der Nutzer.
+Daylet speichert nur, was es selbst hinzufügt. Termine und Kontakte bleiben unverändert: In der ersten
+Ausbaustufe schreibt Daylet nicht in die Kalender der Nutzer. Später kann es dort Termine anlegen (Idee
+„Termin aus einer Frei-Zeile“ in `TODO.md`).
 
 | Was | Gilt für | Ablage |
 |---|---|---|

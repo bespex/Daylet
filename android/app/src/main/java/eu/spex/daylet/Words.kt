@@ -87,6 +87,28 @@ object Words {
     /** "noch 2 Schatten offen" */
     fun shadowCount(open: Int): String = if (open == 0) "schattenfrei" else "noch $open Schatten offen"
 
+    /**
+     * A free stretch in the week list: "den ganzen Tag frei", "frei bis 11" from the frame's start, "frei ab 15:30" to
+     * its end, else "frei 12:40–14:30".
+     */
+    fun free(from: String, until: String, frameStart: Int, frameEnd: Int): String {
+        fun minutes(hhmm: String) = hhmm.split(":").let { it[0].toInt() * 60 + it[1].toInt() }
+        return when {
+            minutes(from) <= frameStart && minutes(until) >= frameEnd -> "den ganzen Tag frei"
+            minutes(from) <= frameStart -> "frei bis ${clock(until)}"
+            minutes(until) >= frameEnd -> "frei ab ${clock(from)}"
+            else -> "frei ${clock(from)}–${clock(until)}"
+        }
+    }
+
+    /** "14.–20. Dez", over a month's end "28. Dez – 3. Jan". */
+    fun weekRange(first: String, last: String): String {
+        val a = Dates.parse(first)
+        val b = Dates.parse(last)
+        return if (a.monthValue == b.monthValue) "${a.dayOfMonth}.–${b.dayOfMonth}. ${MONTHS[b.monthValue - 1]}"
+        else "${a.dayOfMonth}. ${MONTHS[a.monthValue - 1]} – ${b.dayOfMonth}. ${MONTHS[b.monthValue - 1]}"
+    }
+
     /** The short form beside the sentence under the bar: "3 offen", "schattenfrei". */
     fun shadowShort(open: Int): String = if (open == 0) "schattenfrei" else "$open offen"
 

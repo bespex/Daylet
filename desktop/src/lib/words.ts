@@ -47,6 +47,18 @@ export function clock(hhmm: string): string {
   return m === "00" ? String(Number(h)) : `${Number(h)}:${m}`;
 }
 
+/** "den ganzen Tag frei", "frei bis 11" from the frame's start, "frei ab 15:30" to its end, else "frei 12:40–14:30". */
+export function free(from: string, until: string, frameStart: number, frameEnd: number): string {
+  const minutes = (hhmm: string) => {
+    const [h, m] = hhmm.split(":").map(Number);
+    return h * 60 + m;
+  };
+  if (minutes(from) <= frameStart && minutes(until) >= frameEnd) return "den ganzen Tag frei";
+  if (minutes(from) <= frameStart) return `frei bis ${clock(until)}`;
+  if (minutes(until) >= frameEnd) return `frei ab ${clock(from)}`;
+  return `frei ${clock(from)}–${clock(until)}`;
+}
+
 /** The sentence under the bar. `today` changes "Kaum Luft heute" and the like. */
 export function phrase(p: Phrase, today: boolean): string {
   switch (p.kind) {

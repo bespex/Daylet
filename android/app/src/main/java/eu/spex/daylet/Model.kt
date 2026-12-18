@@ -63,7 +63,32 @@ data class Sun(
 )
 
 @Serializable
-data class WeekDay(val date: String, val sun: Sun, val open: Int, val agenda: List<String>)
+data class WeekDay(
+    val date: String,
+    val sun: Sun,
+    val open: Int,
+    val agenda: List<String>,
+    /** The day in the week list: appointments, free stretches, today the line for now. */
+    val entries: List<SheetEntry> = emptyList(),
+)
+
+@Serializable
+sealed interface SheetEntry {
+    @Serializable @SerialName("event")
+    data class Event(
+        val uid: String,
+        val title: String,
+        val slot: Slot? = null,
+        /** `#rrggbb` of its calendar, if known. */
+        val color: String? = null,
+        val birthday: Boolean = false,
+        val open: Int = 0,
+        val past: Boolean = false,
+    ) : SheetEntry
+
+    @Serializable @SerialName("free") data class Free(val from: String, val until: String) : SheetEntry
+    @Serializable @SerialName("now") data class Now(val time: String) : SheetEntry
+}
 
 @Serializable
 data class AgendaEntry(val title: String, val slot: Slot? = null, val past: Boolean)

@@ -1,6 +1,6 @@
 # TODO
 
-<!-- Nächste Kennungen: T12, I3. -->
+<!-- Nächste Kennungen: T13, I3. -->
 
 ## Offene Punkte
 <!-- Fragestellungen, offene Entscheidungen, notwendige Abklärungen -->
@@ -37,13 +37,7 @@
 
 ## Ideen
 <!-- Entwürfe. Nicht ohne ausdrückliche Freigabe umsetzen. -->
-- I1 Wochenansicht als Liste im Stil eines Kalenderblatts
-  - Herunterziehen oder Herauszoomen zeigt die Kalenderwoche Mo–So als Liste der Termine je Tag (KW, die nächste
-    per Wischen), auf Handy und Desktop; ersetzt das heutige Wochen-Sonnenbild. Kein Raster, keine Monatsansicht
-    (entschieden 2026-12-18). Gewählt: links Wochentag klein und Tag groß, rechts die Termine mit der Farbe ihres
-    Kalenders, dazwischen die freien Stücke des Tages; heute die Linie für jetzt mit der Uhrzeit rechts. Entwurf
-    lokal unter `.scratch/kalenderansicht/`.
 - I2 Termin aus einer Frei-Zeile anlegen
   - Tippen auf „frei 12:40–14:30“ in der Wochenliste legt dort einen Termin an. Wäre das erste Mal, dass Daylet
-    in die Kalender schreibt (bisher: nie, umsetzung.md §3.3); braucht am Handy `WRITE_CALENDAR`, am Desktop
-    Schreiben über CalDAV. Setzt I1 voraus.
+    in die Kalender schreibt (in der ersten Ausbaustufe nicht vorgesehen, umsetzung.md §3.3); braucht am Handy
+    `WRITE_CALENDAR`, am Desktop Schreiben über CalDAV. Für später.

@@ -148,12 +148,17 @@ führt zum Tag des Ereignisses. Esc oder der Zurück-Pfeil führt zur Hauptansic
 
 ## 7. Plattformen
 
-### Wochen-Sonnenbild
+### Wochenliste
 
-Die ganze Woche als sieben Tageslicht-Balken untereinander: je Tag die Termine als dunklere
-Blöcke, ein grauer Schleier bei offenen Schatten, darunter der Satz zum Tag und die Zahl der
-Schatten. Vergangene Tage sind grau. Ein Klick oder Tipp auf einen Tag öffnet ihn. Es ist kein
-Kalenderraster, sondern Daylets eigene Sicht aus Sonne und Schatten.
+Die Kalenderwoche Mo–So als Liste im Stil eines Kalenderblatts: links je Tag der Wochentag klein,
+der Tag groß und ein Punkt bei offenen Schatten, heute sonnenfarben. Rechts die Termine des Tages,
+ganztägige zuerst, mit einem Strich in der Farbe ihres Kalenders (Geburtstage sonnenfarben), der
+Uhrzeit und der Zahl offener Vorbereitungen. Dazwischen die freien Stücke des Tages („frei bis 11“,
+„frei 12:40–14:30“, „den ganzen Tag frei“): nur im Tagesrahmen, ab einer Stunde und nur von jetzt an.
+Heute zeigt eine Linie mit der Uhrzeit, wo man gerade steht; vorbei Gegangenes ist blasser,
+vergangene Tage ebenso. Ein Klick oder Tipp auf einen Tag öffnet ihn; wischen oder ‹ › wechselt die
+Woche. Kein Raster, keine Monatsansicht: die Liste reicht. Später kann ein Tipp auf ein freies Stück
+dort einen Termin anlegen.
 
 **Vergangene Tage** zeigen nur noch ihre Termine. Vorbereitungen vergangener Ereignisse, erledigt
 oder nicht, löscht Daylet am Folgetag; es gibt kein Archiv.
@@ -165,7 +170,7 @@ oder nicht, löscht Daylet am Folgetag; es gibt kein Archiv.
 - Ein Klick öffnet ein **Popover mit einer Spalte** (etwa 600 px breit): Sonnenband, Heute und
   Voraus. *Heute* hat den ganzen Raum.
 - **Umschaltung Tag/Woche:** Ein Klick auf „KW 51“ in der Tagesauswahl schaltet das Popover auf das
-  Wochen-Sonnenbild um; die KW ist dann sonnenfarben unterstrichen. Ein Klick auf einen Tag (in der
+  die Wochenliste um; die KW ist dann sonnenfarben unterstrichen. Ein Klick auf einen Tag (in der
   Woche oder in der Tagesauswahl) oder Esc führt zurück zum Tag.
 - Wege durch die Tage: nur Tagesauswahl, Wochenumschaltung und *Heute*, wenn ein anderer Tag
   gewählt ist.
@@ -177,7 +182,7 @@ oder nicht, löscht Daylet am Folgetag; es gibt kein Archiv.
 - Eine Spalte: Kopfzeile, Sonnenband mit Wochenleiste, darunter Vorschlag, Heute, Voraus und am
   Ende *Vorbereitung zu einem Termin hinzufügen*.
 - **Woche aufziehen:** Unter dem Sonnenband sitzt ein Griff. Nach unten ziehen oder Tippen
-  (auch auf „KW 51“) lässt die Wochenleiste zum Wochen-Sonnenbild wachsen; nach oben schieben
+  (auch auf „KW 51“) lässt die Wochenleiste zur Wochenliste wachsen; nach oben schieben
   klappt sie wieder ein.
 - **Zoomen:** Zwei Finger zusammenziehen zeigt die Woche, auseinanderziehen den Tag.
 - **Wischen:** seitlich über den Tag wechselt zum vorigen oder nächsten Tag.

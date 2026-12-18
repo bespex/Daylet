@@ -14,8 +14,9 @@ Unter *Verbindungen* die Kalender, die zählen.
 
 Oberfläche: Kopf wie bei Tasqlet (Logo 40 dp, Titel 26 sp leicht, darunter das Datum „Fr 18. Dez“) und Menü; Sonnenband mit Wochenleiste,
 Balken (vergangene Zeit blasser, Markierung für jetzt) und einer Zeile darunter (Satz links, offene
-Vorbereitungen kurz rechts); Griff unter dem Band (Tippen, Ziehen, auch „KW“) und zwei Finger öffnen das
-Wochen-Sonnenbild; seitlich wischen wechselt den Tag, auf der Leiste und im Wochenbild die Woche (gleitet zur Seite); Vorschlagskarte, *Heute*, *Voraus* mit ↑/↓, „+“
+Vorbereitungen kurz rechts); Griff unter dem Band (Tippen, Ziehen, auch „KW“) und zwei Finger öffnen
+die Wochenliste (Kopf „KW 51“ / „14.–20. Dez“); seitlich wischen wechselt den Tag, auf der Leiste und in
+der Wochenliste die Woche (gleitet zur Seite); Vorschlagskarte, *Heute*, *Voraus* mit ↑/↓, „+“
 und „Als Typ merken“; Meldung mit Rückgängig; Menü mit Verbindungen, Einstellungen (Platzhalter) und
 Typen & Katalog. Daylets eigene Daten liegen über `../crates/daylet-store` in `filesDir/data/daylet.db`
 (`Daylet.open`); geht das nicht, läuft die App auf den Beispieldaten im Speicher und zeigt den Fehler.

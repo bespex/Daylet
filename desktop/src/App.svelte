@@ -20,7 +20,7 @@
   import Logo from "./lib/ui/Logo.svelte";
   import DayBar from "./lib/ui/DayBar.svelte";
   import SunBand from "./lib/ui/SunBand.svelte";
-  import WeekSun from "./lib/ui/WeekSun.svelte";
+  import WeekList from "./lib/ui/WeekList.svelte";
   import PrepRow from "./lib/ui/PrepRow.svelte";
   import SuggestionCard from "./lib/ui/SuggestionCard.svelte";
   import TypesView from "./lib/ui/TypesView.svelte";
@@ -237,7 +237,7 @@
     </main>
   {:else if day && view === "week"}
     <main class="scroll flush">
-      <WeekSun {day} {nowMinutes} onselect={select} />
+      <WeekList {day} onselect={select} />
     </main>
   {:else if day}
     <SunBand {day} {nowMinutes} />

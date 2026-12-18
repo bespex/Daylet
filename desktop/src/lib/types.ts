@@ -31,13 +31,36 @@ export interface Sun {
   phrase: Phrase;
 }
 
+/** One line of a day in the week list. */
+export type SheetEntry =
+  | {
+      kind: "event";
+      uid: string;
+      title: string;
+      slot: Slot;
+      /** `#rrggbb` of its calendar, if known. */
+      color: string | null;
+      birthday: boolean;
+      open: number;
+      past: boolean;
+    }
+  | { kind: "free"; from: string; until: string }
+  | { kind: "now"; time: string };
+
 export interface Day {
   /** Where the events come from. */
   source: "example" | "phone";
   date: string;
   today: string;
   weekNumber: number;
-  week: { date: string; sun: Sun; open: number; agenda: string[] }[];
+  week: {
+    date: string;
+    sun: Sun;
+    open: number;
+    agenda: string[];
+    /** The day in the week list: appointments, free stretches, today the line for now. */
+    entries: SheetEntry[];
+  }[];
   agenda: { title: string; slot: Slot; past: boolean }[];
   due: { id: string; title: string; done: boolean; event: string; eventDate: string; intended: boolean }[];
   ahead: {

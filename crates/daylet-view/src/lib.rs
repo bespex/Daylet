@@ -16,8 +16,8 @@ use std::sync::Mutex;
 use chrono::{Days, NaiveDate, NaiveDateTime, NaiveTime, Timelike};
 use daylet_core::{
     AheadHint, Cue, EventType, Lead, Occurrence, OccurrenceKey, Origin, PartOfDay, Phrase,
-    Preparation, Reason, TypePreparation, When, accept, day_view, offers_type, suggestions,
-    sun_day, type_from_event, types::preparation_id,
+    Preparation, Reason, SheetEntry, TypePreparation, When, accept, day_sheet, day_view,
+    offers_type, suggestions, sun_day, type_from_event, types::preparation_id,
 };
 use daylet_store::{Kind, Record, Settings, Store, dismissed_id};
 use serde::{Deserialize, Serialize};
@@ -581,6 +581,10 @@ impl Data {
             .map(|d| {
                 let v = day_view(d, now, occurrences, preps);
                 WeekDayDto {
+                    entries: day_sheet(d, now, frame, occurrences, preps)
+                        .into_iter()
+                        .map(|e| SheetDto::of(e, &st.phone.calendars))
+                        .collect(),
                     date: d.to_string(),
                     sun: SunDto::of(&sun_day(d, frame, now, occurrences)),
                     open: v.open_count(),
@@ -702,6 +706,67 @@ pub struct WeekDayDto {
     pub open: usize,
     /// The day's appointments as one line each (`10:00 Projekt-Sync`), for the tooltip.
     pub agenda: Vec<String>,
+    /// The day in the week list: appointments, free stretches, today the line for now.
+    pub entries: Vec<SheetDto>,
+}
+
+/// One line of a day in the week list.
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum SheetDto {
+    Event {
+        uid: String,
+        title: String,
+        slot: Option<SlotDto>,
+        /// The colour of its calendar as `#rrggbb`, if known.
+        color: Option<String>,
+        birthday: bool,
+        open: usize,
+        past: bool,
+    },
+    /// `HH:MM` to `HH:MM`.
+    Free {
+        from: String,
+        until: String,
+    },
+    Now {
+        time: String,
+    },
+}
+
+impl SheetDto {
+    fn of(entry: SheetEntry, calendars: &[PhoneCalendar]) -> Self {
+        match entry {
+            SheetEntry::Event {
+                key,
+                title,
+                when,
+                origin,
+                open,
+                past,
+            } => Self::Event {
+                uid: key.uid,
+                title,
+                slot: SlotDto::of(when),
+                color: match &origin {
+                    Origin::Calendar(address) => calendars
+                        .iter()
+                        .find(|c| &c.address == address)
+                        .and_then(|c| c.color)
+                        .map(|argb| format!("#{:06x}", argb & 0xff_ffff)),
+                    Origin::Contacts => None,
+                },
+                birthday: origin == Origin::Contacts,
+                open,
+                past,
+            },
+            SheetEntry::Free { from, until } => Self::Free {
+                from: hhmm(from),
+                until: hhmm(until),
+            },
+            SheetEntry::Now(at) => Self::Now { time: hhmm(at) },
+        }
+    }
 }
 
 /// `null` for all day, else start and end as `HH:MM`.
@@ -1177,6 +1242,13 @@ mod tests {
         assert_eq!(json["sun"]["phrase"]["kind"], "freeFrom");
         assert_eq!(json["suggestion"]["reason"]["kind"], "contacts");
         assert_eq!(json["suggestion"]["typeName"], "Geburtstag");
+        let wed = &json["week"][2]["entries"];
+        assert_eq!(wed[0]["kind"], "event");
+        assert_eq!(wed[0]["title"], "Projekt-Sync");
+        assert_eq!(wed[1]["kind"], "now");
+        assert_eq!(wed[1]["time"], "12:00");
+        assert_eq!(wed[2]["kind"], "free");
+        assert_eq!(wed[2]["until"], "14:30");
         let trash = &json["ahead"][0];
         assert_eq!(trash["uid"], "trash");
         assert_eq!(trash["preparations"][0]["hint"]["kind"], "dueOnDay");

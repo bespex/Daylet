@@ -1,11 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { clock, dayName, hint, phrase, reason, shortDate } from "./words";
+import { clock, dayName, free, hint, phrase, reason, shortDate } from "./words";
 
 describe("words", () => {
   it("writes full hours short", () => {
     expect(clock("16:00")).toBe("16");
     expect(clock("15:30")).toBe("15:30");
     expect(clock("08:30")).toBe("8:30");
+  });
+
+  it("names a free stretch by its open end", () => {
+    expect(free("07:00", "11:00", 420, 1320)).toBe("frei bis 11");
+    expect(free("15:30", "22:00", 420, 1320)).toBe("frei ab 15:30");
+    expect(free("07:00", "22:00", 420, 1320)).toBe("den ganzen Tag frei");
+    expect(free("12:40", "14:30", 420, 1320)).toBe("frei 12:40–14:30");
   });
 
   it("names the sentence of the day", () => {

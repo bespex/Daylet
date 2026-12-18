@@ -3,9 +3,30 @@
 // sun line and *Voraus*. Ticks, resolutions, suggestions and type edits change the snapshot until
 // the page reloads.
 
-import type { Day, EventType, TypeEdit, Types } from "./types";
+import type { Day, EventType, SheetEntry, TypeEdit, Types } from "./types";
 
 const TODAY = "2026-12-16";
+const WORK = "#3f51b5";
+const HOME = "#2e8b57";
+
+function ev(
+  uid: string,
+  title: string,
+  start: string | null,
+  end: string | null,
+  more: { color?: string; open?: number; past?: boolean } = {},
+): SheetEntry {
+  return {
+    kind: "event",
+    uid,
+    title,
+    slot: start && end ? { start, end } : null,
+    color: more.color ?? HOME,
+    birthday: false,
+    open: more.open ?? 0,
+    past: more.past ?? false,
+  };
+}
 
 const snapshot: Day = {
   source: "example",
@@ -18,12 +39,14 @@ const snapshot: Day = {
       sun: { frameStart: 420, frameEnd: 1320, busy: [], freePercent: 100, phrase: { kind: "wholeDay" } },
       open: 0,
       agenda: [],
+      entries: [],
     },
     {
       date: "2026-12-15",
       sun: { frameStart: 420, frameEnd: 1320, busy: [], freePercent: 100, phrase: { kind: "wholeDay" } },
       open: 0,
       agenda: [],
+      entries: [],
     },
     {
       date: "2026-12-16",
@@ -39,12 +62,25 @@ const snapshot: Day = {
       },
       open: 3,
       agenda: ["10:00 Projekt-Sync", "14:30 Zahnarzt"],
+      entries: [
+        ev("sync", "Projekt-Sync", "10:00", "11:00", { color: WORK, past: true }),
+        { kind: "now", time: "12:00" },
+        { kind: "free", from: "12:00", until: "14:30" },
+        ev("dentist", "Zahnarzt", "14:30", "15:30", { open: 1 }),
+        { kind: "free", from: "15:30", until: "22:00" },
+      ],
     },
     {
       date: "2026-12-17",
       sun: { frameStart: 420, frameEnd: 1320, busy: [[960, 990]], freePercent: 96, phrase: { kind: "mostlyFree" } },
       open: 1,
       agenda: ["Müllabfuhr (Restmüll)", "16:00 Kurzes Telefonat"],
+      entries: [
+        ev("trash", "Müllabfuhr (Restmüll)", null, null, { open: 1 }),
+        { kind: "free", from: "07:00", until: "16:00" },
+        ev("call", "Kurzes Telefonat", "16:00", "16:30", { color: WORK }),
+        { kind: "free", from: "16:30", until: "22:00" },
+      ],
     },
     {
       date: "2026-12-18",
@@ -57,6 +93,11 @@ const snapshot: Day = {
       },
       open: 1,
       agenda: ["08:30 Kurzreise nach Hamburg"],
+      entries: [
+        { kind: "free", from: "07:00", until: "08:30" },
+        ev("trip", "Kurzreise nach Hamburg", "08:30", "18:30", { open: 2 }),
+        { kind: "free", from: "18:30", until: "22:00" },
+      ],
     },
     {
       date: "2026-12-19",
@@ -69,12 +110,17 @@ const snapshot: Day = {
       },
       open: 1,
       agenda: ["18:00 Leas Geburtstag"],
+      entries: [
+        { kind: "free", from: "07:00", until: "18:00" },
+        ev("dinner", "Leas Geburtstag", "18:00", "23:00", { open: 1 }),
+      ],
     },
     {
       date: "2026-12-20",
       sun: { frameStart: 420, frameEnd: 1320, busy: [], freePercent: 100, phrase: { kind: "wholeDay" } },
       open: 1,
       agenda: [],
+      entries: [{ kind: "free", from: "07:00", until: "22:00" }],
     },
   ],
   agenda: [
