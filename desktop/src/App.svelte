@@ -15,6 +15,7 @@
     learnType,
     onEventsChanged,
     onShown,
+    reach,
     togglePreparation,
   } from "./lib/backend";
   import type { Connection, Day } from "./lib/types";
@@ -58,6 +59,7 @@
   }
 
   async function load(): Promise<void> {
+    if (selected) void reach(selected);
     try {
       [day, connection] = await Promise.all([getDay(selected), getConnection()]);
       error = "";

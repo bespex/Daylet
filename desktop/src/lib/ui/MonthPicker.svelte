@@ -4,7 +4,7 @@
   // click on "Januar 2027" shows the months of the year. *Heute* leads back. A choice, not a view of
   // the month: no events here.
   import { onMount } from "svelte";
-  import { getMonth } from "../backend";
+  import { getMonth, reach } from "../backend";
   import type { DayChoice } from "../types";
   import { dayOfMonth, longDay, month, monthShort, shiftMonth } from "../words";
 
@@ -25,6 +25,7 @@
   $effect(() => {
     const m = shown;
     if (years) return;
+    void reach(m);
     void getMonth(m).then((d) => {
       if (m === shown) days = d;
     });

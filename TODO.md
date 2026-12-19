@@ -54,9 +54,6 @@
   - [ ] Tipp auf einen Tag zeigt seine Termine, mit *Tag öffnen* und *Termin hier*.
   - [ ] Umschalten auf einen kompakten Monat: Punkte je Termin, darunter der gewählte Tag.
   - Siehe: app-beschreibung.md#android (zu klären: ob das Datum oben dann auch dorthin führt)
-- [ ] T33 Desktop: Termine nachlesen, wenn man weit blättert
-  - Warum: Der Desktop liest 14 Tage zurück und 120 voraus; weiter weg zeigen Monat und Tag alles frei.
-  - Fertig, wenn: wie am Handy (`reach`) ein Tag oder Monat außerhalb nachgelesen wird und danach stimmt.
 - [ ] T28 Desktop: Termine über CalDAV im Einzelnen lesen
   - Warum: Das Blatt braucht Notiz, Wiederholung, Gäste, Einladung, Erinnerungen und ob der Kalender schreibbar ist.
   - Fertig, wenn: der Kern das zu einem Termin aus dem gelesenen Kalenderobjekt liefert, mit Tests.

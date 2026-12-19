@@ -81,6 +81,11 @@ export function readAgain(): Promise<void> {
   return inTauri ? call("read_again") : Promise.resolve();
 }
 
+/** A day or month is viewed: read its events if that was not done yet; `onEventsChanged` follows. */
+export function reach(date: string): Promise<void> {
+  return inTauri ? call("reach", { date }) : Promise.resolve();
+}
+
 /** The calendars and whether each counts. */
 export function getCalendars(): Promise<Calendars> {
   return inTauri ? call<Calendars>("calendars") : Promise.resolve(mock.calendars());

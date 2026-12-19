@@ -124,13 +124,13 @@ Prüfung: Die Änderung steht nach dem Abgleich auch in einer anderen Kalender-A
 
 ## E10: Desktop: Tag und Woche wie am Handy
 
-Status: in Arbeit
+Status: erledigt
 
 Ziel: Der Tag am Desktop zeigt dasselbe wie am Handy und lässt sich bequem mit Maus und Tastatur bedienen.
 
 - [x] T26 Desktop: Kopf mit Datum, größere Wochenleiste, Monat zum Wählen
 - [x] T27 Desktop: Tagesliste wie am Handy, mit Menüs an Maus und Tastatur
-- [ ] T33 Desktop: Termine nachlesen, wenn man weit blättert
+- [x] T33 Desktop: Termine nachlesen, wenn man weit blättert
 
 Prüfung: Browser-Vorschau und Desktop-App zeigen Tag, Woche und Monat; jeder Tag ist mit Maus und Tastatur erreichbar.
 

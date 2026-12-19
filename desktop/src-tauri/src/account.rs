@@ -80,6 +80,9 @@ struct Inner {
     version: u64,
     /// Read now.
     asked: bool,
+    /// A day further away was viewed: read up to there, and a bit beyond.
+    earliest: Option<NaiveDate>,
+    latest: Option<NaiveDate>,
 }
 
 #[derive(Default)]
@@ -179,10 +182,47 @@ fn storage(detail: String) -> Problem {
     Problem::Storage { detail }
 }
 
-/// The days that are read: from two weeks back to four months ahead, as on the phone.
-fn range() -> (NaiveDate, NaiveDate) {
+/// The days read around one viewed further away, as on the phone.
+const MARGIN: Days = Days::new(45);
+
+/// The days that are read: from two weeks back to four months ahead, as on the phone, and further
+/// where a day was viewed.
+fn range(earliest: Option<NaiveDate>, latest: Option<NaiveDate>) -> (NaiveDate, NaiveDate) {
     let today = Local::now().date_naive();
-    (today - Days::new(14), today + Days::new(120))
+    let from = today - Days::new(14);
+    let to = today + Days::new(120);
+    (
+        earliest.map_or(from, |e| e.min(from)),
+        latest.map_or(to, |l| l.max(to)),
+    )
+}
+
+/// Let the reading reach `day` and the weeks around it; whether it did not so far.
+fn widen(st: &mut Inner, day: NaiveDate) -> bool {
+    let (from, to) = range(st.earliest, st.latest);
+    let (a, b) = (day - MARGIN, day + MARGIN);
+    let today = Local::now().date_naive();
+    let further = a < from && day < today || b > to;
+    if a < from {
+        st.earliest = Some(a);
+    }
+    if b > to {
+        st.latest = Some(b);
+    }
+    further
+}
+
+/// A day was viewed (or a month shown): if its events were not read, read them now.
+#[tauri::command]
+pub fn reach(app: AppHandle, date: String) -> Result<(), String> {
+    let day = daylet_view::parse_date(&date)?;
+    let state = app.state::<AccountState>();
+    let mut st = state.lock();
+    if st.login.is_some() && widen(&mut st, day) {
+        st.asked = true;
+        state.wake.notify_all();
+    }
+    Ok(())
 }
 
 fn read_now_stamp() -> Option<(NaiveDate, String)> {
@@ -200,17 +240,18 @@ pub fn follow(app: AppHandle) {
     std::thread::spawn(move || {
         loop {
             let state = app.state::<AccountState>();
-            let (login, access, version) = {
+            let (login, access, version, days) = {
                 let mut st = state.lock();
                 while st.login.is_none() {
                     st = state.wake.wait(st).unwrap_or_else(|e| e.into_inner());
                 }
                 st.asked = false;
                 st.reading = true;
-                (st.login.clone(), st.access.clone(), st.version)
+                let days = range(st.earliest, st.latest);
+                (st.login.clone(), st.access.clone(), st.version, days)
             };
             changed(&app);
-            let result = read(login, access);
+            let result = read(login, access, days);
             let mut st = state.lock();
             st.reading = false;
             if st.version == version {
@@ -248,7 +289,11 @@ pub fn follow(app: AppHandle) {
 
 type Read = (Account, daylet_view::source::SourceData);
 
-fn read(login: Option<Login>, access: Option<Account>) -> Result<Read, Problem> {
+fn read(
+    login: Option<Login>,
+    access: Option<Account>,
+    (from, to): (NaiveDate, NaiveDate),
+) -> Result<Read, Problem> {
     let account = match (access, login) {
         (Some(a), _) => a,
         (None, Some(login)) => Account {
@@ -258,7 +303,6 @@ fn read(login: Option<Login>, access: Option<Account>) -> Result<Read, Problem> 
         },
         (None, None) => return Err(Problem::NotFound),
     };
-    let (from, to) = range();
     let source = dav::read(&account, from, to)?;
     Ok((account, source))
 }
@@ -308,7 +352,7 @@ pub async fn connect(
         if state.lock().from_env {
             return Err(storage("the account comes from the environment".into()));
         }
-        let (from, to) = range();
+        let (from, to) = range(None, None);
         let (account, source) = dav::find(&address, user.trim(), &password, from, to)?;
         let login = Login {
             address: account.address.clone(),
@@ -397,6 +441,19 @@ pub fn choose_birthdays(app: AppHandle, shown: bool) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_day_far_away_widens_the_reading_once() {
+        let mut st = Inner::default();
+        let today = Local::now().date_naive();
+        assert!(!widen(&mut st, today + Days::new(30)));
+        assert!(widen(&mut st, today + Days::new(200)));
+        assert_eq!(st.latest, Some(today + Days::new(245)));
+        // read already, with its margin
+        assert!(!widen(&mut st, today + Days::new(190)));
+        assert!(widen(&mut st, today - Days::new(100)));
+        assert_eq!(range(st.earliest, st.latest).0, today - Days::new(145));
+    }
 
     #[test]
     fn the_login_is_kept_without_the_password() {

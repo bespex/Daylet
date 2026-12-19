@@ -65,6 +65,7 @@ pub fn run() {
             account::connect,
             account::disconnect,
             account::read_again,
+            account::reach,
             account::calendars,
             account::choose_calendar,
             account::choose_birthdays,
