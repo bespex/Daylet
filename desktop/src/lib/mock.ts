@@ -599,10 +599,10 @@ export function providers(): Provider[] {
   return providers_.map((p) => ({ ...p, user: null }));
 }
 
-export function findProvider(typed: string): Provider | null {
+export function findProvider(typed: string, id: string | null = null): Provider | null {
   const t = typed.trim().toLowerCase();
   const domain = t.includes("@") ? t.split("@").pop() : t.includes("/") || t.includes(":") ? "" : t;
-  const p = providers_.find((x) => x.domain === domain);
+  const p = id ? providers_.find((x) => x.id === id) : providers_.find((x) => x.domain === domain);
   if (!p) return null;
   const local = t.includes("@") ? typed.trim().split("@")[0] : "";
   const user = local ? (p.byAddress ? typed.trim() : local) : null;

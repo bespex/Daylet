@@ -71,11 +71,16 @@ pub fn providers(app: AppHandle) -> Vec<ProviderDto> {
     app.state::<Providers>().current().offers()
 }
 
-/// The service of what is typed (an e-mail address or a domain), with the login name for it.
+/// The service of what is typed (an e-mail address or a domain), or the one chosen (`id`; also for
+/// an address at a domain of one's own), with the login name for the typed address.
 #[tauri::command]
-pub fn find_provider(app: AppHandle, typed: String) -> Option<ProviderDto> {
+pub fn find_provider(app: AppHandle, typed: String, id: Option<String>) -> Option<ProviderDto> {
     let list = app.state::<Providers>().current();
-    list.find(&typed).map(|p| p.dto(Some(&typed)))
+    match id {
+        Some(id) => list.by_id(&id),
+        None => list.find(&typed),
+    }
+    .map(|p| p.dto(Some(&typed)))
 }
 
 /// Opens a page of a provider in the browser: only the links of the list, nothing typed.

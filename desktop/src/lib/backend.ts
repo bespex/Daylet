@@ -113,9 +113,12 @@ export function getProviders(): Promise<Provider[]> {
   return inTauri ? call<Provider[]>("providers") : Promise.resolve(mock.providers());
 }
 
-/** The service of an e-mail address or domain, with the login name for it. */
-export function findProvider(typed: string): Promise<Provider | null> {
-  return inTauri ? call<Provider | null>("find_provider", { typed }) : Promise.resolve(mock.findProvider(typed));
+/** The service of an e-mail address or domain, or the one chosen (`id`), with the login name for the
+ * typed address. */
+export function findProvider(typed: string, id: string | null = null): Promise<Provider | null> {
+  return inTauri
+    ? call<Provider | null>("find_provider", { typed, id })
+    : Promise.resolve(mock.findProvider(typed, id));
 }
 
 /** Opens the provider's page for app passwords or its help in the browser. */

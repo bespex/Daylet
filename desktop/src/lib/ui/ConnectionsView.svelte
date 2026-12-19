@@ -33,31 +33,24 @@
   let busy = $state(false);
   let failed = $state("");
   let choice = $state("");
-  /** The known services; the one of the typed address, and the one picked in the list ("" = none). */
+  /** The known services; the one picked in the list (null: from the address, "": another one, the
+   * server is typed), and the provider in use with the login name for the typed address. */
   let offers = $state<Provider[]>([]);
-  let found = $state<Provider | null>(null);
   let picked = $state<string | null>(null);
-  /** The user name was typed, not made from the address. */
-  let userTyped = $state(false);
-
-  const provider = $derived(
-    picked === null ? found : picked === "" ? null : (offers.find((p) => p.id === picked) ?? null),
-  );
-  /** The login name the recognized provider makes of the typed address; without one the backend makes
-   * it when the field stays empty. */
-  const madeUser = $derived(found && provider?.id === found.id ? found.user : null);
+  let found = $state<Provider | null>(null);
+  const provider = $derived(picked === "" ? null : found);
+  /** Without a provider the server and the user name are typed. */
+  const manual = $derived(!provider);
 
   // what is typed is searched in the list as it changes
   let asked = 0;
   $effect(() => {
     const typed = address;
+    const id = picked || null;
     const n = ++asked;
-    void findProvider(typed).then((p) => {
+    void findProvider(typed, id).then((p) => {
       if (n === asked) found = p;
     });
-  });
-  $effect(() => {
-    if (!userTyped) user = madeUser ?? "";
   });
 
   const connected = $derived(!!connection?.address);
@@ -76,9 +69,10 @@
   }
 
   function change(): void {
-    address = connection?.address ?? "";
+    // with a provider the e-mail address is what is typed, the server comes from the list
+    const mail = connection?.provider && connection.user?.includes("@");
+    address = (mail ? connection?.user : connection?.address) ?? "";
     user = connection?.user ?? "";
-    userTyped = !!user;
     picked = null;
     password = "";
     failed = "";
@@ -88,7 +82,6 @@
 
   function clear(): void {
     address = user = password = failed = "";
-    userTyped = false;
     picked = null;
     changing = false;
   }
@@ -99,7 +92,7 @@
     busy = true;
     failed = "";
     try {
-      await connect(address, user, password, picked === null ? (found?.id ?? null) : picked || null);
+      await connect(address, manual ? user : "", password, provider?.id ?? null);
       await onchange();
       clear();
       await load();
@@ -175,30 +168,47 @@
     {/if}
     <form onsubmit={submit}>
       <label>
-        E-Mail-Adresse oder Server
-        <input
-          bind:value={address}
-          placeholder={provider && picked ? `name@${provider.domain}` : "name@mailbox.org oder https://…"}
-          autocomplete="off"
-          spellcheck="false"
-          disabled={busy}
-          required
-        />
-      </label>
-      <label>
         Anbieter
         <select value={picked ?? "auto"} onchange={pick} disabled={busy}>
-          <option value="auto">{found ? `${found.name} (erkannt)` : "Aus der Adresse erkennen"}</option>
+          <option value="auto">
+            {picked === null && found ? `${found.name} (erkannt)` : "Aus der E-Mail-Adresse erkennen"}
+          </option>
           {#each offers as p (p.id)}
             <option value={p.id}>{p.name}</option>
           {/each}
-          <option value="">Anderer – Server selbst suchen</option>
+          <option value="">Anderer Anbieter – Server angeben</option>
         </select>
       </label>
+      {#if picked === ""}
+        <label>
+          Adresse des CalDAV-Servers
+          <input
+            bind:value={address}
+            placeholder="https://dav.example.org/ oder example.org"
+            autocomplete="off"
+            spellcheck="false"
+            disabled={busy}
+            required
+          />
+        </label>
+      {:else}
+        <label>
+          E-Mail-Adresse
+          <input
+            bind:value={address}
+            placeholder={provider ? `name@${provider.domain}` : "name@mailbox.org"}
+            autocomplete="off"
+            spellcheck="false"
+            disabled={busy}
+            required
+          />
+        </label>
+      {/if}
       {#if provider}
         <div class="hint">
           {#if provider.note}<p>{provider.note}</p>{/if}
           {#if !provider.note && !provider.appPassword}<p>Melde dich mit deinem gewohnten Passwort an.</p>{/if}
+          {#if provider.user}<p class="login">Anmeldename: {provider.user}</p>{/if}
           {#if provider.appPasswordLink || provider.docsLink}
             <div class="links">
               {#if provider.appPasswordLink}
@@ -214,27 +224,25 @@
             </div>
           {/if}
         </div>
-      {:else if address.includes("@") && picked === null}
+      {:else if picked === null && address.includes("@")}
         <p class="quiet">
-          Diesen Anbieter kennt Daylet nicht. Es sucht den Server selbst. Klappt das nicht, gib die Adresse des
-          CalDAV-Servers ein.
+          Diesen Anbieter kennt Daylet nicht. Es sucht den Server selbst. Klappt das nicht, wähle oben „Anderer
+          Anbieter“ und gib die Adresse des Servers an.
         </p>
       {/if}
-      <label>
-        Benutzername
-        <input
-          bind:value={user}
-          oninput={() => (userTyped = !!user)}
-          placeholder={provider
-            ? provider.byAddress
-              ? "deine E-Mail-Adresse"
-              : "der Teil vor dem @"
-            : "leer: die E-Mail-Adresse"}
-          autocomplete="off"
-          spellcheck="false"
-          disabled={busy}
-        />
-      </label>
+      {#if manual}
+        <label>
+          Benutzername
+          <input
+            bind:value={user}
+            placeholder={picked === "" ? "oft die E-Mail-Adresse" : "leer: die E-Mail-Adresse"}
+            autocomplete="off"
+            spellcheck="false"
+            disabled={busy}
+            required={picked === ""}
+          />
+        </label>
+      {/if}
       <label>
         {provider?.appPassword ? "Anwendungspasswort" : "Passwort"}
         <input type="password" bind:value={password} autocomplete="off" disabled={busy} required />
@@ -370,6 +378,9 @@
   }
   .hint p:last-child {
     margin: 0;
+  }
+  .login {
+    color: var(--sx-ink-2);
   }
   .links {
     display: flex;

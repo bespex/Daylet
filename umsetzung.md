@@ -270,7 +270,8 @@ Wie in der Vision entschieden, zuerst Bedienung, dann Technik. Für die Technik:
    Adressbüchern; dasselbe Format wie am Handy (`source.rs`), daher dieselbe Auswahl und dieselben
    Doppel-Regeln. Ein Geburtstagskalender des Servers wird nicht eigens erkannt: seine Einträge fallen
    weg, wenn derselbe Name am selben Tag aus den Kontakten kommt. Das Konto richtet man am Desktop unter *Verbindungen* ein
-   (`desktop/src-tauri/src/account.rs`): E-Mail-Adresse oder Server, Anbieter, Benutzername, Passwort (Schlüsselbund).
+   (`desktop/src-tauri/src/account.rs`): Anbieter (gewählt oder aus der Adresse erkannt), E-Mail-Adresse, Passwort
+   (Schlüsselbund); nur bei einem anderen Anbieter Server und Benutzername.
    Die Anbieterliste `dav-providers/v1` aus `bespex/Data` ist angebunden (`crates/daylet-view/src/providers.rs`, Kopie in
    `crates/daylet-view/data/`, beim Start einmal von `main` geholt und im Datenordner behalten): Die Domain der Adresse
    wählt den Anbieter, er gibt Server, Benutzernamen und den Hinweis zum Anwendungspasswort vor; einen eigenen
