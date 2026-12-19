@@ -1,14 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The mark of the launcher icon (the sun rising over a line), for the status bar: one colour. -->
+<!-- The mark of the launcher icon (a ring with the sun rising over a line), for the status bar: one
+     colour, the ring a little thinner so the sun stays readable at 24 dp. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp"
     android:viewportWidth="24" android:viewportHeight="24">
-    <group android:scaleX="0.07" android:scaleY="0.07" android:translateX="-5.92" android:translateY="-5.08">
+    <group android:scaleX="0.07" android:scaleY="0.07" android:translateX="-5.92" android:translateY="-5.92">
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="30"
+            android:pathData="M106,256 A150,150 0 1 1 406,256 A150,150 0 1 1 106,256" />
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="34" android:strokeLineCap="round"
+            android:pathData="M166,300 H346" />
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="34" android:strokeLineCap="round"
+            android:pathData="M202,300 A54,54 0 0 1 310,300" />
         <path android:strokeColor="#FFFFFFFF" android:strokeWidth="30" android:strokeLineCap="round"
-            android:pathData="M120,322 H392" />
-        <path android:fillColor="#FFFFFFFF" android:strokeColor="#FFFFFFFF" android:strokeWidth="30" android:strokeLineCap="round"
-            android:pathData="M180,322 A76,76 0 0 1 332,322" />
-        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="30" android:strokeLineCap="round"
-            android:pathData="M361.7,261.0 L391.1,244.0 M317.0,216.3 L334.0,186.9 M256.0,200.0 L256.0,166.0 M195.0,216.3 L178.0,186.9 M150.3,261.0 L120.9,244.0" />
+            android:pathData="M332.2,256.0 L353.0,244.0 M300.0,223.8 L312.0,203.0 M256.0,212.0 L256.0,188.0 M212.0,223.8 L200.0,203.0 M179.8,256.0 L159.0,244.0" />
     </group>
 </vector>

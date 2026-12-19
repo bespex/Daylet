@@ -25,7 +25,7 @@ mitgelieferte Kopie erneuert `tools/update-data.sh`): Passwort im Schlüsselbund
 (für eine Taste des Desktops); unter X11 auch eine eigene Taste aus *Einstellungen* (`src-tauri/src/hotkey.rs`, nur auf
 diesem Rechner gespeichert). Es fehlen: Abgleich der Daylet-Listen, Theme, Suche, i18n.
 
-Icon: `src-tauri/icons/icon.svg` (aufgehende Sonne über einer Linie); die PNGs daraus mit
+Icon: `src-tauri/icons/icon.svg` (weißer Ring wie die Rahmen von Tasqlet und Maillet, darin die aufgehende Sonne über einer Linie); die PNGs daraus mit
 `convert -background none -density 400 icon.svg -resize NxN -depth 8 PNG32:…`. Das Android-Icon in
 `../android/app/src/main/res/` zeichnet dieselben Pfade.
 
