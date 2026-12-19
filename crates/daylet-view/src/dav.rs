@@ -190,7 +190,7 @@ fn open(account: &Account) -> Result<Opened, Error> {
 /// are left out), and the birthdays of all its address books. Strict: a calendar or address book
 /// that does not answer fails the read.
 pub fn read(account: &Account, from: NaiveDate, to: NaiveDate) -> Result<SourceData, Error> {
-    let (mut data, missed) = read_events(account, from, to, &mut Events::default())?;
+    let (mut data, missed) = read_events(account, from, to, &[], &mut Events::default())?;
     if let Some(m) = missed.into_iter().next() {
         return Err(m.error);
     }
@@ -248,12 +248,14 @@ struct Held {
 }
 
 /// The calendars with their events for the days `from` to `to`, without the contacts: what the day
-/// needs first. Calendars unchanged since `held` was read are not asked again; one that fails keeps
-/// what it held and is named in the second part.
+/// needs first. Only the `chosen` calendars (by address; empty: all) are asked for their events, the
+/// others are only listed. Calendars unchanged since `held` was read are not asked again; one that
+/// fails keeps what it held and is named in the second part.
 pub fn read_events(
     account: &Account,
     from: NaiveDate,
     to: NaiveDate,
+    chosen: &[String],
     held: &mut Events,
 ) -> Result<(SourceData, Vec<Missed>), Error> {
     let Opened {
@@ -273,6 +275,17 @@ pub fn read_events(
                 continue;
             }
             let address = c.url.to_string();
+            if !c.writable {
+                data.read_only.push(address.clone());
+            }
+            data.calendars.push(source_calendar(&c, account));
+            if !chosen.is_empty() && !chosen.contains(&address) {
+                // what it held stays, for when it counts again
+                if let Some(h) = held.known.remove(&address) {
+                    now.insert(address, h);
+                }
+                continue;
+            }
             let tag = tag(&c);
             let before = held.known.get(&address);
             let entries = match before {
@@ -316,11 +329,7 @@ pub fn read_events(
                 });
                 data.events.extend(events);
             }
-            now.insert(address.clone(), kept);
-            if !c.writable {
-                data.read_only.push(address);
-            }
-            data.calendars.push(source_calendar(&c, account));
+            now.insert(address, kept);
         }
     }
     held.known = now;

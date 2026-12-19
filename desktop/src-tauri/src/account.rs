@@ -271,7 +271,8 @@ pub fn follow(app: AppHandle) {
             changed(&app);
             // first the events, so the day shows them; then the contacts, only what changed
             let events = access_for(login, access).and_then(|a| {
-                let read = dav::read_events(&a, days.0, days.1, &mut held)?;
+                let chosen = app.state::<Data>().chosen_calendars();
+                let read = dav::read_events(&a, days.0, days.1, &chosen, &mut held)?;
                 Ok((a, read))
             });
             let mut st = state.lock();
@@ -537,6 +538,10 @@ pub fn calendars(app: AppHandle) -> CalendarsDto {
 pub fn choose_calendar(app: AppHandle, address: String, chosen: bool) -> Result<(), String> {
     app.state::<Data>().choose_calendar(&address, chosen)?;
     changed(&app);
+    // a calendar that counts again needs its events: they are not read while it does not count
+    if chosen {
+        read_again(app);
+    }
     Ok(())
 }
 

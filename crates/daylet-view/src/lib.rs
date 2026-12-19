@@ -444,6 +444,11 @@ impl Data {
         st.occurrences = std::mem::take(&mut Self::example(today).state().occurrences);
     }
 
+    /// The addresses of the calendars that count; empty: all of them.
+    pub fn chosen_calendars(&self) -> Vec<String> {
+        self.state().settings.calendars.clone()
+    }
+
     /// The calendars there are and whether each counts.
     pub fn calendars(&self) -> CalendarsDto {
         let st = self.state();

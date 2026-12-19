@@ -417,17 +417,18 @@ fn unchanged_calendars_keep_their_events() {
     };
     let mut held = Events::default();
 
-    let (data, missed) = read_events(&account, day(12, 1), day(12, 31), &mut held).unwrap();
+    let (data, missed) = read_events(&account, day(12, 1), day(12, 31), &[], &mut held).unwrap();
     assert!(missed.is_empty());
     assert_eq!(titles(&data), ["Zahnarzt"]);
     // unchanged: the same again
-    let (data, _) = read_events(&account, day(12, 1), day(12, 31), &mut held).unwrap();
+    let (data, _) = read_events(&account, day(12, 1), day(12, 31), &[], &mut held).unwrap();
     assert_eq!(titles(&data), ["Zahnarzt"]);
     // more days: asked again
     let (data, _) = read_events(
         &account,
         day(12, 1),
         NaiveDate::from_ymd_opt(2027, 3, 1).unwrap(),
+        &[],
         &mut held,
     )
     .unwrap();
@@ -440,6 +441,22 @@ fn unchanged_calendars_keep_their_events() {
         Kind::Calendar,
         &event("c", "Yoga", "20261220T180000"),
     );
-    let (data, _) = read_events(&account, day(12, 1), day(12, 31), &mut held).unwrap();
+    let (data, _) = read_events(&account, day(12, 1), day(12, 31), &[], &mut held).unwrap();
     assert_eq!(titles(&data), ["Yoga", "Zahnarzt"]);
+
+    // a calendar that does not count is listed, but not asked for its events
+    let other = client.make_calendar(&home, "Arbeit", &["VEVENT"]).unwrap();
+    put(
+        &client,
+        &other.url,
+        "d.ics",
+        Kind::Calendar,
+        &event("d", "Meeting", "20261221T090000"),
+    );
+    let only = [privat.url.to_string()];
+    let (data, _) = read_events(&account, day(12, 1), day(12, 31), &only, &mut held).unwrap();
+    assert_eq!(data.calendars.len(), 2);
+    assert_eq!(titles(&data), ["Yoga", "Zahnarzt"]);
+    let (data, _) = read_events(&account, day(12, 1), day(12, 31), &[], &mut held).unwrap();
+    assert_eq!(titles(&data), ["Meeting", "Yoga", "Zahnarzt"]);
 }
