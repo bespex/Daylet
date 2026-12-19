@@ -14,6 +14,7 @@
     intendPreparation,
     learnType,
     onEventsChanged,
+    onOpenDay,
     onShown,
     reach,
     togglePreparation,
@@ -28,6 +29,7 @@
   import EventSheet, { type SheetResume, type SheetStart } from "./lib/ui/EventSheet.svelte";
   import ConnectionsView from "./lib/ui/ConnectionsView.svelte";
   import TypesView from "./lib/ui/TypesView.svelte";
+  import SettingsView from "./lib/ui/SettingsView.svelte";
 
   type View = "day" | "week" | "search" | "connections" | "settings" | "types";
   const PAGES: Record<string, string> = {
@@ -61,13 +63,19 @@
     return d.getHours() * 60 + d.getMinutes();
   }
 
+  /** Only the last load counts: a day asked for later must not be overwritten by an earlier answer. */
+  let loads = 0;
+
   async function load(): Promise<void> {
+    const mine = ++loads;
     if (selected) void reach(selected);
     try {
-      [day, connection] = await Promise.all([getDay(selected), getConnection()]);
+      const [d, c] = await Promise.all([getDay(selected), getConnection()]);
+      if (mine !== loads) return;
+      [day, connection] = [d, c];
       error = "";
     } catch (e) {
-      error = String(e);
+      if (mine === loads) error = String(e);
     }
   }
 
@@ -228,6 +236,19 @@
   onMount(() => {
     void load();
     void onEventsChanged(() => void load());
+    // a click on a reminder: its day, the event in view
+    void onOpenDay(async (date, uid) => {
+      sheet = null;
+      view = "day";
+      menuOpen = false;
+      choosing = false;
+      selected = date;
+      await load();
+      const row = document.querySelector<HTMLElement>(`[data-uid="${CSS.escape(uid)}"]`);
+      row?.scrollIntoView({ block: "center" });
+      row?.classList.add("flash");
+      setTimeout(() => row?.classList.remove("flash"), 1600);
+    });
     void onShown(() => {
       // Each time the popover opens: today, fresh.
       if (!(view === "connections" && connecting)) {
@@ -304,7 +325,7 @@
           Verbindungen<span class="meta">Kalender, Kontakte</span>
         </button>
         <button role="menuitem" onclick={() => open("settings")}>
-          Einstellungen<span class="meta">Darstellung, Start</span>
+          Einstellungen<span class="meta">Erinnerungen, Start</span>
         </button>
         <button role="menuitem" onclick={() => open("types")}>
           Typen &amp; Katalog<span class="meta">Vorbereitungen je Art</span>
@@ -332,14 +353,7 @@
       <ConnectionsView {connection} bind:editing={connecting} onchange={load} />
     </main>
   {:else if view === "settings"}
-    <main class="scroll">
-      <section class="page">
-        <h2 class="zone"><span>Darstellung und Start</span><span class="scope">nur hier</span></h2>
-        <p class="empty">Farbthema und Autostart folgen. Bis dahin: das Kit-Thema „Düne“.</p>
-        <h2 class="zone"><span>Anzeige</span><span class="scope shared">alle Geräte</span></h2>
-        <p>Sonne zählt von 7 bis 22 Uhr.</p>
-      </section>
-    </main>
+    <main class="scroll"><SettingsView /></main>
   {:else if day && view === "week"}
     <SunBand {day} {nowMinutes} week onselect={select} onstep={step} onweek={() => (view = "day")} />
     <main class="scroll flush">
@@ -551,24 +565,6 @@
     color: var(--sx-ink-3);
     font-size: 12px;
   }
-  .page p {
-    margin: 0 0 16px;
-  }
-  .scope {
-    font-size: 10px;
-    font-weight: 600;
-    letter-spacing: 0;
-    text-transform: none;
-    padding: 1px 7px;
-    border-radius: 999px;
-    color: var(--sx-ink-3);
-    border: 1px solid var(--sx-line);
-  }
-  .scope.shared {
-    color: var(--sx-accent-ink);
-    background: var(--sx-accent-soft);
-    border-color: transparent;
-  }
   .toast {
     position: absolute;
     left: 50%;
@@ -601,16 +597,6 @@
   }
   .flush {
     padding: 0;
-  }
-  .zone {
-    display: flex;
-    justify-content: space-between;
-    margin: 0 0 6px;
-    font-size: 11px;
-    font-weight: 800;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--sx-ink-2);
   }
   .search {
     width: 100%;

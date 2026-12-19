@@ -35,6 +35,7 @@
     deleteEvent,
     getEvent,
     getEventPreparations,
+    getNotifySettings,
     getOffer,
     getPlaceOffers,
     getRoom,
@@ -48,7 +49,17 @@
     undoEvent,
     wholeSeriesPossible,
   } from "../backend";
-  import type { EventDetail, EventPrep, EventTime, Offer, PlaceOffers, Room, Target, TimeChange } from "../types";
+  import type {
+    NotifySettings,
+    EventDetail,
+    EventPrep,
+    EventTime,
+    Offer,
+    PlaceOffers,
+    Room,
+    Target,
+    TimeChange,
+  } from "../types";
   import {
     argb,
     before,
@@ -58,6 +69,7 @@
     fit,
     length,
     longDay,
+    noticeDay,
     placeSource,
     repeats,
     rule as ruleName,
@@ -135,6 +147,8 @@
   let rule = $state<string | null>(null);
   let target = $state<string | null>(null);
   let targets = $state<Target[]>([]);
+  /** The general reminders, to say what "wie üblich" is. */
+  let usual = $state<NotifySettings | null>(null);
   let offer = $state<Offer | null>(null);
   let offerTaken = $state(false);
 
@@ -217,6 +231,11 @@
     picking = null;
     way = [...way, s];
     if (s === "edit" && fresh) void loadTargets();
+    if (s === "edit" && !usual)
+      void getNotifySettings().then(
+        (n) => (usual = n),
+        () => {},
+      );
     void tick().then(() => card?.querySelector<HTMLElement>("[data-first]")?.focus());
   }
 
@@ -514,7 +533,12 @@
   }
 
   function reminderName(m: number | null): string {
-    if (m === null) return "wie üblich";
+    if (m === null) {
+      if (!usual) return "wie üblich";
+      const r = t.allDay ? usual.allDay : null;
+      const said = r ? (r.on === "never" ? "nie" : `${noticeDay(r.on)}, ${r.at}`) : before(usual.timed);
+      return `wie üblich (${said})`;
+    }
     return t.allDay ? beforeDay(m) : before(m);
   }
 
@@ -938,7 +962,7 @@
           >
             {#each t.allDay ? ALL_DAY : TIMED as m (m)}
               <option value={m === null ? "" : String(m)}>
-                {m === null ? "Erinnerung wie üblich" : reminderName(m)}
+                {m === null ? `Erinnerung ${reminderName(null)}` : reminderName(m)}
               </option>
             {/each}
             {#if next.reminders.length > 0 && !(t.allDay ? ALL_DAY : TIMED).includes(next.reminders[0])}

@@ -852,6 +852,7 @@ dependencies = [
  "daylet-dav",
  "daylet-view",
  "dirs",
+ "futures-util",
  "gtk",
  "keyring",
  "ksni",
@@ -860,6 +861,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tempfile",
+ "tokio",
  "x11rb",
  "zbus 5.19.0",
 ]

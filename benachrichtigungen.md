@@ -1,6 +1,6 @@
 # Daylet – Konzept Benachrichtigungen
 
-Stand: 2026-12-18 · Status: freigegeben, Etappe N1 gebaut (Erinnerungen an Termine am Handy) · Grundlage: [app-beschreibung.md](app-beschreibung.md),
+Stand: 2026-12-19 · Status: freigegeben, Etappe N1 gebaut (Erinnerungen an Termine am Handy), N4 und N5 am Desktop gebaut · Grundlage: [app-beschreibung.md](app-beschreibung.md),
 [umsetzung.md](umsetzung.md)
 
 Anlass (entschieden 2026-12-18): Daylet soll die Kalender-App ersetzen. Dann muss es auch an Termine
@@ -145,6 +145,18 @@ keine Vorgaben je Kalender oder Typ.
 
 Daylet läuft im Tray und stellt sich selbst den Zeitgeber; angezeigt wird über die Benachrichtigungen des
 Systems. Ist Daylet beendet, kommt nichts. Nach dem Aufwachen wird nachgeholt wie am Handy.
+
+Gebaut (`desktop/src-tauri/src/reminders.rs`):
+
+- Gezeigt wird über `org.freedesktop.Notifications` direkt (zbus), nicht über `notify-rust`: So steht je Termin eine
+  Meldung, die sich ersetzen und wieder wegnehmen lässt, und ein einziger Hörer nimmt alle Knöpfe an.
+- Der Zeitgeber schaut zum nächsten Zeitpunkt, mindestens jede Minute; so wird nach dem Aufwachen nachgeholt.
+  Nach jedem Lesen des Kontos und jeder Änderung der Einstellungen schaut er sofort.
+- Eine Meldung bleibt stehen, bis der Termin vorbei ist; danach nimmt Daylet sie weg. Neu gesendet wird sie nur,
+  wenn sich ihr Text ändert, sonst springt sie auf manchem Desktop jedes Mal wieder auf.
+- Knöpfe: *Anzeigen* (öffnet das Popover auf dem Tag, der Termin leuchtet kurz auf), *Später*, *Route*; steht ein Link
+  im Ort, *Link öffnen* (Videokonferenz). *Erledigt* für Vorbereitungen folgt mit N2.
+- Aus, bis man es unter *Einstellungen* einschaltet (`Data::notify_off_until_chosen`); dort auch *Testmeldung*.
 
 ## 6. Grenzen
 

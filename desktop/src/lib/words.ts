@@ -381,3 +381,8 @@ export function fit(t: EventTime, clashes: string[], today: string, now: string)
 export function placeSource(contact: string | null): string {
   return contact ? `${contact}, aus dem Adressbuch` : "wie schon einmal";
 }
+
+/** "am Vorabend", "am Tag", "nie" */
+export function noticeDay(on: string): string {
+  return on === "eve" ? "am Vorabend" : on === "day" ? "am Tag" : "nie";
+}

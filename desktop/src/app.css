@@ -40,6 +40,14 @@ body {
 
 #app {
   height: 100%;
+  /* an app, not a page: text is chosen only where it is meant to be copied */
+  user-select: none;
+}
+
+input,
+textarea,
+.selectable {
+  user-select: text;
 }
 
 button {

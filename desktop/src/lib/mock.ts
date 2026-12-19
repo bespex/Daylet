@@ -13,6 +13,7 @@ import type {
   EventPrep,
   EventTime,
   EventType,
+  NotifySettings,
   Offer,
   PlaceOffers,
   Problem,
@@ -858,4 +859,32 @@ export function placeOffers(title: string): PlaceOffers | null {
     };
   if (t.includes("lea")) return { offers: [{ place: "Lindenweg 4, 28205 Bremen", contact: "Lea Meier" }], sure: true };
   return null;
+}
+
+let notify: NotifySettings = {
+  enabled: false,
+  timed: 15,
+  allDay: { on: "eve", at: "18:00" },
+  birthday: { on: "day", at: "09:00" },
+};
+let startAtLogin = false;
+
+export function notifySettings(): NotifySettings {
+  return structuredClone(notify);
+}
+
+export function setNotifySettings(n: NotifySettings): void {
+  notify = { ...structuredClone(n), enabled: notify.enabled };
+}
+
+export function notifyHere(on: boolean): void {
+  notify.enabled = on;
+}
+
+export function autostart(): boolean {
+  return startAtLogin;
+}
+
+export function setAutostart(on: boolean): void {
+  startAtLogin = on;
 }

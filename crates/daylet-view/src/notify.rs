@@ -13,6 +13,8 @@ use crate::{Data, Events, SlotDto, State};
 
 const LOG: &str = "notify.log";
 const OFF: &str = "notify.off";
+/// The user has switched reminders on this device on or off once.
+const CHOSEN: &str = "notify.chosen";
 const TIME: &str = "%Y-%m-%dT%H:%M:%S";
 
 #[derive(Serialize, Deserialize, Default)]
@@ -119,10 +121,24 @@ impl Data {
         let Some(store) = &st.store else {
             return Err("without stored data there are no reminders".into());
         };
+        store.set_meta(CHOSEN, "1")?;
         if on {
             st.save_notice_log(NoticeLog::default())?;
             store.delete_meta(OFF)?;
         } else {
+            store.set_meta(OFF, "1")?;
+        }
+        Ok(())
+    }
+
+    /// Reminders stay off on this device until they are switched on (the desktop,
+    /// `benachrichtigungen.md` §8); once chosen, the choice stays.
+    pub fn notify_off_until_chosen(&self) -> Result<(), String> {
+        let st = self.state();
+        let Some(store) = &st.store else {
+            return Ok(());
+        };
+        if store.meta(CHOSEN)?.is_none() {
             store.set_meta(OFF, "1")?;
         }
         Ok(())
@@ -320,6 +336,18 @@ mod tests {
         // a calendar that no longer counts is quiet
         data.choose_calendar("b", false).unwrap();
         assert!(data.notifications(at(14, 1)).unwrap().notices.is_empty());
+    }
+
+    #[test]
+    fn the_desktop_is_quiet_until_switched_on() {
+        let data = phone();
+        data.notify_off_until_chosen().unwrap();
+        assert!(!data.notify_settings().unwrap().enabled);
+        assert!(data.notifications(at(14, 0)).unwrap().notices.is_empty());
+        data.notify_on_device(true).unwrap();
+        // the next start leaves the choice as it is
+        data.notify_off_until_chosen().unwrap();
+        assert!(data.notify_settings().unwrap().enabled);
     }
 
     #[test]

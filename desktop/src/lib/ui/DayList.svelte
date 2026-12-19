@@ -160,7 +160,7 @@
   {#each day.agenda as a, i (i)}
     {@const ev = { uid: a.uid ?? "", date: day.date, title: a.title, calendar: a.calendar ?? null, slot: a.slot }}
     {@const text = below(a, day.today)}
-    <div class="event" class:past={a.past}>
+    <div class="event" class:past={a.past} data-uid={a.uid}>
       <button
         class="event-row"
         class:inert={!onopen}
@@ -226,7 +226,7 @@
   {#each day.ahead as g (g.uid + g.date)}
     {@const ev = { uid: g.uid, date: g.date, title: g.title, calendar: g.calendar ?? null, slot: g.slot }}
     <article class="group" class:clear={g.open === 0}>
-      <div class="event">
+      <div class="event" data-uid={g.uid}>
         <button
           class="event-row"
           title={onopen ? "Termin ansehen" : `Zu ${dayAndMonth(g.date, day.today)}`}
@@ -448,5 +448,17 @@
   .status:hover {
     color: var(--sx-ink);
     text-decoration: underline;
+  }
+  :global(.event.flash) {
+    border-radius: var(--sx-radius-m);
+    animation: flash 1.6s ease-out;
+  }
+  @keyframes flash {
+    from {
+      background: var(--sx-accent-soft);
+    }
+    to {
+      background: transparent;
+    }
   }
 </style>

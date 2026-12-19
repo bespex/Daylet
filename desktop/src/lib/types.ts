@@ -245,3 +245,19 @@ export interface PlaceOffers {
   /** The first one stands out; otherwise the user chooses. */
   sure: boolean;
 }
+
+/** Eve, the day itself or never, and the time (`HH:MM`). */
+export interface DayRule {
+  on: "eve" | "day" | "never";
+  at: string;
+}
+
+/** *Einstellungen → Benachrichtigungen* (daylet_view::notify::NotifyDto). */
+export interface NotifySettings {
+  /** On this machine. */
+  enabled: boolean;
+  /** Minutes before an event with a time; null: none. */
+  timed: number | null;
+  allDay: DayRule;
+  birthday: DayRule;
+}

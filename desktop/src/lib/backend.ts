@@ -10,6 +10,7 @@ import type {
   EventDetail,
   EventPrep,
   EventTime,
+  NotifySettings,
   Offer,
   PlaceOffers,
   Room,
@@ -205,6 +206,42 @@ export function deleteEvent(
 /** Take the last change of an event back. */
 export function undoEvent(): Promise<void> {
   return inTauri ? call("undo_event") : mock.undoEvent();
+}
+
+/** The reminders: on this machine, and the general times for all devices. */
+export function getNotifySettings(): Promise<NotifySettings> {
+  return inTauri ? call<NotifySettings>("notify_settings") : Promise.resolve(mock.notifySettings());
+}
+
+/** The general times of the reminders, for all devices (`enabled` is not looked at). */
+export function setNotifySettings(settings: NotifySettings): Promise<void> {
+  return inTauri ? call("set_notify_settings", { settings }) : Promise.resolve(mock.setNotifySettings(settings));
+}
+
+/** Reminders on this machine on or off. */
+export function notifyHere(on: boolean): Promise<void> {
+  return inTauri ? call("notify_here", { on }) : Promise.resolve(mock.notifyHere(on));
+}
+
+/** *Testmeldung senden*. */
+export function notifyTest(): Promise<void> {
+  return inTauri ? call("notify_test") : Promise.resolve();
+}
+
+/** Whether Daylet starts at login. */
+export function getAutostart(): Promise<boolean> {
+  return inTauri ? call<boolean>("autostart") : Promise.resolve(mock.autostart());
+}
+
+export function setAutostart(on: boolean): Promise<void> {
+  return inTauri ? call("set_autostart", { on }) : Promise.resolve(mock.setAutostart(on));
+}
+
+/** A click on a reminder: its day, with the event in view. */
+export async function onOpenDay(fn: (date: string, uid: string) => void): Promise<void> {
+  if (!inTauri) return;
+  const { listen } = await import("@tauri-apps/api/event");
+  await listen<{ date: string; uid: string }>("open-day", (e) => fn(e.payload.date, e.payload.uid));
 }
 
 /** Hide the popover (Esc on the main view). */

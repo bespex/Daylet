@@ -6,10 +6,13 @@
 //! `daylet-store` ([`data_dir`]). Single instance, `--toggle`, settings and i18n follow.
 
 mod account;
+mod autostart;
 mod events;
 mod places;
 mod platform;
 mod popover;
+mod reminders;
+mod settings;
 mod tray;
 mod view;
 
@@ -19,7 +22,7 @@ use chrono::Local;
 use tauri::RunEvent;
 
 /// Environment variable that overrides the data folder (development, tests).
-const DATA_DIR_ENV: &str = "DAYLET_DATA_DIR";
+pub(crate) const DATA_DIR_ENV: &str = "DAYLET_DATA_DIR";
 
 /// The data folder: `$DAYLET_DATA_DIR` if set, else `daylet` in the XDG data folder
 /// (`~/.local/share/daylet`).
@@ -54,6 +57,7 @@ pub fn run() {
         .manage(account)
         .manage(events::Undo::default())
         .manage(places::Places::default())
+        .manage(reminders::Reminders::default())
         .invoke_handler(tauri::generate_handler![
             view::day,
             view::month,
@@ -83,6 +87,12 @@ pub fn run() {
             events::whole_series,
             events::open_place,
             places::place_offers,
+            settings::notify_settings,
+            settings::set_notify_settings,
+            settings::notify_here,
+            settings::notify_test,
+            settings::autostart,
+            settings::set_autostart,
             account::reach,
             account::calendars,
             account::choose_calendar,
@@ -94,6 +104,7 @@ pub fn run() {
             popover::setup(&handle);
             tray::start(&handle);
             account::follow(handle.clone());
+            reminders::start(&handle);
             // `daylet --show` opens the popover at once (handy while developing).
             if std::env::args().any(|a| a == "--show") {
                 popover::show(&handle, None);

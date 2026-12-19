@@ -1,0 +1,249 @@
+<script lang="ts">
+  // *Einstellungen* (benachrichtigungen.md §3, app-beschreibung.md §8), as the phone's pages
+  // *Benachrichtigungen* and *Darstellung* on one page, since the desktop has the room: reminders on
+  // this machine, the general times for all devices, the start at login, how the day is drawn.
+  import { onMount } from "svelte";
+  import { getAutostart, getNotifySettings, notifyHere, notifyTest, setAutostart, setNotifySettings } from "../backend";
+  import type { DayRule, NotifySettings } from "../types";
+  import { before, noticeDay } from "../words";
+  import TimeField from "./TimeField.svelte";
+
+  /** The steps before an appointment, in minutes; null is none. */
+  const STEPS: (number | null)[] = [null, 0, 5, 10, 15, 30, 60, 120, 1440];
+
+  let notify = $state<NotifySettings | null>(null);
+  let autostart = $state(false);
+  let problem = $state("");
+  let tested = $state(false);
+
+  onMount(async () => {
+    try {
+      [notify, autostart] = await Promise.all([getNotifySettings(), getAutostart()]);
+    } catch (e) {
+      problem = String(e);
+    }
+  });
+
+  async function attempt(work: () => Promise<void>): Promise<void> {
+    problem = "";
+    try {
+      await work();
+      notify = await getNotifySettings();
+    } catch (e) {
+      problem = String(e);
+    }
+  }
+
+  function here(on: boolean): Promise<void> {
+    return attempt(() => notifyHere(on));
+  }
+
+  function change(next: NotifySettings): Promise<void> {
+    notify = next;
+    return attempt(() => setNotifySettings(next));
+  }
+
+  /** Changing the day brings its usual time. */
+  function ruleOn(rule: DayRule, on: DayRule["on"]): DayRule {
+    if (on === rule.on) return rule;
+    return { on, at: on === "eve" ? "18:00" : on === "day" ? "09:00" : rule.at };
+  }
+
+  async function start(on: boolean): Promise<void> {
+    problem = "";
+    try {
+      await setAutostart(on);
+      autostart = on;
+    } catch (e) {
+      problem = String(e);
+    }
+  }
+
+  async function test(): Promise<void> {
+    await attempt(notifyTest);
+    tested = true;
+  }
+</script>
+
+{#snippet dayRule(label: string, rule: DayRule, set: (r: DayRule) => void)}
+  <div class="row">
+    <span class="label">{label}</span>
+    <select
+      value={rule.on}
+      aria-label={label}
+      onchange={(e) => set(ruleOn(rule, (e.target as HTMLSelectElement).value as DayRule["on"]))}
+    >
+      {#each ["eve", "day", "never"] as on (on)}<option value={on}>{noticeDay(on)}</option>{/each}
+    </select>
+    {#if rule.on !== "never"}
+      <TimeField value={rule.at} label={`${label}, Uhrzeit`} onpick={(at) => set({ ...rule, at })} />
+    {/if}
+  </div>
+{/snippet}
+
+<section class="page">
+  <h2 class="zone"><span>Dieser Rechner</span><span class="scope">nur hier</span></h2>
+  {#if notify}
+    <label class="row switch-row">
+      <span class="label">Auf diesem Rechner erinnern</span>
+      <input type="checkbox" class="switch" checked={notify.enabled} onchange={(e) => here(e.currentTarget.checked)} />
+    </label>
+    {#if notify.enabled}
+      <div class="row">
+        <span class="label">Testmeldung</span>
+        <button class="plain" onclick={test}>{tested ? "Noch einmal senden" : "Senden"}</button>
+      </div>
+      <p class="quiet">
+        Daylet meldet, solange es im Tray läuft; nach dem Aufwachen holt es nach, was noch nicht vorbei ist. Erinnert
+        deine bisherige Kalender-App weiter, kommt alles doppelt. Schalte es dort ab.
+      </p>
+    {:else}
+      <p class="quiet">Aus, bis du es einschaltest. Das Handy erinnert unabhängig davon.</p>
+    {/if}
+  {/if}
+  <label class="row switch-row">
+    <span class="label">Beim Anmelden starten</span>
+    <input type="checkbox" class="switch" checked={autostart} onchange={(e) => start(e.currentTarget.checked)} />
+  </label>
+  <div class="row">
+    <span class="label">Hell oder dunkel</span>
+    <span class="value">wie das System</span>
+  </div>
+</section>
+
+{#if notify?.enabled}
+  {@const n = notify}
+  <section class="page">
+    <h2 class="zone"><span>Erinnerungen</span><span class="scope shared">alle Geräte</span></h2>
+    <div class="row">
+      <span class="label">Termine mit Uhrzeit</span>
+      <select
+        aria-label="Termine mit Uhrzeit"
+        value={n.timed === null ? "" : String(n.timed)}
+        onchange={(e) => {
+          const v = (e.target as HTMLSelectElement).value;
+          void change({ ...n, timed: v === "" ? null : Number(v) });
+        }}
+      >
+        {#each STEPS as m (m)}<option value={m === null ? "" : String(m)}>{before(m)}</option>{/each}
+      </select>
+    </div>
+    {@render dayRule("Ganztägige Termine", n.allDay, (allDay) => change({ ...n, allDay }))}
+    {@render dayRule("Geburtstage", n.birthday, (birthday) => change({ ...n, birthday }))}
+    <p class="quiet">Steht am Termin selbst eine Erinnerung, gilt diese.</p>
+  </section>
+{/if}
+
+<section class="page">
+  <h2 class="zone"><span>Anzeige</span><span class="scope shared">alle Geräte</span></h2>
+  <p>Sonne zählt von 7 bis 22 Uhr.</p>
+</section>
+
+{#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+
+<style>
+  .page {
+    display: flex;
+    flex-direction: column;
+  }
+  .zone {
+    display: flex;
+    justify-content: space-between;
+    margin: 0 0 6px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--sx-ink-2);
+  }
+  .scope {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+    padding: 1px 7px;
+    border-radius: 999px;
+    color: var(--sx-ink-3);
+    border: 1px solid var(--sx-line);
+  }
+  .scope.shared {
+    color: var(--sx-accent-ink);
+    background: var(--sx-accent-soft);
+    border-color: transparent;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 40px;
+    border-bottom: 1px solid var(--sx-line);
+  }
+  .label {
+    flex: 1;
+  }
+  .value {
+    color: var(--sx-ink-2);
+  }
+  .switch-row {
+    cursor: pointer;
+  }
+  select {
+    padding: 5px 8px;
+    border: 1px solid var(--sx-line);
+    border-radius: var(--sx-radius-m);
+    background: var(--sx-field);
+    color: var(--sx-ink);
+    font: inherit;
+  }
+  .plain {
+    padding: 5px 12px;
+    border: 1px solid var(--sx-line);
+    border-radius: var(--sx-radius-m);
+    background: var(--sx-raised);
+    color: var(--sx-ink);
+    font: inherit;
+    cursor: pointer;
+  }
+  .plain:hover {
+    background: var(--sx-hover);
+  }
+  p {
+    margin: 8px 0 0;
+    line-height: 1.5;
+  }
+  .quiet {
+    font-size: 12px;
+    color: var(--sx-ink-3);
+  }
+  .problem {
+    color: var(--sx-danger);
+  }
+  .switch {
+    appearance: none;
+    position: relative;
+    width: 40px;
+    height: 22px;
+    margin: 0;
+    border-radius: 999px;
+    background: var(--sx-line);
+    cursor: pointer;
+  }
+  .switch::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--sx-line-strong);
+    transition: left 0.15s;
+  }
+  .switch:checked {
+    background: var(--sx-accent);
+  }
+  .switch:checked::after {
+    left: 21px;
+    background: var(--sx-on-accent, var(--sx-bg));
+  }
+</style>

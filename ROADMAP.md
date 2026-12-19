@@ -96,16 +96,9 @@ Prüfung: Tests im Kern für jede Ebene der Rangfolge.
 
 ## E8: Erinnerungen am Desktop
 
-Status: offen
+Status: erledigt
 
-Ziel: Auch der Desktop erinnert an Termine, wenn man es einschaltet, und lässt sich einstellen wie das Handy.
-
-Voraussetzung: E3, E5
-
-- [ ] T32 Desktop: Einstellungen wie am Handy (Benachrichtigungen, Darstellung, Start)
-- [ ] T17 Desktop: an Termine erinnern
-
-Prüfung: Meldung aus dem Tray, Nachholen nach dem Aufwachen.
+Ergebnis: Der Desktop erinnert über die Meldungen des Systems, wenn man es einschaltet, holt nach dem Aufwachen nach und hat Einstellungen wie das Handy, dazu den Start beim Anmelden.
 
 ## E9: Termine anlegen und bearbeiten am Handy
 

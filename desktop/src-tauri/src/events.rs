@@ -133,6 +133,11 @@ pub fn open_place(place: String) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// The place holds a web link (a video call): *Öffnen* instead of *Route*.
+pub fn place_is_link(place: &str) -> bool {
+    place.contains("https://") || place.contains("http://")
+}
+
 /// The web page for a place: the link in it, else a search on OpenStreetMap.
 fn place_target(place: &str) -> Option<Url> {
     let place = place.trim();

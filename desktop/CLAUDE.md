@@ -8,8 +8,7 @@ Logo, Datum im Kopf (Klick öffnet den Monat, `MonthPicker.svelte`), Sonnenband 
 (`WeekStrip.svelte`, große ‹ ›, Mausrad blättert die Woche), *Heute* und *Voraus*, Wochenliste (Klick auf die KW, `W`),
 Tasten ←/→ Tag, Bild ↑/↓ Woche, `T` heute, `M` Monat; der Tag wie am Handy (`DayList.svelte`: Ende und Ort unter
 dem Termin, Vorbereitungen darunter), Aktionen beim Überfahren und im Menü der rechten Maustaste (`ContextMenu.svelte`),
-Vorschlagskarte, Vorbereitung ergänzen und als Typ merken, Menü mit drei Seiten (Einstellungen noch
-Platzhalter); Termine im Blatt ansehen, verschieben, bearbeiten, anlegen und löschen (`EventSheet.svelte`,
+Vorschlagskarte, Vorbereitung ergänzen und als Typ merken, Menü mit drei Seiten; Termine im Blatt ansehen, verschieben, bearbeiten, anlegen und löschen (`EventSheet.svelte`,
 `PlaceBar.svelte`, `TimeField.svelte`; Bedienung in `../benutzerfuehrung.md#desktop`), geschrieben über CalDAV
 (`src-tauri/src/events.rs`, das Objekt ändert `daylet_view::ics`), Ortsvorschlag aus zwei Jahren Terminen und den
 Adressen des Adressbuchs (`src-tauri/src/places.rs`, gelesen beim ersten Blatt, sechs Stunden behalten); Daten aus dem Kern (`../crates/daylet-view`,
@@ -19,7 +18,9 @@ danach Ereignis `events-changed`). Eingerichtet wird es unter *Verbindungen* (`s
 `ConnectionsView.svelte`): Passwort im Schlüsselbund (Dienst `eu.spex.daylet`), Adresse und Benutzer in
 `account.json` neben der Datenbank. Zum Entwickeln gehen auch `DAYLET_DAV_ADDRESS`, `DAYLET_DAV_USER`,
 `DAYLET_DAV_PASSWORD` (dann fest vorgegeben). Ohne Konto Beispieldaten. Daylets eigene Daten (Vorbereitungen, Typen, ignorierte Vorschläge) liegen in
-`../crates/daylet-store`, Datei `~/.local/share/daylet/daylet.db` (anderer Ordner: `DAYLET_DATA_DIR`). Es fehlen: Erinnerungen, Abgleich der Daylet-Listen, Einzelinstanz und `--toggle`, Theme, Suche,
+`../crates/daylet-store`, Datei `~/.local/share/daylet/daylet.db` (anderer Ordner: `DAYLET_DATA_DIR`). Erinnerungen über die Meldungen des Systems (`src-tauri/src/reminders.rs`, aus, bis man sie einschaltet) und
+*Einstellungen* (`SettingsView.svelte`: Erinnerungen, Start beim Anmelden über `src-tauri/src/autostart.rs`). Es fehlen:
+Abgleich der Daylet-Listen, Einzelinstanz und `--toggle`, Theme, Suche,
 i18n.
 
 Icon: `src-tauri/icons/icon.svg` (aufgehende Sonne über einer Linie); die PNGs daraus mit
@@ -29,7 +30,8 @@ Icon: `src-tauri/icons/icon.svg` (aufgehende Sonne über einer Linie); die PNGs 
 Prüfen ohne die eigene Sitzung anzufassen: `Xvfb` und `dbus-run-session` mit eigenem `HOME`, `XDG_RUNTIME_DIR`,
 `DAYLET_DATA_DIR` und `gnome-keyring-daemon --unlock`, dazu ein Radicale (`pipx run --spec radicale radicale`).
 Bedienen lässt sich das Popover dort mit `xdotool` (Fenster `--onlyvisible --name '^Daylet$'`), Bilder mit
-`import -window`. Der Debug-Build lädt die Oberfläche von `npm run dev`.
+`import -window`. Der Debug-Build lädt die Oberfläche von `npm run dev`. Ohne Benachrichtigungsdienst auf dem
+virtuellen Bildschirm hilft ein kleiner Dienst über Gio (Python), der `Notify` mitschreibt.
 
 `@tauri-apps/api` bleibt auf derselben Nebenversion wie die Tauri-Crates, sonst bricht `tauri build` ab.
 

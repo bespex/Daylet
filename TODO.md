@@ -1,6 +1,6 @@
 # TODO
 
-<!-- Nächste Kennungen: T36, I10. -->
+<!-- Nächste Kennungen: T37, I10. -->
 
 ## Offene Punkte
 <!-- Fragestellungen, offene Entscheidungen, notwendige Abklärungen -->
@@ -20,6 +20,10 @@
     Heißt der Benutzer nicht wie seine Adresse, gilt eine Einladung als eigener Termin. Nach einer Änderung über
     das Blatt fehlt die Erkennung abgesagter Termine bis zum nächsten Lesen des Kontos.
   - Zu klären: die Adresse aus `calendar-user-address-set` des Servers lesen oder in *Verbindungen* angeben lassen.
+
+- [ ] T36 Soll sich der Rahmen der Sonne (heute fest 7 bis 22 Uhr) einstellen lassen?
+  - Warum: Die Aufgabe für die Einstellungen am Desktop nannte ihn; das Handy zeigt ihn nur an. Der Desktop zeigt ihn
+    deshalb vorerst auch nur an. Einstellbar bräuchte er eine Einstellung im Kern, für alle Geräte.
 
 ## Aufgaben
 - [ ] T8 Abgleich der Daylet-Sammlung
@@ -45,10 +49,6 @@
 - [ ] T16 Erinnerungen je Kalender und je Typ, Tagesüberblick
   - Fertig, wenn: die Rangfolge aus dem Konzept gilt und im Kern für jede Ebene geprüft ist.
   - Siehe: benachrichtigungen.md#3-was-man-einstellen-kann
-- [ ] T17 Desktop: an Termine erinnern
-  - Fertig, wenn: Meldungen aus dem Tray kommen (aus, bis man sie einschaltet), Erinnerungen der Termine über CalDAV
-    gelesen und nach dem Aufwachen nachgeholt werden.
-  - Siehe: benachrichtigungen.md#desktop
 - [ ] T21 Android: Blatt einer Vorbereitung
   - Warum: Ein Tipp auf eine Vorbereitung soll sie zeigen wie einen Termin; heute lässt sie sich nur abhaken.
   - Fertig, wenn: Vorlauf, *Für heute vornehmen*, *Termin ansehen* und *Entfernen* mit Rückgängig dort gehen.
@@ -61,10 +61,6 @@
   - [ ] Tipp auf einen Tag zeigt seine Termine, mit *Tag öffnen* und *Termin hier*.
   - [ ] Umschalten auf einen kompakten Monat: Punkte je Termin, darunter der gewählte Tag.
   - Siehe: app-beschreibung.md#android (zu klären: ob das Datum oben dann auch dorthin führt)
-- [ ] T32 Desktop: Einstellungen wie am Handy (Benachrichtigungen, Darstellung, Start)
-  - Warum: Die Seite *Einstellungen* ist am Desktop noch ein Platzhalter.
-  - Fertig, wenn: Erinnerungen (alle Geräte), Rahmen der Sonne und *Beim Anmelden starten* sich dort einstellen lassen.
-
 ## Ideen
 <!-- Entwürfe. Nicht ohne ausdrückliche Freigabe umsetzen. -->
 - I2 Termin aus einer Frei-Zeile anlegen

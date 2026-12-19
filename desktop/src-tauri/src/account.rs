@@ -233,6 +233,7 @@ fn read_now_stamp() -> Option<(NaiveDate, String)> {
 fn changed(app: &AppHandle) {
     let _ = app.emit("events-changed", ());
     crate::tray::refresh(app);
+    crate::reminders::wake(app);
 }
 
 /// Reads the account, again and again, as long as the app runs.
