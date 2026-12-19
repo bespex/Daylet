@@ -5,7 +5,7 @@
 //! - X11: next to the tray icon, above it if the panel is at the bottom, below it otherwise.
 //! - Wayland: compositors ignore positions; Daylet asks for the top right corner of the screen
 //!   under the mouse and the compositor decides.
-//! - Losing the focus hides it. A click on the tray icon first takes the focus away, so a click
+//! - Losing the focus hides it, except to a drop-down list of its own (X11). A click on the tray icon first takes the focus away, so a click
 //!   right after hiding does not show it again.
 
 use std::sync::Mutex;
@@ -18,6 +18,8 @@ pub const LABEL: &str = "popover";
 const MARGIN: i32 = 8;
 /// Events within this time after showing or hiding belong to that same click.
 const SAME_CLICK: Duration = Duration::from_millis(400);
+/// How long after losing the focus the popover looks where it went.
+const BLUR_SETTLE: Duration = Duration::from_millis(120);
 /// Size of the popover: one column (app-beschreibung.md §7).
 const WIDTH: f64 = 600.0;
 const HEIGHT: f64 = 680.0;
@@ -49,11 +51,26 @@ pub fn setup(app: &AppHandle) {
     let handle = app.clone();
     w.on_window_event(move |event| match event {
         WindowEvent::Focused(false) => {
-            let state = handle.state::<PopoverState>();
-            if !recent(&state.shown_at) {
-                *lock(&state.hidden_on_blur) = Some(Instant::now());
-                hide(&handle);
+            if recent(&handle.state::<PopoverState>().shown_at) {
+                return;
             }
+            // A drop-down list (`<select>`) takes the focus into a menu of its own: then the
+            // popover stays. Asked off the main thread, after the window manager has settled.
+            let handle = handle.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(BLUR_SETTLE);
+                if crate::platform::active_window_is_ours() == Some(true) {
+                    return;
+                }
+                let app = handle.clone();
+                let _ = handle.run_on_main_thread(move || {
+                    let still_away = window(&app).is_some_and(|w| !w.is_focused().unwrap_or(false));
+                    if still_away {
+                        *lock(&app.state::<PopoverState>().hidden_on_blur) = Some(Instant::now());
+                        hide(&app);
+                    }
+                });
+            });
         }
         WindowEvent::CloseRequested { api, .. } => {
             api.prevent_close();

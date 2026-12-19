@@ -82,6 +82,37 @@ pub fn activate_window(title: &str) -> Option<()> {
     conn.flush().ok()
 }
 
+/// Whether the window the window manager calls active belongs to this process: a drop-down list of
+/// the webview takes the keyboard but leaves the popover active, another program does not. `None`
+/// where nobody says (no X11, no window manager).
+pub fn active_window_is_ours() -> Option<bool> {
+    use x11rb::connection::Connection;
+    use x11rb::protocol::xproto::{AtomEnum, ConnectionExt};
+    if !is_x11() {
+        return None;
+    }
+    let (conn, screen) = x11rb::connect(None).ok()?;
+    let root = conn.setup().roots.get(screen)?.root;
+    let atom = |name: &str| {
+        conn.intern_atom(false, name.as_bytes())
+            .ok()?
+            .reply()
+            .ok()
+            .map(|r| r.atom)
+    };
+    let (active, pid) = (atom("_NET_ACTIVE_WINDOW")?, atom("_NET_WM_PID")?);
+    let value = |w: u32, prop: u32, kind: AtomEnum| {
+        conn.get_property(false, w, prop, kind, 0, 1)
+            .ok()?
+            .reply()
+            .ok()?
+            .value32()?
+            .next()
+    };
+    let window = value(root, active, AtomEnum::WINDOW).filter(|&w| w != 0)?;
+    Some(value(window, pid, AtomEnum::CARDINAL) == Some(std::process::id()))
+}
+
 /// Whether a tray host can show the icon: someone owns `org.kde.StatusNotifierWatcher` on the
 /// session bus. GNOME without the AppIndicator extension has none. (Asking ksni whether a host is
 /// registered is not reliable: Cinnamon's xapp-sn-watcher shows icons while reporting none.)
