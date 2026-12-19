@@ -4,7 +4,7 @@
 use chrono::NaiveDate;
 use daylet_dav::testing::{PASSWORD, USER, radicale};
 use daylet_dav::{Client, Error, Kind, Precondition, Url};
-use daylet_view::dav::{Account, check, find, read, read_places};
+use daylet_view::dav::{Account, Cards, check, find, read, read_cards, read_places};
 
 fn put(client: &Client, collection: &Url, name: &str, kind: Kind, body: &str) {
     let url = client.entry_url(collection, name).unwrap();
@@ -330,7 +330,9 @@ fn places_come_from_earlier_events_and_the_addresses_of_contacts() {
     };
     let from = NaiveDate::from_ymd_opt(2025, 1, 1).unwrap();
     let to = NaiveDate::from_ymd_opt(2026, 12, 19).unwrap();
-    let known = read_places(&account, from, to).unwrap();
+    let mut cards = Cards::default();
+    read_cards(&account, &mut cards).unwrap();
+    let known = read_places(&account, from, to, &cards).unwrap();
     let past: Vec<_> = known
         .past
         .iter()
@@ -348,4 +350,25 @@ fn places_come_from_earlier_events_and_the_addresses_of_contacts() {
     assert_eq!(known.contacts[0].address, "Am Wall 2, 28195 Bremen");
     let offers = known.offers("Zahnarzt");
     assert_eq!(offers.offers[0].place, "Marktplatz 1, Bremen");
+
+    // read again: what did not change is kept, a new card comes, a deleted one goes
+    put(
+        &client,
+        &book.url,
+        "lea.vcf",
+        Kind::AddressBook,
+        "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:lea\r\nFN:Lea\r\nN:;Lea;;;\r\nBDAY:1990-12-20\r\nEND:VCARD\r\n",
+    );
+    read_cards(&account, &mut cards).unwrap();
+    assert_eq!((cards.len(), cards.birthdays().len()), (2, 1));
+    let berg = client
+        .list(&book.url)
+        .unwrap()
+        .into_iter()
+        .find(|r| r.url.path().ends_with("berg.vcf"))
+        .unwrap();
+    client.delete(&berg.url, None).unwrap();
+    read_cards(&account, &mut cards).unwrap();
+    assert_eq!(cards.len(), 1);
+    assert!(cards.addresses().is_empty());
 }

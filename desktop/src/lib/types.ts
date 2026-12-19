@@ -152,6 +152,8 @@ export interface Connection {
   /** Given by the environment: nothing to change here. */
   fixed: boolean;
   reading: boolean;
+  /** The events are there, the contacts still come. */
+  readingContacts: boolean;
   /** The last successful read. */
   readOn: string | null;
   readAt: string | null;

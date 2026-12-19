@@ -189,10 +189,18 @@ fn open(account: &Account) -> Result<Opened, Error> {
 /// Everything the account holds for the days `from` to `to`: its calendars with events (task lists
 /// are left out), and the birthdays of all its address books.
 pub fn read(account: &Account, from: NaiveDate, to: NaiveDate) -> Result<SourceData, Error> {
+    let mut data = read_events(account, from, to)?;
+    let mut cards = Cards::default();
+    read_cards(account, &mut cards)?;
+    data.birthdays = cards.birthdays();
+    Ok(data)
+}
+
+/// The calendars with their events for the days `from` to `to`, without the contacts: what the day
+/// needs first.
+pub fn read_events(account: &Account, from: NaiveDate, to: NaiveDate) -> Result<SourceData, Error> {
     let Opened {
-        client,
-        calendars,
-        books,
+        client, calendars, ..
     } = open(account)?;
     let mut data = SourceData {
         from: Some(from),
@@ -223,32 +231,85 @@ pub fn read(account: &Account, from: NaiveDate, to: NaiveDate) -> Result<SourceD
             data.calendars.push(source_calendar(&c, account));
         }
     }
+    Ok(data)
+}
+
+/// The contacts of an account as read, by address with their ETag, so that the next read fetches
+/// only what is new or changed: address books can hold thousands of cards (Open-Xchange collects
+/// every address one wrote to), and reading them whole takes minutes.
+#[derive(Debug, Clone, Default)]
+pub struct Cards {
+    known: HashMap<String, (Option<String>, String)>,
+    /// Whether they were read at least once.
+    pub read: bool,
+}
+
+impl Cards {
+    pub fn birthdays(&self) -> Vec<SourceBirthday> {
+        self.known
+            .values()
+            .filter_map(|(_, vcf)| birthday_from_vcard(vcf))
+            .collect()
+    }
+
+    /// The postal addresses of all contacts, for the place offers.
+    pub fn addresses(&self) -> Vec<ContactDto> {
+        self.known
+            .values()
+            .flat_map(|(_, vcf)| addresses_from_vcard(vcf))
+            .collect()
+    }
+
+    pub fn len(&self) -> usize {
+        self.known.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.known.is_empty()
+    }
+}
+
+/// Brings `cards` up to date with all address books of the account: lists them (addresses and
+/// ETags) and fetches only cards that are new or changed; gone ones are dropped.
+pub fn read_cards(account: &Account, cards: &mut Cards) -> Result<(), Error> {
+    let Opened { books, .. } = open(account)?;
+    let mut now = HashMap::new();
     if let Some((client, home)) = &books {
         for book in client.collections(home)? {
             if book.kind != Kind::AddressBook {
                 continue;
             }
-            let urls: Vec<_> = client.list(&book.url)?.into_iter().map(|r| r.url).collect();
-            for card in client.get_many(&book.url, Kind::AddressBook, &urls)? {
-                data.birthdays.extend(birthday_from_vcard(&card.body));
+            let mut wanted = Vec::new();
+            for r in client.list(&book.url)? {
+                let key = r.url.to_string();
+                match cards.known.remove(&key) {
+                    Some((etag, vcf)) if etag.is_some() && etag == r.etag => {
+                        now.insert(key, (etag, vcf));
+                    }
+                    _ => wanted.push(r.url),
+                }
+            }
+            for card in client.get_many(&book.url, Kind::AddressBook, &wanted)? {
+                now.insert(card.url.to_string(), (card.etag, card.body));
             }
         }
     }
-    Ok(data)
+    cards.known = now;
+    cards.read = true;
+    Ok(())
 }
 
 /// What the account knows about places, for offers on the sheet ([`crate::place`]): where its
 /// events of the days `from` to `to` were (each title and place once, at its latest day), and the
-/// addresses of its contacts.
+/// addresses of its contacts as read into `cards`.
 pub fn read_places(
     account: &Account,
     from: NaiveDate,
     to: NaiveDate,
+    cards: &Cards,
 ) -> Result<KnownPlaces, Error> {
     let Opened {
-        client,
-        calendars,
-        books,
+        client, calendars, ..
     } = open(account)?;
     let mut latest: HashMap<(String, String), NaiveDate> = HashMap::new();
     let (start, end) = (utc_stamp(from), utc_stamp(to + Days::new(1)));
@@ -279,17 +340,7 @@ pub fn read_places(
         contacts: Vec::new(),
     };
     known.past.sort_by_key(|p| std::cmp::Reverse(p.date));
-    if let Some((client, home)) = &books {
-        for book in client.collections(home)? {
-            if book.kind != Kind::AddressBook {
-                continue;
-            }
-            let urls: Vec<_> = client.list(&book.url)?.into_iter().map(|r| r.url).collect();
-            for card in client.get_many(&book.url, Kind::AddressBook, &urls)? {
-                known.contacts.extend(addresses_from_vcard(&card.body));
-            }
-        }
-    }
+    known.contacts = cards.addresses();
     Ok(known)
 }
 

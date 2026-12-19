@@ -79,6 +79,8 @@ struct Inner {
     access: Option<Account>,
     from_env: bool,
     reading: bool,
+    /// The events are read, the contacts still come.
+    reading_contacts: bool,
     /// When it was read last, `HH:MM` and the day.
     read_at: Option<(NaiveDate, String)>,
     problem: Option<Problem>,
@@ -86,6 +88,8 @@ struct Inner {
     version: u64,
     /// Read now.
     asked: bool,
+    /// The contacts as read last: the next read fetches only what changed.
+    cards: dav::Cards,
     /// A day further away was viewed: read up to there, and a bit beyond.
     earliest: Option<NaiveDate>,
     latest: Option<NaiveDate>,
@@ -261,18 +265,20 @@ pub fn follow(app: AppHandle) {
                 (st.login.clone(), st.access.clone(), st.version, days)
             };
             changed(&app);
-            let result = read(login, access, days);
+            // first the events, so the day shows them; then the contacts, only what changed
+            let events = access_for(login, access).and_then(|a| {
+                let data = dav::read_events(&a, days.0, days.1)?;
+                Ok((a, data))
+            });
             let mut st = state.lock();
-            st.reading = false;
+            let mut cards = None;
             if st.version == version {
-                match result {
-                    Ok((account, source)) => {
-                        st.access = Some(account);
-                        match app.state::<Data>().set_source(source) {
-                            Ok(()) => {
-                                st.problem = None;
-                                st.read_at = read_now_stamp();
-                            }
+                match events {
+                    Ok((account, mut source)) => {
+                        source.birthdays = st.cards.birthdays();
+                        st.access = Some(account.clone());
+                        match app.state::<Data>().set_source(source.clone()) {
+                            Ok(()) => cards = Some((account, source, st.cards.clone())),
                             Err(e) => st.problem = Some(storage(e)),
                         }
                     }
@@ -282,6 +288,42 @@ pub fn follow(app: AppHandle) {
                     }
                 }
             }
+            drop(st);
+            if let Some((account, mut source, mut known)) = cards {
+                {
+                    let mut st = state.lock();
+                    st.reading = false;
+                    st.reading_contacts = true;
+                    if st.version == version {
+                        st.read_at = read_now_stamp();
+                    }
+                }
+                changed(&app);
+                let read = dav::read_cards(&account, &mut known);
+                let mut st = state.lock();
+                if st.version == version {
+                    match read {
+                        Ok(()) => {
+                            source.birthdays = known.birthdays();
+                            st.cards = known;
+                            match app.state::<Data>().set_source(source) {
+                                Ok(()) => {
+                                    st.problem = None;
+                                    st.read_at = read_now_stamp();
+                                }
+                                Err(e) => st.problem = Some(storage(e)),
+                            }
+                        }
+                        Err(e) => {
+                            eprintln!("daylet: reading the contacts failed: {e}");
+                            st.problem = Some(e.into());
+                        }
+                    }
+                }
+            }
+            let mut st = state.lock();
+            st.reading = false;
+            st.reading_contacts = false;
             let pause = match st.problem {
                 None => REREAD,
                 Some(_) => RETRY,
@@ -297,14 +339,9 @@ pub fn follow(app: AppHandle) {
     });
 }
 
-type Read = (Account, daylet_view::source::SourceData);
-
-fn read(
-    login: Option<Login>,
-    access: Option<Account>,
-    (from, to): (NaiveDate, NaiveDate),
-) -> Result<Read, Problem> {
-    let account = match (access, login) {
+/// The account to read, with its password from the keyring the first time.
+fn access_for(login: Option<Login>, access: Option<Account>) -> Result<Account, Problem> {
+    Ok(match (access, login) {
         (Some(a), _) => a,
         (None, Some(login)) => Account {
             password: secret(&login)?.get_password().map_err(keyring_problem)?,
@@ -313,9 +350,7 @@ fn read(
             user: login.user,
         },
         (None, None) => return Err(Problem::NotFound),
-    };
-    let source = dav::read(&account, from, to)?;
-    Ok((account, source))
+    })
 }
 
 /// What *Verbindungen* and the status bar show.
@@ -330,6 +365,8 @@ pub struct Connection {
     /// Set by the environment: nothing to change here.
     fixed: bool,
     reading: bool,
+    /// The events are there, the contacts still come.
+    reading_contacts: bool,
     /// The last successful read: day and time.
     read_on: Option<NaiveDate>,
     read_at: Option<String>,
@@ -346,6 +383,7 @@ pub fn connection(app: AppHandle) -> Connection {
         provider: st.login.as_ref().and_then(|l| l.provider.clone()),
         fixed: st.from_env,
         reading: st.reading,
+        reading_contacts: st.reading_contacts,
         read_on: st.read_at.as_ref().map(|r| r.0),
         read_at: st.read_at.as_ref().map(|r| r.1.clone()),
         problem: st.problem.clone(),
@@ -399,6 +437,7 @@ pub async fn connect(
             .map_err(storage)?;
         let before = st.login.replace(login.clone());
         st.access = Some(account);
+        st.cards = dav::Cards::default();
         st.problem = None;
         st.read_at = None;
         st.version += 1;
@@ -448,6 +487,11 @@ pub fn read_again(app: AppHandle) {
     let state = app.state::<AccountState>();
     state.lock().asked = true;
     state.wake.notify_all();
+}
+
+/// The contacts as read last, for the place offers.
+pub(crate) fn cards(app: &AppHandle) -> dav::Cards {
+    app.state::<AccountState>().lock().cards.clone()
 }
 
 /// The account with its password, to write to it; `None` while it is not read yet.

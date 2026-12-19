@@ -64,7 +64,9 @@ fn known(app: &AppHandle) -> Result<Option<KnownPlaces>, String> {
         return Ok(None);
     };
     let today = Local::now().date_naive();
-    let read = dav::read_places(&account, today - BACK, today).map_err(|e| e.to_string())?;
+    let cards = account::cards(app);
+    let read =
+        dav::read_places(&account, today - BACK, today, &cards).map_err(|e| e.to_string())?;
     *lock(&places.known) = Some((Instant::now(), read.clone()));
     Ok(Some(read))
 }

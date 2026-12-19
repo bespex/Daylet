@@ -259,8 +259,10 @@ export function problem(p: Problem): string {
 
 /** The account's state in *Verbindungen*. */
 export function connectionState(c: Connection): string {
-  if (c.reading) return "Wird geladen …";
+  if (c.reading) return "Termine werden geladen …";
   const read = c.readOn && c.readAt ? `${shortDate(c.readOn)} um ${c.readAt} Uhr` : "";
+  if (c.readingContacts)
+    return `Termine geladen ${read}. Kontakte und Geburtstage werden noch geladen, das kann beim ersten Mal dauern …`;
   if (c.problem) return problem(c.problem) + (read ? ` Du siehst den Stand von ${read}.` : "");
   return read ? `Geladen ${read}. Daylet lädt alle 15 Minuten neu.` : "Noch nicht geladen.";
 }

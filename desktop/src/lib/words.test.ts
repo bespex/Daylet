@@ -110,6 +110,7 @@ describe("words", () => {
       provider: null,
       fixed: false,
       reading: false,
+      readingContacts: false,
       readOn: "2026-12-18",
       readAt: "14:05",
       problem: null,
@@ -122,6 +123,7 @@ describe("words", () => {
     expect(connectionShort({ ...offline, readAt: null })).toBe("CalDAV · nicht geladen");
     expect(connectionShort({ ...c, address: null })).toBe("Beispieldaten · Kalender verbinden");
     expect(connectionShort({ ...c, provider: "mailbox.org" })).toBe("mailbox.org · aktuell");
+    expect(connectionState({ ...c, readingContacts: true })).toContain("Kontakte und Geburtstage werden noch geladen");
   });
 
   it("turns Android's colours into CSS", () => {

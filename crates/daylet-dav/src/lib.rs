@@ -189,6 +189,46 @@ fn http(timeout: Duration) -> Result<Http> {
         .map_err(|e| Error::Network(e.to_string()))
 }
 
+/// One client per user and server for all reads: it keeps its connections open and the session
+/// cookies the server sets, so the server sees one session instead of a new sign-in per read
+/// (Open-Xchange lists each one under the account's devices). Separate per user and password, so a
+/// session never serves another account or outlives a changed password.
+fn shared(user: &str, password: &str, base: &Url) -> Result<Http> {
+    use std::collections::HashMap;
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    use std::sync::{Mutex, OnceLock};
+    /// user, server origin and a hash of the password
+    type Key = (String, String, u64);
+    static CLIENTS: OnceLock<Mutex<HashMap<Key, Http>>> = OnceLock::new();
+    let mut h = DefaultHasher::new();
+    password.hash(&mut h);
+    let key = (
+        user.to_string(),
+        base.origin().ascii_serialization(),
+        h.finish(),
+    );
+    let mut all = CLIENTS
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if let Some(h) = all.get(&key) {
+        return Ok(h.clone());
+    }
+    let roots = webpki_root_certs::TLS_SERVER_ROOT_CERTS
+        .iter()
+        .filter_map(|c| reqwest::Certificate::from_der(c.as_ref()).ok());
+    let built = Http::builder()
+        .tls_certs_only(roots)
+        .redirect(reqwest::redirect::Policy::none())
+        .cookie_store(true)
+        .connect_timeout(Duration::from_secs(15))
+        .timeout(ANSWER)
+        .build()
+        .map_err(|e| Error::Network(e.to_string()))?;
+    all.insert(key, built.clone());
+    Ok(built)
+}
+
 /// A small text file over https without sign-in (a shared data file), refused above `max` bytes.
 pub fn fetch_text(address: &str, max: usize) -> Result<String> {
     let url = Url::parse(address).map_err(|e| Error::Address(format!("{address}: {e}")))?;
@@ -235,7 +275,7 @@ impl Client {
         if base.scheme() != "https" && !(base.scheme() == "http" && local) {
             return Err(Error::Address(format!("{address}: only https")));
         }
-        let http = http(ANSWER)?;
+        let http = shared(user, password, &base)?;
         Ok(Self {
             http,
             base,
