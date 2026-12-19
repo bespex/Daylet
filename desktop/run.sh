@@ -5,7 +5,7 @@
 #                                 Rust changes rebuild and restart the app
 #   ./run.sh --release [ARGS...]  optimized build without packaging, then start it
 #
-# ARGS go to daylet; --show opens the popover at once.
+# ARGS go to daylet; --show opens the popover at once. DAYLET_DATA_DIR starts a separate instance.
 
 set -euo pipefail
 
@@ -28,6 +28,14 @@ cd "$repo"
 for tool in npm cargo; do
   command -v "$tool" >/dev/null || { echo "run.sh: $tool not found" >&2; exit 1; }
 done
+
+# One Daylet per data folder: a second start would only show the popover of the running one
+if [[ -z "${DAYLET_DATA_DIR:-}" ]] && pids="$(pgrep -x daylet)" && [[ -n "$pids" ]]; then
+  echo "run.sh: Daylet is already running (PID ${pids//$'\n'/, }); this start would only show its popover." >&2
+  echo "        Quit it first, or start a separate instance:" >&2
+  echo "        DAYLET_DATA_DIR=\"$(readlink -f "$repo/..")/.scratch/data\" ./run.sh" >&2
+  exit 1
+fi
 
 # Install or refresh dependencies only when package-lock.json is newer than the last install
 if [[ ! -d node_modules || package-lock.json -nt node_modules/.package-lock.json ]]; then
