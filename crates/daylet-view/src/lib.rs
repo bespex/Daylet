@@ -818,6 +818,8 @@ pub enum SheetDto {
         uid: String,
         title: String,
         slot: Option<SlotDto>,
+        /// Address of its calendar; `null` for a birthday from the contacts.
+        calendar: Option<String>,
         /// The colour of its calendar as `#rrggbb`, if known.
         color: Option<String>,
         birthday: bool,
@@ -848,6 +850,10 @@ impl SheetDto {
                 uid: key.uid,
                 title,
                 slot: SlotDto::of(when),
+                calendar: match &origin {
+                    Origin::Calendar(address) => Some(address.clone()),
+                    Origin::Contacts => None,
+                },
                 color: match &origin {
                     Origin::Calendar(address) => calendars
                         .iter()
@@ -1416,6 +1422,7 @@ mod tests {
         let wed = &json["week"][2]["entries"];
         assert_eq!(wed[0]["kind"], "event");
         assert_eq!(wed[0]["title"], "Projekt-Sync");
+        assert!(wed[0]["calendar"].is_string());
         assert_eq!(wed[1]["kind"], "now");
         assert_eq!(wed[1]["time"], "12:00");
         assert_eq!(wed[2]["kind"], "free");

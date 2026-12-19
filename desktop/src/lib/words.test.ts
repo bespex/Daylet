@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  before,
+  beforeDay,
+  fit,
+  length,
+  repeats,
+  rule,
+  when,
+  wholeSeries,
   argb,
   below,
   clock,
@@ -117,5 +125,43 @@ describe("words", () => {
   it("turns Android's colours into CSS", () => {
     expect(argb(-12627531)).toBe("#3f51b5");
     expect(argb(null)).toBeNull();
+  });
+});
+
+describe("the sheet of an event", () => {
+  const t = (first: string, from: string, until: string, last = first, allDay = false) => ({
+    first,
+    last,
+    from,
+    until,
+    allDay,
+    minutes: 0,
+  });
+  it("says when it is", () => {
+    expect(when(t("2026-12-16", "14:30", "15:30"), "2026-12-16")).toBe("Heute, 14:30 – 15:30");
+    expect(when(t("2026-12-17", "09:00", "10:00", "2026-12-17", true), "2026-12-16")).toBe("Morgen, ganztägig");
+    expect(when(t("2026-12-18", "22:00", "07:00", "2026-12-19"), "2026-12-16")).toBe(
+      "Freitag, 22:00 – Sa 19. Dez, 07:00",
+    );
+  });
+  it("names lengths and reminders", () => {
+    expect(length(45)).toBe("45 Min");
+    expect(length(90)).toBe("1 Std 30 Min");
+    expect(before(15)).toBe("15 Minuten vorher");
+    expect(before(1440)).toBe("1 Tag vorher");
+    expect(beforeDay(360)).toBe("am Vortag, 18:00");
+    expect(beforeDay(6 * 1440 + 900)).toBe("1 Woche vorher, 09:00");
+  });
+  it("names a series", () => {
+    expect(repeats("weekly", "2026-12-18")).toBe("jeden Freitag");
+    expect(wholeSeries("weekly", "2026-12-18")).toBe("Alle Freitage");
+    expect(rule(null)).toBe("wiederholt sich nie");
+  });
+  it("tells whether it fits", () => {
+    expect(fit(t("2026-12-16", "14:00", "15:00"), [], "2026-12-16", "12:00")).toBe("Passt, da ist frei.");
+    expect(fit(t("2026-12-16", "10:00", "11:00"), [], "2026-12-16", "12:00")).toBe("Diese Zeit ist schon vorbei.");
+    expect(fit(t("2026-12-16", "14:00", "15:00"), ["Zahnarzt"], "2026-12-16", "12:00")).toBe(
+      "Überschneidet sich mit: Zahnarzt",
+    );
   });
 });

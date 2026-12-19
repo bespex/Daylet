@@ -1,7 +1,22 @@
 // The only way the interface reaches the app. In Tauri it calls the commands of src-tauri; in the
 // browser preview (`npm run dev`) the mock answers, so the view runs without Tauri.
 
-import type { Calendars, Connection, Day, DayChoice, TypeEdit, Types } from "./types";
+import type {
+  Calendars,
+  Connection,
+  Day,
+  DayChoice,
+  EventContent,
+  EventDetail,
+  EventPrep,
+  EventTime,
+  Offer,
+  Room,
+  Target,
+  TimeChange,
+  TypeEdit,
+  Types,
+} from "./types";
 import * as mock from "./mock";
 
 const inTauri = "__TAURI_INTERNALS__" in window;
@@ -100,6 +115,97 @@ export function chooseBirthdays(shown: boolean): Promise<void> {
   return inTauri ? call("choose_birthdays", { shown }) : Promise.resolve(mock.chooseBirthdays(shown));
 }
 
+/** An occurrence on `date` (at `start`, HH:MM) of an event, with all the sheet shows; null if it is gone. */
+export function getEvent(
+  calendar: string,
+  uid: string,
+  date: string,
+  start: string | null,
+): Promise<EventDetail | null> {
+  return inTauri
+    ? call<EventDetail | null>("event", { calendar, uid, date, start })
+    : Promise.resolve(mock.event(calendar, uid, date, start));
+}
+
+/** The preparations of an occurrence, open and done. */
+export function getEventPreparations(uid: string, date: string): Promise<EventPrep[]> {
+  return inTauri
+    ? call<EventPrep[]>("event_preparations", { uid, date })
+    : Promise.resolve(mock.eventPreparations(uid, date));
+}
+
+/** The time after one change. */
+export function changeTime(draft: EventTime, change: TimeChange): Promise<EventTime> {
+  return inTauri ? call<EventTime>("change_draft", { draft, change }) : Promise.resolve(mock.changeTime(draft, change));
+}
+
+/** The day an event is placed on, without the occurrence itself (`uid` on `date`). */
+export function getRoom(draft: EventTime, uid: string | null, date: string | null): Promise<Room> {
+  return inTauri ? call<Room>("room", { draft, uid, date }) : Promise.resolve(mock.room(draft, uid));
+}
+
+/** Where a new event on `date` is laid first. */
+export function newTime(date: string): Promise<EventTime> {
+  return inTauri ? call<EventTime>("new_event", { date }) : Promise.resolve(mock.newTime(date));
+}
+
+/** The type that fits a title being typed. */
+export function getOffer(title: string): Promise<Offer | null> {
+  return inTauri ? call<Offer | null>("offer", { title }) : Promise.resolve(mock.offer(title));
+}
+
+/** The calendars a new event can go into. */
+export function getTargets(): Promise<Target[]> {
+  return inTauri ? call<Target[]>("targets") : Promise.resolve(mock.targets());
+}
+
+/** Whether the whole series can take the time `next` instead of `old`. */
+export function wholeSeriesPossible(old: EventTime, next: EventTime): Promise<boolean> {
+  return inTauri ? call<boolean>("whole_series", { old, new: next }) : Promise.resolve(mock.wholeSeries(old, next));
+}
+
+/** *Sichern*: the content over the occurrence, or over its whole series. Throws the reason. */
+export function saveEvent(
+  calendar: string,
+  uid: string,
+  date: string,
+  start: string | null,
+  content: EventContent,
+  whole: boolean,
+): Promise<void> {
+  return inTauri
+    ? call("save_event", { calendar, uid, date, start, content, whole })
+    : mock.saveEvent(uid, date, content, whole);
+}
+
+/** A new event in `calendar`, repeating by `rule`; `offer`: with the preparations of its type. Gives its UID. */
+export function createEvent(
+  calendar: string,
+  content: EventContent,
+  rule: string | null,
+  offer: boolean,
+): Promise<string> {
+  return inTauri
+    ? call<string>("create_event", { calendar, content, rule, offer })
+    : mock.createEvent(calendar, content, rule, offer);
+}
+
+/** Delete the occurrence, or its whole series. */
+export function deleteEvent(
+  calendar: string,
+  uid: string,
+  date: string,
+  start: string | null,
+  whole: boolean,
+): Promise<void> {
+  return inTauri ? call("delete_event", { calendar, uid, date, start, whole }) : mock.deleteEvent(uid, date, whole);
+}
+
+/** Take the last change of an event back. */
+export function undoEvent(): Promise<void> {
+  return inTauri ? call("undo_event") : mock.undoEvent();
+}
+
 /** Hide the popover (Esc on the main view). */
 export function hidePopover(): Promise<void> {
   return inTauri ? call("hide_popover") : Promise.resolve();
@@ -117,4 +223,14 @@ export async function onShown(fn: () => void): Promise<void> {
   if (!inTauri) return;
   const { listen } = await import("@tauri-apps/api/event");
   await listen("popover-shown", fn);
+}
+
+/** A link in the place in the browser, any other place on the map. */
+export function openPlace(place: string): Promise<void> {
+  return inTauri ? call("open_place", { place }) : Promise.resolve(mock.openPlace(place));
+}
+
+/** The place holds a web link (a video call): *Öffnen* instead of *Route*. */
+export function placeIsLink(place: string): boolean {
+  return /https?:\/\//.test(place);
 }

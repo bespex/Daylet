@@ -16,6 +16,7 @@
   // it. The desktop adds what a mouse offers: actions on hover (+ for a preparation, ↑/↓) and the same
   // and more in the menu of the right mouse button.
   import type { Day } from "../types";
+  import type { SheetStart } from "./EventSheet.svelte";
   import { below, dayAndMonth, dayName, dayOfMonth, hint, shift, weekday } from "../words";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
   import PrepRow from "./PrepRow.svelte";
@@ -41,8 +42,8 @@
     onadd: (uid: string, date: string, title: string) => Promise<void>;
     onlearn: (uid: string, date: string, title: string) => void;
     onselect: (date: string) => void;
-    /** Show an event; null while the sheet cannot show it. */
-    onopen: ((e: EventRef) => void) | null;
+    /** Show an event, or go to a step of its sheet at once; null while the sheet cannot show it. */
+    onopen: ((e: EventRef, step?: SheetStart) => void) | null;
     onconnect: () => void;
   } = $props();
 
@@ -88,7 +89,16 @@
 
   function eventMenu(e: MouseEvent, ev: EventRef, learn = false): void {
     const items: MenuItem[] = [];
-    if (onopen) items.push({ label: "Termin ansehen", keys: "Klick", act: () => onopen!(ev) });
+    if (onopen) {
+      items.push({ label: "Termin ansehen", keys: "Klick", act: () => onopen!(ev) });
+      if (ev.calendar)
+        items.push(
+          { label: "Verschieben", act: () => onopen!(ev, "move") },
+          { label: "Bearbeiten", act: () => onopen!(ev, "edit") },
+          { label: "Löschen", act: () => onopen!(ev, "delete") },
+          null,
+        );
+    }
     items.push({ label: "Vorbereitung hinzufügen", act: () => startAdding(ev.uid, ev.date) });
     if (ev.date !== day.date)
       items.push({ label: `Zum ${dayAndMonth(ev.date, day.today)}`, act: () => onselect(ev.date) });
@@ -214,7 +224,7 @@
     <h2 class="zone">Voraus</h2>
   {/if}
   {#each day.ahead as g (g.uid + g.date)}
-    {@const ev = { uid: g.uid, date: g.date, title: g.title, calendar: null, slot: g.slot }}
+    {@const ev = { uid: g.uid, date: g.date, title: g.title, calendar: g.calendar ?? null, slot: g.slot }}
     <article class="group" class:clear={g.open === 0}>
       <div class="event">
         <button

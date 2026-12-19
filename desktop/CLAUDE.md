@@ -9,14 +9,16 @@ Logo, Datum im Kopf (Klick öffnet den Monat, `MonthPicker.svelte`), Sonnenband 
 Tasten ←/→ Tag, Bild ↑/↓ Woche, `T` heute, `M` Monat; der Tag wie am Handy (`DayList.svelte`: Ende und Ort unter
 dem Termin, Vorbereitungen darunter), Aktionen beim Überfahren und im Menü der rechten Maustaste (`ContextMenu.svelte`),
 Vorschlagskarte, Vorbereitung ergänzen und als Typ merken, Menü mit drei Seiten (Einstellungen noch
-Platzhalter); Daten aus dem Kern (`../crates/daylet-view`,
+Platzhalter); Termine im Blatt ansehen, verschieben, bearbeiten, anlegen und löschen (`EventSheet.svelte`,
+`PlaceBar.svelte`, `TimeField.svelte`; Bedienung in `../benutzerfuehrung.md#desktop`), geschrieben über CalDAV
+(`src-tauri/src/events.rs`, das Objekt ändert `daylet_view::ics`); Daten aus dem Kern (`../crates/daylet-view`,
 dieselben wie in der Android-App; `src-tauri/src/view.rs` sind nur die Befehle). Termine und Geburtstage kommen von
 einem CalDAV/CardDAV-Konto (`../crates/daylet-view/src/dav.rs`, gelesen beim Start und alle 15 Minuten,
 danach Ereignis `events-changed`). Eingerichtet wird es unter *Verbindungen* (`src-tauri/src/account.rs`,
 `ConnectionsView.svelte`): Passwort im Schlüsselbund (Dienst `eu.spex.daylet`), Adresse und Benutzer in
 `account.json` neben der Datenbank. Zum Entwickeln gehen auch `DAYLET_DAV_ADDRESS`, `DAYLET_DAV_USER`,
 `DAYLET_DAV_PASSWORD` (dann fest vorgegeben). Ohne Konto Beispieldaten. Daylets eigene Daten (Vorbereitungen, Typen, ignorierte Vorschläge) liegen in
-`../crates/daylet-store`, Datei `~/.local/share/daylet/daylet.db` (anderer Ordner: `DAYLET_DATA_DIR`). Es fehlen: Termine bearbeiten, Abgleich der Daylet-Listen, Einzelinstanz und `--toggle`, Theme, Suche,
+`../crates/daylet-store`, Datei `~/.local/share/daylet/daylet.db` (anderer Ordner: `DAYLET_DATA_DIR`). Es fehlen: Ort vorschlagen, Erinnerungen, Abgleich der Daylet-Listen, Einzelinstanz und `--toggle`, Theme, Suche,
 i18n.
 
 Icon: `src-tauri/icons/icon.svg` (aufgehende Sonne über einer Linie); die PNGs daraus mit
@@ -25,6 +27,8 @@ Icon: `src-tauri/icons/icon.svg` (aufgehende Sonne über einer Linie); die PNGs 
 
 Prüfen ohne die eigene Sitzung anzufassen: `Xvfb` und `dbus-run-session` mit eigenem `HOME`, `XDG_RUNTIME_DIR`,
 `DAYLET_DATA_DIR` und `gnome-keyring-daemon --unlock`, dazu ein Radicale (`pipx run --spec radicale radicale`).
+Bedienen lässt sich das Popover dort mit `xdotool` (Fenster `--onlyvisible --name '^Daylet$'`), Bilder mit
+`import -window`. Der Debug-Build lädt die Oberfläche von `npm run dev`.
 
 `@tauri-apps/api` bleibt auf derselben Nebenversion wie die Tauri-Crates, sonst bricht `tauri build` ab.
 

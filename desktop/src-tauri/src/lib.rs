@@ -78,6 +78,8 @@ pub fn run() {
             events::create_event,
             events::delete_event,
             events::undo_event,
+            events::whole_series,
+            events::open_place,
             account::reach,
             account::calendars,
             account::choose_calendar,

@@ -2,7 +2,7 @@
 // only says what kind of thing it is (app-beschreibung.md §2). German for now; English comes with
 // the i18n of the settings.
 
-import type { Connection, Day, Hint, Lead, Phrase, Problem, Reason } from "./types";
+import type { Connection, Day, EventTime, Hint, Lead, Phrase, Problem, Reason } from "./types";
 
 const WEEKDAYS = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
 const WEEKDAYS_LONG = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -288,4 +288,91 @@ export function below(a: Day["agenda"][number], today: string): string {
   else time = `bis ${a.slot.end}`;
   const place = (a.place ?? "").split("\n")[0].trim();
   return [time, place || null].filter(Boolean).join(" · ");
+}
+
+// ---- the sheet of an event ----------------------------------------------------------------------
+
+/** "Heute, 14:30 – 15:30", "Morgen, ganztägig", "Freitag, 22:00 – Sa 19. Dez, 07:00" */
+export function when(t: EventTime, today: string): string {
+  const day = spokenDay(t.first, today);
+  const last = dayAndMonth(t.last, today);
+  if (t.allDay) return t.last === t.first ? `${day}, ganztägig` : `${day} bis ${last}`;
+  if (t.first !== t.last) return `${day}, ${t.from} – ${last}, ${t.until}`;
+  if (t.from === t.until) return `${day}, ${t.from}`;
+  return `${day}, ${t.from} – ${t.until}`;
+}
+
+/** "45 Min", "1 Std", "1 Std 30 Min" */
+export function length(minutes: number): string {
+  const parts: string[] = [];
+  if (Math.floor(minutes / 60) > 0) parts.push(`${Math.floor(minutes / 60)} Std`);
+  if (minutes % 60 > 0 || minutes === 0) parts.push(`${minutes % 60} Min`);
+  return parts.join(" ");
+}
+
+/** "jeden Freitag": a series, as the core names it. */
+export function repeats(kind: string, date: string): string {
+  switch (kind) {
+    case "daily":
+      return "jeden Tag";
+    case "weekly":
+      return `jeden ${weekdayLong(date)}`;
+    case "monthly":
+      return "jeden Monat";
+    case "yearly":
+      return "jedes Jahr";
+    default:
+      return "wiederholt sich";
+  }
+}
+
+/** "Alle Freitage": the whole series as a choice. */
+export function wholeSeries(kind: string, date: string): string {
+  if (kind === "daily") return "Alle Tage";
+  if (kind === "weekly") return `Alle ${weekdayLong(date)}e`;
+  return "Alle Termine der Serie";
+}
+
+/** "wöchentlich": the repetition of a new event, by its `RRULE`. */
+export function rule(r: string | null): string {
+  switch (r) {
+    case "FREQ=DAILY":
+      return "täglich";
+    case "FREQ=WEEKLY":
+      return "wöchentlich";
+    case "FREQ=MONTHLY":
+      return "monatlich";
+    case "FREQ=YEARLY":
+      return "jährlich";
+    default:
+      return "wiederholt sich nie";
+  }
+}
+
+/** A reminder before a timed event: "zum Beginn", "15 Minuten vorher", "1 Tag vorher". */
+export function before(minutes: number | null): string {
+  if (minutes === null) return "keine";
+  if (minutes === 0) return "zum Beginn";
+  if (minutes % 1440 === 0) return minutes === 1440 ? "1 Tag vorher" : `${minutes / 1440} Tage vorher`;
+  if (minutes % 60 === 0) return minutes === 60 ? "1 Stunde vorher" : `${minutes / 60} Stunden vorher`;
+  return `${minutes} Minuten vorher`;
+}
+
+/** A reminder before an all-day event, counted from its midnight: "am Vortag, 18:00". */
+export function beforeDay(minutes: number): string {
+  const days = Math.floor((minutes + 1439) / 1440);
+  const at = clockOf(((-minutes % 1440) + 1440) % 1440);
+  if (days <= 0) return `am Tag, ${at}`;
+  if (days === 1) return `am Vortag, ${at}`;
+  if (days === 7) return `1 Woche vorher, ${at}`;
+  return `${days} Tage vorher, ${at}`;
+}
+
+/** Below the bar an event is placed on: whether it fits there. `now` as "YYYY-MM-DD" and "HH:MM". */
+export function fit(t: EventTime, clashes: string[], today: string, now: string): string {
+  if (t.last < today) return "Dieser Tag ist schon vorbei.";
+  if (t.allDay) return "";
+  if (t.last < today || (t.last === today && t.until <= now)) return "Diese Zeit ist schon vorbei.";
+  if (clashes.length > 0) return `Überschneidet sich mit: ${clashes.join(", ")}`;
+  return "Passt, da ist frei.";
 }

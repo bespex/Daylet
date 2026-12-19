@@ -116,6 +116,38 @@ pub fn targets(app: AppHandle) -> Vec<TargetDto> {
     app.state::<Data>().targets()
 }
 
+/// Whether the whole series can take the time `new` instead of `old`.
+#[tauri::command]
+pub fn whole_series(old: DraftDto, new: DraftDto) -> bool {
+    ics::whole_series_possible(&old, &new)
+}
+
+/// *Route* or *Öffnen*: a link in the place opens in the browser, any other place on the map.
+#[tauri::command]
+pub fn open_place(place: String) -> Result<(), String> {
+    let target = place_target(&place).ok_or("Kein Ort.")?;
+    std::process::Command::new("xdg-open")
+        .arg(target.as_str())
+        .spawn()
+        .map(drop)
+        .map_err(|e| e.to_string())
+}
+
+/// The web page for a place: the link in it, else a search on OpenStreetMap.
+fn place_target(place: &str) -> Option<Url> {
+    let place = place.trim();
+    if place.is_empty() {
+        return None;
+    }
+    if let Some(link) = place
+        .split_whitespace()
+        .find(|w| w.starts_with("https://") || w.starts_with("http://"))
+    {
+        return Url::parse(link).ok();
+    }
+    Url::parse_with_params("https://www.openstreetmap.org/search", &[("query", place)]).ok()
+}
+
 fn client(app: &AppHandle) -> Result<Client, String> {
     let a = account::access(app).ok_or("Die Kalender sind noch nicht geladen.")?;
     Client::new(&a.address, &a.user, &a.password).map_err(|e| e.to_string())
@@ -410,6 +442,21 @@ fn new_uid() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_place_opens_its_link_or_the_map() {
+        assert_eq!(
+            place_target("Call https://meet.example.org/abc")
+                .unwrap()
+                .as_str(),
+            "https://meet.example.org/abc"
+        );
+        assert_eq!(
+            place_target("Marktplatz 1, Bremen").unwrap().as_str(),
+            "https://www.openstreetmap.org/search?query=Marktplatz+1%2C+Bremen"
+        );
+        assert!(place_target("  ").is_none());
+    }
 
     #[test]
     fn new_uids_differ_and_look_like_uuids() {

@@ -1,6 +1,6 @@
 # Daylet: Termine ansehen, anlegen, ändern und löschen
 
-Stand: 2026-12-18 · Status: auf dem Handy gebaut (Schritte 1–5) und im Emulator geprüft, am Desktop noch nicht · Grundlage: [app-beschreibung.md](app-beschreibung.md) · Regeln für Zeiten und
+Stand: 2026-12-19 · Status: auf dem Handy gebaut (Schritte 1–5) und im Emulator geprüft, am Desktop gebaut und gegen Radicale geprüft · Grundlage: [app-beschreibung.md](app-beschreibung.md) · Regeln für Zeiten und
 Serien: [termine-bearbeiten.md](termine-bearbeiten.md)
 
 Dieser Plan ergänzt das Bedienkonzept aus der App-Beschreibung und ersetzt es nicht. *Heute*, *Voraus*, ↑/↓, Sonnenband, KW
@@ -118,10 +118,26 @@ voraus; wer weiter blättert, für den liest es nach.
 - `EventSheet.kt` hält die Schritte des Blatts, `Days.kt` Woche, Monat und Sonnenbalken, `EventStore.kt` schreibt.
 - Ein gelöschter Termin ist bis zum Ablauf der Frist nur ausgeblendet (`DayletApp.hidden`).
 
+## Desktop
+
+Dieselben Schritte wie am Handy, als Karte mittig über dem Popover (`desktop/src/lib/ui/EventSheet.svelte`). Wo die
+Maus und die Tastatur es bequemer machen, weicht der Desktop ab:
+
+- Öffnen: Klick auf den Termin im Tag, in *Voraus* oder in der Woche; die rechte Maustaste bietet auch *Verschieben*,
+  *Bearbeiten* und *Löschen* direkt an. `N` oder das Plus im Kopf legt einen neuen Termin an.
+- Zeiten werden getippt („930“, „14:30“) oder mit ↑/↓ und dem Mausrad in Viertelstunden gedreht, Shift: Stunden.
+  Der Termin lässt sich auf dem Sonnenbalken mit der Maus ziehen; Mausrad und ←/→ schieben ihn auch dort.
+- Der Tag kommt aus dem Monat unter seinem Knopf; die Woche darüber dreht ‹ › oder das Mausrad.
+- Beim Neuanlegen steht das Feld für den Ort gleich da (keine Bildschirmtastatur, die Platz nimmt).
+- Tasten: `V` verschieben, `B` bearbeiten, `Entf` löschen, `+` Vorbereitung, Enter (Strg+Enter in der Notiz) sichert,
+  Esc geht einen Schritt zurück. Ein geschlossenes Blatt mit Änderungen lässt sich über den Hinweis zurückholen.
+- Gelöscht wird sofort; *Rückgängig* (auch Strg+Z, solange der Hinweis steht) schreibt den Termin wieder. Der Hinweis
+  bleibt stehen, solange die Maus darauf ist.
+- *Route* öffnet den Ort auf OpenStreetMap; steht ein Link im Ort (Videokonferenz), heißt der Knopf *Öffnen*.
+
 ## 12. Offen
 
 - Am Handy mit DAVx⁵ prüfen: ein einzelner Termin und eine Serie, anlegen, verschieben, löschen.
-- Desktop: dieselben Schritte, das Blatt mittig, `N` für einen neuen Termin, Esc für zurück. Braucht Schreiben über CalDAV.
 
 **Später:** auf „frei 12:40–14:30“ in der Wochenliste tippen; „Zahnarzt Di 15 Uhr“ im Titel verstehen; zu- und absagen;
 „dieser und alle folgenden“.

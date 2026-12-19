@@ -3,7 +3,25 @@
 // sun line and *Voraus*. Ticks, resolutions, suggestions and type edits change the snapshot until
 // the page reloads.
 
-import type { Calendars, Connection, Day, DayChoice, EventType, Problem, SheetEntry, TypeEdit, Types } from "./types";
+import type {
+  Calendars,
+  Connection,
+  Day,
+  DayChoice,
+  EventContent,
+  EventDetail,
+  EventPrep,
+  EventTime,
+  EventType,
+  Offer,
+  Problem,
+  Room,
+  SheetEntry,
+  Target,
+  TimeChange,
+  TypeEdit,
+  Types,
+} from "./types";
 
 const TODAY = "2026-12-16";
 const WORK = "#3f51b5";
@@ -21,6 +39,7 @@ function ev(
     uid,
     title,
     slot: start && end ? { start, end } : null,
+    calendar: more.color === WORK ? "work" : "home",
     color: more.color ?? HOME,
     birthday: false,
     open: more.open ?? 0,
@@ -166,6 +185,7 @@ const snapshot: Day = {
   ahead: [
     {
       uid: "trash",
+      calendar: "home",
       learn: false,
       title: "Müllabfuhr (Restmüll)",
       date: "2026-12-17",
@@ -175,6 +195,7 @@ const snapshot: Day = {
     },
     {
       uid: "trip",
+      calendar: "home",
       learn: false,
       title: "Kurzreise nach Hamburg",
       date: "2026-12-18",
@@ -187,6 +208,7 @@ const snapshot: Day = {
     },
     {
       uid: "dinner",
+      calendar: "home",
       learn: true,
       title: "Jahresabschluss-Essen",
       date: "2026-12-21",
@@ -199,6 +221,7 @@ const snapshot: Day = {
     },
     {
       uid: "nye",
+      calendar: "home",
       learn: true,
       title: "Silvester mit Freunden",
       date: "2026-12-31",
@@ -443,9 +466,20 @@ export function dismiss(dismissed: boolean): void {
 }
 
 export function add(uid: string, title: string): void {
+  if (!title.trim()) return;
   const g = snapshot.ahead.find((x) => x.uid === uid);
-  if (!g || !title.trim()) return;
-  g.preparations.push({ id: `n-${nextId++}`, title: title.trim(), done: false, hint: { kind: "none" } });
+  const a = snapshot.agenda.find((x) => x.uid === uid);
+  if (g) g.preparations.push({ id: `n-${nextId++}`, title: title.trim(), done: false, hint: { kind: "none" } });
+  else if (a)
+    snapshot.due.push({
+      id: `n-${nextId++}`,
+      uid,
+      title: title.trim(),
+      done: false,
+      event: a.title,
+      eventDate: TODAY,
+      intended: false,
+    });
   recount();
 }
 
@@ -532,4 +566,275 @@ export function chooseCalendar(address: string, chosen: boolean): void {
 
 export function chooseBirthdays(shown: boolean): void {
   calendars_.showBirthdays = shown;
+}
+
+// ---- events on the sheet --------------------------------------------------------------------------
+
+function minutes(hhmm: string): number {
+  return Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+}
+
+function clock(m: number): string {
+  const x = ((m % 1440) + 1440) % 1440;
+  return `${String(Math.floor(x / 60)).padStart(2, "0")}:${String(x % 60).padStart(2, "0")}`;
+}
+
+function plusDays(date: string, days: number): string {
+  const [y, m, d] = date.split("-").map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d + days));
+  return t.toISOString().slice(0, 10);
+}
+
+function daysBetween(a: string, b: string): number {
+  return Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
+}
+
+function time(first: string, from: string | null, until: string | null, last = first): EventTime {
+  const t: EventTime = { first, last, from: from ?? "09:00", until: until ?? "10:00", allDay: !from, minutes: 0 };
+  t.minutes = length(t);
+  return t;
+}
+
+function length(t: EventTime): number {
+  return t.allDay ? 0 : daysBetween(t.first, t.last) * 1440 + minutes(t.until) - minutes(t.from);
+}
+
+function detail(
+  uid: string,
+  calendar: string,
+  title: string,
+  t: EventTime,
+  more: Partial<EventDetail> & { place?: string; notes?: string } = {},
+): EventDetail {
+  const { place = "", notes = "", ...rest } = more;
+  return {
+    uid,
+    calendar,
+    content: { title, time: t, place, notes, reminders: [] },
+    repeat: null,
+    series: false,
+    seriesTimeFree: false,
+    singleFree: true,
+    exception: false,
+    writable: true,
+    invitedBy: null,
+    guests: 0,
+    ...rest,
+  };
+}
+
+const details: Record<string, EventDetail> = {
+  sync: detail("sync", "work", "Projekt-Sync", time(TODAY, "10:00", "11:00"), {
+    repeat: "weekly",
+    series: true,
+    seriesTimeFree: true,
+    invitedBy: "Anna Weber",
+    guests: 4,
+    notes: "Raum 3.14 oder per Video.",
+  }),
+  dentist: detail("dentist", "home", "Zahnarzt", time(TODAY, "14:30", "15:30"), {
+    place: "Praxis Dr. Berg, Marktplatz 1",
+    notes: "Kontrolle und Zahnreinigung.\nBefund vom Röntgen mitbringen.",
+  }),
+  trash: detail("trash", "home", "Müllabfuhr (Restmüll)", time("2026-12-17", null, null), {
+    repeat: "other",
+    series: true,
+  }),
+  call: detail("call", "work", "Kurzes Telefonat", time("2026-12-17", "16:00", "16:30")),
+  trip: detail("trip", "home", "Kurzreise nach Hamburg", time("2026-12-18", "08:30", "18:30"), {
+    place: "Hamburg Hbf",
+  }),
+  dinner: detail("dinner", "home", "Jahresabschluss-Essen", time("2026-12-21", "19:00", "22:00"), {
+    place: "Trattoria Da Enzo",
+    guests: 6,
+  }),
+  nye: detail("nye", "home", "Silvester mit Freunden", time("2026-12-31", "19:30", "23:30")),
+};
+
+export function event(_calendar: string, uid: string, date: string, _start: string | null): EventDetail | null {
+  const d = details[uid];
+  if (!d) return null;
+  const copy = structuredClone(d);
+  if (copy.series && copy.content.time.first !== date) {
+    const shift = daysBetween(copy.content.time.first, date);
+    copy.content.time.first = date;
+    copy.content.time.last = plusDays(copy.content.time.last, shift);
+  }
+  return copy;
+}
+
+export function eventPreparations(uid: string, date: string): EventPrep[] {
+  const due = snapshot.due.filter((p) => p.uid === uid && p.eventDate === date);
+  const ahead = snapshot.ahead.find((g) => g.uid === uid && g.date === date)?.preparations ?? [];
+  const all = [...due, ...ahead].map((p) => ({ id: p.id, title: p.title, done: p.done }));
+  return all.filter((p, i) => all.findIndex((q) => q.id === p.id) === i);
+}
+
+export function changeTime(draft: EventTime, change: TimeChange): EventTime {
+  const t = { ...draft };
+  const span = daysBetween(t.first, t.last);
+  const keep = t.allDay ? 0 : length(t);
+  switch (change.kind) {
+    case "day":
+      t.first = change.date;
+      t.last = plusDays(change.date, span);
+      break;
+    case "shiftDay":
+      t.first = plusDays(t.first, change.days);
+      t.last = plusDays(t.last, change.days);
+      break;
+    case "from": {
+      t.from = change.time;
+      const end = minutes(change.time) + keep;
+      t.last = plusDays(t.first, Math.floor(end / 1440));
+      t.until = clock(end);
+      break;
+    }
+    case "until":
+      t.until = change.time;
+      if (t.first === t.last && minutes(t.until) <= minutes(t.from)) t.until = clock(minutes(t.from) + 15);
+      break;
+    case "lastDay":
+      t.last = change.date < t.first ? t.first : change.date;
+      break;
+    case "allDay":
+      t.allDay = change.on;
+      if (!change.on) t.last = t.first;
+      break;
+    case "length": {
+      t.allDay = false;
+      const end = minutes(t.from) + change.minutes;
+      t.last = plusDays(t.first, Math.floor(end / 1440));
+      t.until = clock(end);
+      break;
+    }
+  }
+  t.minutes = length(t);
+  return t;
+}
+
+export function room(draft: EventTime, uid: string | null): Room {
+  const week = otherWeek(draft.first).map((d) => {
+    const known = snapshot.week.find((w) => w.date === d.date);
+    return { date: d.date, freePercent: known ? known.sun.freePercent : 100 };
+  });
+  const taken = Object.values(details)
+    .filter((d) => d.uid !== uid && !d.content.time.allDay && d.content.time.first === draft.first)
+    .map((d) => [minutes(d.content.time.from), minutes(d.content.time.until)] as [number, number]);
+  const from = minutes(draft.from);
+  const until = from + draft.minutes;
+  const clashes = draft.allDay
+    ? []
+    : Object.values(details)
+        .filter((d) => d.uid !== uid && !d.content.time.allDay && d.content.time.first === draft.first)
+        .filter((d) => minutes(d.content.time.from) < until && minutes(d.content.time.until) > from)
+        .map((d) => d.content.title);
+  return { start: Math.min(420, from), end: Math.max(1320, Math.min(1440, until)), taken, clashes, week };
+}
+
+export function newTime(date: string): EventTime {
+  return time(date, "16:00", "17:00");
+}
+
+export function offer(title: string): Offer | null {
+  const t = title.toLowerCase();
+  const found = [...types_.own, ...types_.catalog].find((x) =>
+    x.cues.some((c) => c.length > 2 && t.includes(c.toLowerCase())),
+  );
+  return found ? { name: found.name, preparations: found.preparations } : null;
+}
+
+export function targets(): Target[] {
+  return [
+    { address: "home", name: "Privat", color: 0xff2e8b57 | 0 },
+    { address: "work", name: "Arbeit", color: 0xff3f51b5 | 0 },
+  ];
+}
+
+export function wholeSeries(old: EventTime, next: EventTime): boolean {
+  const same = old.allDay === next.allDay && old.first === next.first && old.last === next.last;
+  return (
+    (same && (old.allDay || (old.from === next.from && old.until === next.until))) ||
+    (old.first === next.first && !old.allDay && !next.allDay)
+  );
+}
+
+/** The state before the last change, for *Rückgängig*. */
+let before: { details: Record<string, EventDetail>; agenda: Day["agenda"] } | null = null;
+
+function remember(): void {
+  before = { details: structuredClone(details), agenda: structuredClone(snapshot.agenda) };
+}
+
+function placeOnToday(d: EventDetail): void {
+  const t = d.content.time;
+  const i = snapshot.agenda.findIndex((a) => a.uid === d.uid);
+  if (i >= 0) snapshot.agenda.splice(i, 1);
+  if (t.first !== TODAY) return;
+  snapshot.agenda.push({
+    uid: d.uid,
+    calendar: d.calendar,
+    title: d.content.title,
+    slot: t.allDay ? null : { start: t.from, end: t.until },
+    place: d.content.place || undefined,
+    past: !t.allDay && t.until <= "12:00",
+  });
+  snapshot.agenda.sort((a, b) => (a.slot?.start ?? "").localeCompare(b.slot?.start ?? ""));
+}
+
+const pause = () => new Promise((r) => setTimeout(r, 250));
+
+export async function saveEvent(uid: string, date: string, content: EventContent, whole: boolean): Promise<void> {
+  await pause();
+  const d = details[uid];
+  if (!d) throw "Der Termin ist nicht mehr da.";
+  remember();
+  if (whole || !d.series) d.content = structuredClone(content);
+  else d.exception = true;
+  if (whole && d.series) d.content.time.first = d.content.time.last = date;
+  if (!whole) {
+    for (const p of snapshot.due) if (p.uid === uid && p.eventDate === date) p.eventDate = content.time.first;
+  }
+  placeOnToday({ ...d, content: whole || !d.series ? d.content : content });
+}
+
+export async function createEvent(
+  calendar: string,
+  content: EventContent,
+  rule: string | null,
+  _offer: boolean,
+): Promise<string> {
+  await pause();
+  remember();
+  const uid = `new-${nextId++}`;
+  details[uid] = detail(uid, calendar, content.title, content.time, {
+    place: content.place,
+    notes: content.notes,
+    repeat: rule ? rule.slice(5).toLowerCase() : null,
+    series: !!rule,
+  });
+  details[uid].content.reminders = content.reminders;
+  placeOnToday(details[uid]);
+  return uid;
+}
+
+export async function deleteEvent(uid: string, _date: string, _whole: boolean): Promise<void> {
+  await pause();
+  remember();
+  delete details[uid];
+  snapshot.agenda = snapshot.agenda.filter((a) => a.uid !== uid);
+}
+
+export async function undoEvent(): Promise<void> {
+  await pause();
+  if (!before) throw "Da ist nichts mehr rückgängig zu machen.";
+  for (const k of Object.keys(details)) delete details[k];
+  Object.assign(details, before.details);
+  snapshot.agenda = before.agenda;
+  before = null;
+}
+
+export function openPlace(place: string): void {
+  const link = place.split(/\s+/).find((w) => /^https?:\/\//.test(w));
+  window.open(link ?? `https://www.openstreetmap.org/search?query=${encodeURIComponent(place)}`, "_blank");
 }

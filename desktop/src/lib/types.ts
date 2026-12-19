@@ -38,6 +38,8 @@ export type SheetEntry =
       uid: string;
       title: string;
       slot: Slot;
+      /** Address of its calendar; null for a birthday from the contacts. */
+      calendar?: string | null;
       /** `#rrggbb` of its calendar, if known. */
       color: string | null;
       birthday: boolean;
@@ -81,6 +83,8 @@ export interface Day {
   }[];
   ahead: {
     uid: string;
+    /** Address of its calendar; null for a birthday from the contacts. */
+    calendar?: string | null;
     /** Ask in passing whether to remember this event as a type. */
     learn: boolean;
     title: string;
@@ -158,4 +162,79 @@ export interface Calendars {
   calendars: { address: string; name: string; color: number | null; chosen: boolean }[];
   birthdays: number;
   showBirthdays: boolean;
+}
+
+/** The time of an event being looked at or changed (daylet_view::edit::DraftDto). */
+export interface EventTime {
+  first: string;
+  last: string;
+  from: string;
+  until: string;
+  allDay: boolean;
+  /** The length, worked out by the core. */
+  minutes: number;
+}
+
+/** What can be changed of an event; `reminders` in minutes before it, empty: the general ones. */
+export interface EventContent {
+  title: string;
+  time: EventTime;
+  place: string;
+  notes: string;
+  reminders: number[];
+}
+
+/** One occurrence as the sheet shows it (daylet_view::ics::EventDto). */
+export interface EventDetail {
+  uid: string;
+  calendar: string;
+  content: EventContent;
+  /** `daily`, `weekly`, `monthly`, `yearly`, `other`; null for a single event. */
+  repeat: string | null;
+  series: boolean;
+  seriesTimeFree: boolean;
+  singleFree: boolean;
+  exception: boolean;
+  writable: boolean;
+  invitedBy: string | null;
+  guests: number;
+}
+
+export interface EventPrep {
+  id: string;
+  title: string;
+  done: boolean;
+}
+
+/** One change of the time; what follows from it, the core works out. */
+export type TimeChange =
+  | { kind: "day"; date: string }
+  | { kind: "shiftDay"; days: number }
+  | { kind: "from"; time: string }
+  | { kind: "until"; time: string }
+  | { kind: "lastDay"; date: string }
+  | { kind: "allDay"; on: boolean }
+  | { kind: "length"; minutes: number };
+
+/** The day an event is being placed on, without the event itself; minutes since midnight. */
+export interface Room {
+  start: number;
+  end: number;
+  taken: [number, number][];
+  clashes: string[];
+  week: DayChoice[];
+}
+
+/** The type that fits a title being typed. */
+export interface Offer {
+  name: string;
+  preparations: TypePrep[];
+}
+
+/** A calendar a new event can go into. */
+export interface Target {
+  address: string;
+  name: string;
+  /** ARGB as a signed number. */
+  color: number | null;
 }

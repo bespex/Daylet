@@ -2,36 +2,45 @@
   // The week as a list in the style of a calendar sheet (app-beschreibung.md §7): per day the
   // weekday and date on the left, on the right the appointments with the colour of their calendar,
   // the free stretches between them and, today, the line for now with the time. No grid, no month.
-  // A click on a day opens it.
+  // A click on a day opens it, a click on an appointment its sheet.
   import type { Day } from "../types";
-  import { dayOfMonth, free, weekday } from "../words";
+  import { dayOfMonth, free, longDay, weekday } from "../words";
+  import type { EventRef } from "./DayList.svelte";
 
-  let { day, onselect }: { day: Day; onselect: (date: string) => void } = $props();
+  let { day, onselect, onopen }: { day: Day; onselect: (date: string) => void; onopen?: (e: EventRef) => void } =
+    $props();
 </script>
 
 <div class="week">
   {#each day.week as d (d.date)}
     {@const past = d.date < day.today}
     {@const today = d.date === day.today}
-    <button class="day" class:past class:today onclick={() => onselect(d.date)}>
-      <span class="date">
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div class="day" class:past class:today onclick={() => onselect(d.date)}>
+      <button class="date" title={longDay(d.date, day.today)} onclick={(e) => (e.stopPropagation(), onselect(d.date))}>
         <span class="wd">{weekday(d.date)}</span>
         <span class="num">{dayOfMonth(d.date)}</span>
         <i class="dot" class:on={d.open > 0 && !past} aria-label={d.open > 0 && !past ? "Schatten" : undefined}></i>
-      </span>
+      </button>
       <span class="items">
         {#if d.entries.length === 0}<span class="none">nichts</span>{/if}
         {#each d.entries as e, i (i)}
           {#if e.kind === "event"}
-            <span
+            <button
               class="event"
               class:gone={e.past}
               style:--stroke={e.birthday ? "var(--sx-accent)" : (e.color ?? "var(--sx-line-strong)")}
+              title="Termin ansehen"
+              onclick={(ev) => {
+                if (!onopen) return;
+                ev.stopPropagation();
+                onopen({ uid: e.uid, date: d.date, title: e.title, calendar: e.calendar ?? null, slot: e.slot });
+              }}
             >
               <span class="tm">{e.slot ? `${e.slot.start}–${e.slot.end}` : "ganztägig"}</span>
               <span class="title">{e.title}</span>
               {#if e.open > 0}<span class="open">{e.open} offen</span>{/if}
-            </span>
+            </button>
           {:else if e.kind === "free"}
             <span class="free">☀ {free(e.from, e.until, d.sun.frameStart, d.sun.frameEnd)}</span>
           {:else}
@@ -39,7 +48,7 @@
           {/if}
         {/each}
       </span>
-    </button>
+    </div>
   {/each}
 </div>
 
@@ -73,6 +82,12 @@
     display: flex;
     flex-direction: column;
     align-items: center;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
   }
   .wd {
     font-size: 12px;
@@ -107,8 +122,18 @@
     display: flex;
     align-items: baseline;
     gap: 10px;
-    padding: 3px 0 3px 9px;
+    padding: 3px 6px 3px 9px;
+    border: 0;
     border-left: 3px solid var(--stroke);
+    border-radius: 0 var(--sx-radius-m) var(--sx-radius-m) 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .event:hover {
+    background: var(--sx-hover);
   }
   .gone {
     opacity: 0.5;

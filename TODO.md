@@ -1,6 +1,6 @@
 # TODO
 
-<!-- Nächste Kennungen: T34, I10. -->
+<!-- Nächste Kennungen: T36, I10. -->
 
 ## Offene Punkte
 <!-- Fragestellungen, offene Entscheidungen, notwendige Abklärungen -->
@@ -8,6 +8,18 @@
   - Warum: Das ist seit 2026-12-18 das Ziel. Termine anlegen, ändern und löschen geht am Handy. Zu klären:
     zu- und absagen, „dieser und alle folgenden“, Termine über mehrere Tage an jedem ihrer Tage.
   - Siehe: I2, benutzerfuehrung.md, termine-bearbeiten.md, app-beschreibung.md §1, umsetzung.md#33-daylets-eigene-daten-im-kalender
+
+- [ ] T34 Zeigen andere Kalender-Apps die Termine des Desktops zur richtigen Zeit?
+  - Warum: Der Desktop schreibt neue Termine in UTC und neue Serien ohne Zeitzone, weil er keine `VTIMEZONE`
+    mitschreibt. Gegen Radicale stimmt das; ob mailbox.org, DAVx⁵ und Thunderbird eine Serie ohne Zone über die
+    Sommerzeit richtig zeigen, ist ungeprüft.
+  - Fertig, wenn: geprüft oder `VTIMEZONE` mitgeschrieben.
+  - Siehe: termine-bearbeiten.md#desktop-über-caldav
+- [ ] T35 Desktop: Einladungen erkennen, wenn der Benutzer des Kontos keine E-Mail-Adresse ist
+  - Warum: Ob ein Termin von anderen kommt oder abgesagt ist, liest der Kern am Vergleich mit dem Benutzernamen.
+    Heißt der Benutzer nicht wie seine Adresse, gilt eine Einladung als eigener Termin. Nach einer Änderung über
+    das Blatt fehlt die Erkennung abgesagter Termine bis zum nächsten Lesen des Kontos.
+  - Zu klären: die Adresse aus `calendar-user-address-set` des Servers lesen oder in *Verbindungen* angeben lassen.
 
 ## Aufgaben
 - [ ] T8 Abgleich der Daylet-Sammlung
@@ -49,14 +61,6 @@
   - [ ] Tipp auf einen Tag zeigt seine Termine, mit *Tag öffnen* und *Termin hier*.
   - [ ] Umschalten auf einen kompakten Monat: Punkte je Termin, darunter der gewählte Tag.
   - Siehe: app-beschreibung.md#android (zu klären: ob das Datum oben dann auch dorthin führt)
-- [ ] T29 Desktop: Blatt eines Termins ansehen
-  - Fertig, wenn: ein Klick auf einen Termin (Tag, *Voraus*, Woche) sein Blatt mittig zeigt wie am Handy: Zeit, Ort mit
-    *Route*, Notiz, Vorbereitungen abhaken und ergänzen; Esc schließt es.
-  - Siehe: benutzerfuehrung.md#3-ansehen
-- [ ] T30 Desktop: Verschieben, Bearbeiten, Anlegen und Löschen im Blatt
-  - Fertig, wenn: die Schritte des Handys gehen (Woche, Sonnenbalken mit der Maus ziehen, Dauer, *Mehr angeben*,
-    Serienfrage, Löschen mit Rückgängig), `N` und ein Plus einen neuen Termin anlegen.
-  - Siehe: benutzerfuehrung.md#4-verschieben
 - [ ] T31 Desktop: Ort vorschlagen
   - Fertig, wenn: frühere Orte (zwei Jahre) und Adressen aus CardDAV wie am Handy einen Ort vorschlagen.
   - Siehe: benutzerfuehrung.md#3-ansehen

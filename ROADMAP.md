@@ -126,26 +126,13 @@ Prüfung: Die Änderung steht nach dem Abgleich auch in einer anderen Kalender-A
 
 Status: erledigt
 
-Ziel: Der Tag am Desktop zeigt dasselbe wie am Handy und lässt sich bequem mit Maus und Tastatur bedienen.
-
-- [x] T26 Desktop: Kopf mit Datum, größere Wochenleiste, Monat zum Wählen
-- [x] T27 Desktop: Tagesliste wie am Handy, mit Menüs an Maus und Tastatur
-- [x] T33 Desktop: Termine nachlesen, wenn man weit blättert
-
-Prüfung: Browser-Vorschau und Desktop-App zeigen Tag, Woche und Monat; jeder Tag ist mit Maus und Tastatur erreichbar.
+Ergebnis: Kopf mit Datum und Monat, große Wochenleiste im Sonnenband, Tagesliste wie am Handy mit Menüs an Maus und Tastatur.
 
 ## E11: Desktop: Termine ansehen
 
-Status: in Arbeit
+Status: erledigt
 
-Ziel: Ein Klick auf einen Termin zeigt sein Blatt wie am Handy, mit Ort, Notiz, Wiederholung und Vorbereitungen.
-
-Voraussetzung: E10
-
-- [x] T28 Desktop: Termine über CalDAV im Einzelnen lesen
-- [ ] T29 Desktop: Blatt eines Termins ansehen
-
-Prüfung: Gegen einen Radicale öffnet jeder Termin sein Blatt; Geburtstage und fremde Einladungen zeigen nur, was geht.
+Ergebnis: Ein Klick auf einen Termin (Tag, *Voraus*, Woche) zeigt sein Blatt wie am Handy, gelesen aus dem Kalenderobjekt.
 
 ## E12: Desktop: Termine ändern
 
@@ -156,7 +143,7 @@ Ziel: Termine lassen sich am Desktop anlegen, verschieben, bearbeiten und lösch
 Voraussetzung: E11
 
 - [x] T19 Desktop: Termine über CalDAV schreiben
-- [ ] T30 Desktop: Verschieben, Bearbeiten, Anlegen und Löschen im Blatt
+- [x] T30 Desktop: Verschieben, Bearbeiten, Anlegen und Löschen im Blatt
 - [ ] T31 Desktop: Ort vorschlagen
 
 Prüfung: Gegen einen Radicale: anlegen, verschieben, eine Serie und einen ihrer Termine ändern, löschen und zurückholen;

@@ -24,7 +24,8 @@
   import MonthPicker from "./lib/ui/MonthPicker.svelte";
   import SunBand from "./lib/ui/SunBand.svelte";
   import WeekList from "./lib/ui/WeekList.svelte";
-  import DayList from "./lib/ui/DayList.svelte";
+  import DayList, { type EventRef } from "./lib/ui/DayList.svelte";
+  import EventSheet, { type SheetResume, type SheetStart } from "./lib/ui/EventSheet.svelte";
   import ConnectionsView from "./lib/ui/ConnectionsView.svelte";
   import TypesView from "./lib/ui/TypesView.svelte";
 
@@ -47,7 +48,9 @@
   /** The month under the date in the head, to choose any day. */
   let menuOpen = $state(false);
   let choosing = $state(start === "month");
-  let toast = $state<{ text: string; undo?: () => void } | null>(null);
+  let toast = $state<{ text: string; undo?: () => void; action?: string } | null>(null);
+  /** The event on the sheet, or a new one. */
+  let sheet = $state<{ event?: EventRef; newOn?: string; first?: SheetStart; resume?: SheetResume } | null>(null);
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
   let query = $state("");
   let error = $state("");
@@ -92,10 +95,58 @@
     await load();
   }
 
-  function show(text: string, undo?: () => void): void {
-    toast = { text, undo };
+  function show(text: string, undo?: () => void, action = "Rückgängig"): void {
+    toast = { text, undo, action };
+    keepToast(false);
+  }
+
+  /** The note stays while the mouse is on it, then a while longer. */
+  function keepToast(hold: boolean): void {
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => (toast = null), 4000);
+    if (!hold) toastTimer = setTimeout(() => (toast = null), toast?.undo ? 8000 : 4000);
+  }
+
+  function openEvent(event: EventRef, first?: SheetStart): void {
+    toast = null;
+    sheet = { event, first };
+  }
+
+  function newEvent(): void {
+    if (!day) return;
+    toast = null;
+    choosing = false;
+    menuOpen = false;
+    sheet = { newOn: day.date };
+  }
+
+  /** Written: the sheet goes, the day is read again, and the change can be taken back. */
+  function written(text: string, undo: () => Promise<void>): void {
+    sheet = null;
+    void load();
+    show(text, async () => {
+      toast = null;
+      try {
+        await undo();
+        show("Rückgängig gemacht.");
+      } catch (e) {
+        show(String(e));
+      }
+      await load();
+    });
+  }
+
+  function closed(lost: { text: string; resume: SheetResume } | null): void {
+    const was = sheet;
+    sheet = null;
+    if (lost && was)
+      show(
+        lost.text,
+        () => {
+          toast = null;
+          sheet = { ...was, resume: lost.resume };
+        },
+        "Zurückholen",
+      );
   }
 
   function open(v: View): void {
@@ -142,6 +193,12 @@
   }
 
   function onkey(e: KeyboardEvent): void {
+    if (sheet) return;
+    if (e.key === "z" && e.ctrlKey && !typing(e) && toast?.undo) {
+      e.preventDefault();
+      toast.undo();
+      return;
+    }
     if (e.key === "Escape") {
       if (choosing) choosing = false;
       else if (menuOpen) menuOpen = false;
@@ -160,6 +217,7 @@
       t: () => select(day?.today ?? ""),
       w: () => (view = view === "week" ? "day" : "week"),
       m: () => (choosing = true),
+      n: newEvent,
     };
     const act = keys[e.key];
     if (!act) return;
@@ -226,6 +284,11 @@
       <Logo back label="Zurück zum Tag" onclick={() => open("day")} />
       <span class="view-title">{PAGES[view]}</span>
     {/if}
+    {#if view === "day" || view === "week"}
+      <button class="menu-btn" aria-label="Neuer Termin" title="Neuer Termin (N)" onclick={newEvent}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+      </button>
+    {/if}
     <button
       class="menu-btn"
       class:on={menuOpen}
@@ -280,7 +343,7 @@
   {:else if day && view === "week"}
     <SunBand {day} {nowMinutes} week onselect={select} onstep={step} onweek={() => (view = "day")} />
     <main class="scroll flush">
-      <WeekList {day} onselect={select} />
+      <WeekList {day} onselect={select} onopen={openEvent} />
     </main>
   {:else if day && unread}
     <SunBand {day} {nowMinutes} unread onselect={select} onstep={step} onweek={() => (view = "week")} />
@@ -302,7 +365,7 @@
         onadd={add}
         onlearn={learn}
         onselect={select}
-        onopen={null}
+        onopen={openEvent}
         onconnect={() => open("connections")}
       />
     </main>
@@ -311,10 +374,33 @@
   {/if}
 
   {#if toast}
-    <div class="toast" role="status">
+    <div class="toast" role="status" onpointerenter={() => keepToast(true)} onpointerleave={() => keepToast(false)}>
       <span>{toast.text}</span>
-      {#if toast.undo}<button onclick={toast.undo}>Rückgängig</button>{/if}
+      {#if toast.undo}<button
+          onclick={toast.undo}
+          title={toast.action === "Rückgängig" ? "Rückgängig (Strg+Z)" : undefined}
+        >
+          {toast.action}
+        </button>{/if}
     </div>
+  {/if}
+
+  {#if sheet && day}
+    {#key sheet}
+      <EventSheet
+        event={sheet.event}
+        newOn={sheet.newOn}
+        first={sheet.first}
+        resume={sheet.resume}
+        today={day.today}
+        onclose={closed}
+        ondone={written}
+        onshow={(date) => {
+          if (date !== day?.date) selected = date;
+        }}
+        onchanged={load}
+      />
+    {/key}
   {/if}
 
   <footer class="foot sx-chrome">
@@ -324,7 +410,7 @@
     </button>
     <span class="hint">
       {view === "day"
-        ? "←/→ Tag · Bild ↑/↓ Woche · W Woche · M Monat · Esc schließt"
+        ? "←/→ Tag · Bild ↑/↓ Woche · W Woche · M Monat · N neu · Esc schließt"
         : view === "week"
           ? "←/→ Woche · W oder Esc zurück zum Tag"
           : "Esc zurück"}
