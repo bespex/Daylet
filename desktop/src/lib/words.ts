@@ -32,6 +32,12 @@ export function weekday(date: string): string {
   return WEEKDAYS[parse(date).getDay()];
 }
 
+/** Saturday or Sunday: marked softly wherever days stand side by side. */
+export function weekend(date: string): boolean {
+  const d = parse(date).getDay();
+  return d === 0 || d === 6;
+}
+
 /** "17" */
 export function dayOfMonth(date: string): string {
   return String(parse(date).getDate());

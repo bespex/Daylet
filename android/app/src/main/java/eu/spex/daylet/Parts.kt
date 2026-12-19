@@ -44,6 +44,9 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -363,10 +366,15 @@ fun SuggestionCard(s: Suggestion, onAccept: (List<Int>) -> Unit, onDismiss: () -
     ) {
         Text("Vorschlag · ${s.typeName}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = p.accentInk)
         Spacer(Modifier.height(2.dp))
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(s.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = p.ink)
-            Text(" (${Words.shortDate(s.date).replace(",", "")})", fontSize = 14.sp, color = p.ink2)
-        }
+        // one text, so a long title wraps with its date behind it instead of squeezing the date
+        Text(
+            buildAnnotatedString {
+                withStyle(SpanStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = p.ink)) { append(s.title) }
+                withStyle(SpanStyle(fontSize = 14.sp, color = p.ink2)) {
+                    append("\u00A0(${Words.shortDate(s.date).replace(",", "").replace(" ", "\u00A0")})")
+                }
+            },
+        )
         Text(Words.reason(s.reason), fontSize = 13.sp, color = p.ink2)
         Spacer(Modifier.height(4.dp))
         s.preparations.forEachIndexed { i, prep ->

@@ -61,6 +61,7 @@
     font-weight: 600;
   }
   .when {
+    white-space: nowrap;
     font-weight: 400;
     color: var(--sx-ink-2);
   }

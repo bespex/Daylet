@@ -433,7 +433,7 @@ private fun SunBand(model: DayletModel, day: Day, week: Boolean, nowMinutes: Int
         }
         if (!week) {
             WeekSlide(day) { shown ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp).weekendBand(), horizontalArrangement = Arrangement.SpaceBetween) {
                     for (d in shown.week) WeekStripDay(d, shown, Modifier.weight(1f)) { model.select(d.date) }
                 }
             }
@@ -507,7 +507,7 @@ private fun WeekStripDay(d: WeekDay, day: Day, modifier: Modifier, onClick: () -
             .padding(top = 6.dp, bottom = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(Words.weekday(d.date), fontSize = 12.sp, color = if (isToday) p.accentInk else if (past) p.ink3 else p.ink2)
+        Text(Words.weekday(d.date), fontSize = 12.sp, color = if (isToday || Dates.weekend(d.date)) p.accentInk else if (past) p.ink3 else p.ink2)
         Text(
             Words.dayOfMonth(d.date),
             fontSize = 16.sp,
@@ -589,13 +589,14 @@ private fun WeekListDay(d: WeekDay, day: Day, onSelect: (String) -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
+            .background(if (Dates.weekend(d.date)) p.accentSoft.copy(alpha = 0.45f) else androidx.compose.ui.graphics.Color.Transparent)
             .clickable { onSelect(d.date) }
             .alpha(if (past) 0.5f else 1f)
             .padding(vertical = 8.dp),
     ) {
         Column(Modifier.width(44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             val ink = if (isToday) p.accentInk else p.ink
-            Text(Words.weekday(d.date), fontSize = 12.sp, color = if (isToday) p.accentInk else p.ink3)
+            Text(Words.weekday(d.date), fontSize = 12.sp, color = if (isToday || Dates.weekend(d.date)) p.accentInk else p.ink3)
             Text(Words.dayOfMonth(d.date), fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, color = ink)
             Box(
                 Modifier

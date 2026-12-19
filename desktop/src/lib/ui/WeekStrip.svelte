@@ -4,7 +4,7 @@
   // The chosen day stands out on the ground of the page. Large arrows at both ends turn the week; so
   // does the mouse wheel anywhere on the band (SunBand). A click on the week opens the week list.
   import type { Day } from "../types";
-  import { dayOfMonth, longDay, weekRange, weekday } from "../words";
+  import { dayOfMonth, longDay, weekRange, weekday, weekend } from "../words";
 
   let {
     day,
@@ -45,6 +45,7 @@
       class:selected={!week && d.date === day.date}
       class:today={d.date === day.today}
       class:past={d.date < day.today}
+      class:weekend={weekend(d.date)}
       title={longDay(d.date, day.today)}
       aria-current={d.date === day.date ? "date" : undefined}
       onclick={() => onselect(d.date)}
@@ -105,6 +106,21 @@
     color: var(--sx-ink);
     border-radius: var(--sx-radius-l);
     cursor: pointer;
+  }
+  /* the weekend as one quiet band at the end of the week: Saturday and Sunday joined */
+  .cell.weekend {
+    background: color-mix(in srgb, var(--sx-accent-soft) 45%, transparent);
+    border-radius: 0;
+  }
+  .cell.weekend + .cell.weekend {
+    border-radius: 0 var(--sx-radius-l) var(--sx-radius-l) 0;
+    box-shadow: -2px 0 0 color-mix(in srgb, var(--sx-accent-soft) 45%, transparent);
+  }
+  .cell.weekend:has(+ .cell.weekend) {
+    border-radius: var(--sx-radius-l) 0 0 var(--sx-radius-l);
+  }
+  .weekend .wd {
+    color: var(--sx-accent-ink);
   }
   .cell:hover {
     background: color-mix(in srgb, var(--sx-bg) 55%, transparent);

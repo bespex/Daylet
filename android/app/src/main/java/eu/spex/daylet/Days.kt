@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -92,7 +93,7 @@ private fun DayCell(d: DayChoice, selected: Boolean, modifier: Modifier, weekday
             .padding(vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        if (weekday) Text(Words.weekday(d.date), fontSize = 13.sp, color = if (d.date == today) p.accentInk else p.ink3)
+        if (weekday) Text(Words.weekday(d.date), fontSize = 13.sp, color = if (d.date == today || Dates.weekend(d.date)) p.accentInk else p.ink3)
         Text(
             Words.dayOfMonth(d.date),
             fontSize = 16.sp,
@@ -102,6 +103,16 @@ private fun DayCell(d: DayChoice, selected: Boolean, modifier: Modifier, weekday
         Box(Modifier.padding(top = 4.dp).fillMaxWidth(0.6f), contentAlignment = Alignment.Center) {
             Box(Modifier.fillMaxWidth(d.freePercent.coerceIn(15, 100) / 100f).height(3.dp).clip(CircleShape).background(p.sunBrush))
         }
+    }
+}
+
+/** A quiet band behind the last two of seven columns: the weekend, for orientation. */
+@Composable
+internal fun Modifier.weekendBand(): Modifier {
+    val tint = dl.accentSoft.copy(alpha = 0.45f)
+    return drawBehind {
+        val w = size.width * 2f / 7f
+        drawRoundRect(tint, topLeft = Offset(size.width - w, 0f), size = Size(w, size.height), cornerRadius = CornerRadius(10.dp.toPx()))
     }
 }
 
@@ -126,7 +137,7 @@ internal fun <T> Sliding(shown: T, key: (T) -> String, content: @Composable (T) 
 fun WeekRow(week: List<DayChoice>, chosen: String, onStep: (Int) -> Unit, onPick: (String) -> Unit) {
     Box(Modifier.fillMaxWidth().swipe(chosen, onPrevious = { onStep(-7) }, onNext = { onStep(7) })) {
         Sliding(week, { it.firstOrNull()?.date.orEmpty() }) { shown ->
-            Row(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().weekendBand()) {
                 for (d in shown) DayCell(d, d.date == chosen, Modifier.weight(1f), weekday = true) { onPick(d.date) }
             }
         }
@@ -219,11 +230,11 @@ fun ColumnScope.MonthPicker(model: DayletModel, chosen: String, onCancel: () -> 
 private fun MonthGrid(model: DayletModel, month: String, chosen: String, onPick: (String) -> Unit) {
     val days = remember(month, model.version) { model.month(month) }
     val before = LocalDate.parse(month).dayOfWeek.value - 1
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(Modifier.weekendBand(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(Modifier.padding(bottom = 4.dp)) {
             for (i in 0L..6L) Text(
                 Words.weekday(LocalDate.of(2024, 1, 1).plusDays(i).toString()),
-                fontSize = 13.sp, color = dl.ink3, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f),
+                fontSize = 13.sp, color = if (i >= 5) dl.accentInk else dl.ink3, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f),
             )
         }
         for (week in (List(before) { null } + days).chunked(7)) Row(Modifier.fillMaxWidth()) {

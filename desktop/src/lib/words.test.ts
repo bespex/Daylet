@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  weekend,
   before,
   beforeDay,
   fit,
@@ -167,5 +168,9 @@ describe("the sheet of an event", () => {
     expect(fit(t("2026-12-16", "14:00", "15:00"), ["Zahnarzt"], "2026-12-16", "12:00")).toBe(
       "Überschneidet sich mit: Zahnarzt",
     );
+  });
+
+  it("knows the weekend", () => {
+    expect(["2026-12-18", "2026-12-19", "2026-12-20", "2026-12-21"].map(weekend)).toEqual([false, true, true, false]);
   });
 });

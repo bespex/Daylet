@@ -4,7 +4,7 @@
   // the free stretches between them and, today, the line for now with the time. No grid, no month.
   // A click on a day opens it, a click on an appointment its sheet.
   import type { Day } from "../types";
-  import { dayOfMonth, free, longDay, weekday } from "../words";
+  import { dayOfMonth, free, longDay, weekday, weekend } from "../words";
   import type { EventRef } from "./DayList.svelte";
 
   let { day, onselect, onopen }: { day: Day; onselect: (date: string) => void; onopen?: (e: EventRef) => void } =
@@ -16,7 +16,7 @@
     {@const past = d.date < day.today}
     {@const today = d.date === day.today}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="day" class:past class:today onclick={() => onselect(d.date)}>
+    <div class="day" class:past class:today class:weekend={weekend(d.date)} onclick={() => onselect(d.date)}>
       <button class="date" title={longDay(d.date, day.today)} onclick={(e) => (e.stopPropagation(), onselect(d.date))}>
         <span class="wd">{weekday(d.date)}</span>
         <span class="num">{dayOfMonth(d.date)}</span>
@@ -69,6 +69,12 @@
     cursor: pointer;
     color: inherit;
     font: inherit;
+  }
+  .day.weekend {
+    background: color-mix(in srgb, var(--sx-accent-soft) 45%, transparent);
+  }
+  .weekend .wd {
+    color: var(--sx-accent-ink);
   }
   .day:hover {
     background: var(--sx-hover);

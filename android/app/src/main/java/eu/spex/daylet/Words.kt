@@ -14,6 +14,9 @@ object Dates {
     fun parse(date: String): LocalDate = LocalDate.parse(date)
 
     fun shift(date: String, days: Long): String = parse(date).plusDays(days).toString()
+
+    /** Saturday or Sunday. */
+    fun weekend(date: String): Boolean = parse(date).dayOfWeek.value >= 6
 }
 
 object Words {

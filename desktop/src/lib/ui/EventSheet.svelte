@@ -118,9 +118,11 @@
   const ALL_DAY: (number | null)[] = [null, 360, 900, 6 * 1440 + 900];
   const RULES: (string | null)[] = [null, "FREQ=DAILY", "FREQ=WEEKLY", "FREQ=MONTHLY", "FREQ=YEARLY"];
   const LENGTHS: [number, string][] = [
+    [15, "15 Min"],
     [30, "30 Min"],
     [60, "1 Std"],
     [120, "2 Std"],
+    [180, "3 Std"],
   ];
   const LAST_TARGET = "daylet.calendar";
 
