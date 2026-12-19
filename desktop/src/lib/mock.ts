@@ -530,6 +530,7 @@ const account: Connection = {
   fixed: false,
   reading: false,
   readingContacts: false,
+  missed: [],
   readOn: null,
   readAt: null,
   problem: null,

@@ -90,6 +90,9 @@ struct Inner {
     asked: bool,
     /// The contacts as read last: the next read fetches only what changed.
     cards: dav::Cards,
+    events: dav::Events,
+    /// Calendars and address books that did not answer at the last read.
+    missed: Vec<String>,
     /// A day further away was viewed: read up to there, and a bit beyond.
     earliest: Option<NaiveDate>,
     latest: Option<NaiveDate>,
@@ -254,7 +257,7 @@ pub fn follow(app: AppHandle) {
     std::thread::spawn(move || {
         loop {
             let state = app.state::<AccountState>();
-            let (login, access, version, days) = {
+            let (login, access, version, days, mut held) = {
                 let mut st = state.lock();
                 while st.login.is_none() {
                     st = state.wake.wait(st).unwrap_or_else(|e| e.into_inner());
@@ -262,21 +265,24 @@ pub fn follow(app: AppHandle) {
                 st.asked = false;
                 st.reading = true;
                 let days = range(st.earliest, st.latest);
-                (st.login.clone(), st.access.clone(), st.version, days)
+                let held = st.events.clone();
+                (st.login.clone(), st.access.clone(), st.version, days, held)
             };
             changed(&app);
             // first the events, so the day shows them; then the contacts, only what changed
             let events = access_for(login, access).and_then(|a| {
-                let data = dav::read_events(&a, days.0, days.1)?;
-                Ok((a, data))
+                let read = dav::read_events(&a, days.0, days.1, &mut held)?;
+                Ok((a, read))
             });
             let mut st = state.lock();
             let mut cards = None;
             if st.version == version {
                 match events {
-                    Ok((account, mut source)) => {
+                    Ok((account, (mut source, missed))) => {
                         source.birthdays = st.cards.birthdays();
                         st.access = Some(account.clone());
+                        st.events = held;
+                        st.missed = names(missed);
                         match app.state::<Data>().set_source(source.clone()) {
                             Ok(()) => cards = Some((account, source, st.cards.clone())),
                             Err(e) => st.problem = Some(storage(e)),
@@ -303,7 +309,8 @@ pub fn follow(app: AppHandle) {
                 let mut st = state.lock();
                 if st.version == version {
                     match read {
-                        Ok(()) => {
+                        Ok(missed) => {
+                            st.missed.extend(names(missed));
                             source.birthdays = known.birthdays();
                             st.cards = known;
                             match app.state::<Data>().set_source(source) {
@@ -371,6 +378,8 @@ pub struct Connection {
     read_on: Option<NaiveDate>,
     read_at: Option<String>,
     problem: Option<Problem>,
+    /// Calendars and address books that did not answer at the last read: they show what they held.
+    missed: Vec<String>,
 }
 
 #[tauri::command]
@@ -387,7 +396,19 @@ pub fn connection(app: AppHandle) -> Connection {
         read_on: st.read_at.as_ref().map(|r| r.0),
         read_at: st.read_at.as_ref().map(|r| r.1.clone()),
         problem: st.problem.clone(),
+        missed: st.missed.clone(),
     }
+}
+
+/// The names of what did not answer, each written to the log.
+fn names(missed: Vec<dav::Missed>) -> Vec<String> {
+    missed
+        .into_iter()
+        .map(|m| {
+            eprintln!("daylet: {} not read: {}", m.name, m.error);
+            m.name
+        })
+        .collect()
 }
 
 /// Look for the account, sign in and list its calendars, and only if that works keep it (also a new password for the
@@ -438,6 +459,8 @@ pub async fn connect(
         let before = st.login.replace(login.clone());
         st.access = Some(account);
         st.cards = dav::Cards::default();
+        st.events = dav::Events::default();
+        st.missed.clear();
         st.problem = None;
         st.read_at = None;
         st.version += 1;

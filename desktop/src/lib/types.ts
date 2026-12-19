@@ -158,6 +158,8 @@ export interface Connection {
   readOn: string | null;
   readAt: string | null;
   problem: Problem | null;
+  /** Calendars and address books that did not answer at the last read: they show what they held. */
+  missed: string[];
 }
 
 /** The key that shows or hides the popover, on this machine. */

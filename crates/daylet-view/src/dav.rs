@@ -187,18 +187,75 @@ fn open(account: &Account) -> Result<Opened, Error> {
 }
 
 /// Everything the account holds for the days `from` to `to`: its calendars with events (task lists
-/// are left out), and the birthdays of all its address books.
+/// are left out), and the birthdays of all its address books. Strict: a calendar or address book
+/// that does not answer fails the read.
 pub fn read(account: &Account, from: NaiveDate, to: NaiveDate) -> Result<SourceData, Error> {
-    let mut data = read_events(account, from, to)?;
+    let (mut data, missed) = read_events(account, from, to, &mut Events::default())?;
+    if let Some(m) = missed.into_iter().next() {
+        return Err(m.error);
+    }
     let mut cards = Cards::default();
-    read_cards(account, &mut cards)?;
+    if let Some(m) = read_cards(account, &mut cards)?.into_iter().next() {
+        return Err(m.error);
+    }
     data.birthdays = cards.birthdays();
     Ok(data)
 }
 
+/// A calendar or address book that did not answer this time, by its name; what it held before is
+/// kept. The rest of the read went through.
+#[derive(Debug)]
+pub struct Missed {
+    pub name: String,
+    pub error: Error,
+}
+
+/// What a collection says about its state: its sync token, else its CTag. Unchanged, its entries are
+/// as last read; a server that says neither is asked each time.
+fn tag(c: &daylet_dav::Collection) -> Option<String> {
+    c.sync_token.clone().or_else(|| c.ctag.clone())
+}
+
+/// Only the sign-in fails the whole read; any other error of one collection is that one's.
+fn own(error: Error, c: &daylet_dav::Collection, missed: &mut Vec<Missed>) -> Result<(), Error> {
+    match error {
+        Error::Unauthorized => Err(Error::Unauthorized),
+        error => {
+            let name = c
+                .name
+                .clone()
+                .unwrap_or_else(|| last_segment(c.url.as_str()));
+            missed.push(Missed { name, error });
+            Ok(())
+        }
+    }
+}
+
+/// The events of the calendars as read, by address with the tag and days they were read for, so
+/// that the next read asks only calendars that changed: a large calendar or a computed one (the
+/// birthdays at Open-Xchange) can take a minute to answer.
+#[derive(Debug, Clone, Default)]
+pub struct Events {
+    known: HashMap<String, Held>,
+}
+
+#[derive(Debug, Clone)]
+struct Held {
+    tag: Option<String>,
+    from: NaiveDate,
+    to: NaiveDate,
+    entries: Vec<daylet_dav::Entry>,
+}
+
 /// The calendars with their events for the days `from` to `to`, without the contacts: what the day
-/// needs first.
-pub fn read_events(account: &Account, from: NaiveDate, to: NaiveDate) -> Result<SourceData, Error> {
+/// needs first. Calendars unchanged since `held` was read are not asked again; one that fails keeps
+/// what it held and is named in the second part.
+pub fn read_events(
+    account: &Account,
+    from: NaiveDate,
+    to: NaiveDate,
+    held: &mut Events,
+) -> Result<(SourceData, Vec<Missed>), Error> {
     let Opened {
         client, calendars, ..
     } = open(account)?;
@@ -207,6 +264,8 @@ pub fn read_events(account: &Account, from: NaiveDate, to: NaiveDate) -> Result<
         to: Some(to),
         ..SourceData::default()
     };
+    let mut missed = Vec::new();
+    let mut now = HashMap::new();
     let (start, end) = (utc_stamp(from), utc_stamp(to + Days::new(1)));
     if let Some(home) = &calendars {
         for c in client.collections(home)? {
@@ -214,89 +273,160 @@ pub fn read_events(account: &Account, from: NaiveDate, to: NaiveDate) -> Result<
                 continue;
             }
             let address = c.url.to_string();
-            for entry in client.events_between(&c.url, &start, &end)? {
+            let tag = tag(&c);
+            let before = held.known.get(&address);
+            let entries = match before {
+                Some(h) if tag.is_some() && h.tag == tag && h.from <= from && h.to >= to => {
+                    Some(h.entries.clone())
+                }
+                _ => match client.events_between(&c.url, &start, &end) {
+                    Ok(entries) => Some(entries),
+                    Err(e) => {
+                        own(e, &c, &mut missed)?;
+                        None
+                    }
+                },
+            };
+            let kept = match entries {
+                Some(entries) => Held {
+                    tag,
+                    from,
+                    to,
+                    entries,
+                },
+                // asked again next time
+                None => before
+                    .cloned()
+                    .map(|h| Held { tag: None, ..h })
+                    .unwrap_or(Held {
+                        tag: None,
+                        from,
+                        to,
+                        entries: Vec::new(),
+                    }),
+            };
+            for entry in &kept.entries {
                 let events = events_from_ics(&entry.body, &address, from, to, &account.user);
                 data.objects.push(CalendarObject {
                     calendar: address.clone(),
                     url: entry.url.to_string(),
                     etag: entry.etag.clone(),
                     uid: events.first().map(|e| e.uid.clone()).unwrap_or_default(),
-                    body: entry.body,
+                    body: entry.body.clone(),
                 });
                 data.events.extend(events);
             }
+            now.insert(address.clone(), kept);
             if !c.writable {
                 data.read_only.push(address);
             }
             data.calendars.push(source_calendar(&c, account));
         }
     }
-    Ok(data)
+    held.known = now;
+    Ok((data, missed))
 }
 
-/// The contacts of an account as read, by address with their ETag, so that the next read fetches
-/// only what is new or changed: address books can hold thousands of cards (Open-Xchange collects
-/// every address one wrote to), and reading them whole takes minutes.
+/// The contacts of an account as read, by address book with its tag and per card its ETag, so that
+/// the next read lists only books that changed and fetches only cards that are new or changed:
+/// address books can hold thousands of cards (Open-Xchange collects every address one wrote to),
+/// and reading them whole takes minutes.
 #[derive(Debug, Clone, Default)]
 pub struct Cards {
-    known: HashMap<String, (Option<String>, String)>,
+    books: HashMap<String, Book>,
     /// Whether they were read at least once.
     pub read: bool,
 }
 
+#[derive(Debug, Clone, Default)]
+struct Book {
+    tag: Option<String>,
+    /// address → (ETag, vCard)
+    cards: HashMap<String, (Option<String>, String)>,
+}
+
 impl Cards {
-    pub fn birthdays(&self) -> Vec<SourceBirthday> {
-        self.known
+    fn all(&self) -> impl Iterator<Item = &str> {
+        self.books
             .values()
-            .filter_map(|(_, vcf)| birthday_from_vcard(vcf))
-            .collect()
+            .flat_map(|b| b.cards.values().map(|(_, vcf)| vcf.as_str()))
+    }
+
+    pub fn birthdays(&self) -> Vec<SourceBirthday> {
+        self.all().filter_map(birthday_from_vcard).collect()
     }
 
     /// The postal addresses of all contacts, for the place offers.
     pub fn addresses(&self) -> Vec<ContactDto> {
-        self.known
-            .values()
-            .flat_map(|(_, vcf)| addresses_from_vcard(vcf))
-            .collect()
+        self.all().flat_map(addresses_from_vcard).collect()
     }
 
     pub fn len(&self) -> usize {
-        self.known.len()
+        self.books.values().map(|b| b.cards.len()).sum()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.known.is_empty()
+        self.len() == 0
     }
 }
 
-/// Brings `cards` up to date with all address books of the account: lists them (addresses and
-/// ETags) and fetches only cards that are new or changed; gone ones are dropped.
-pub fn read_cards(account: &Account, cards: &mut Cards) -> Result<(), Error> {
+/// Brings `cards` up to date with all address books of the account: a book whose tag is unchanged
+/// is left as it is; of the others the cards are listed (addresses and ETags) and only new or
+/// changed ones fetched, gone ones dropped. A book that fails keeps its cards and is named.
+pub fn read_cards(account: &Account, cards: &mut Cards) -> Result<Vec<Missed>, Error> {
     let Opened { books, .. } = open(account)?;
+    let mut missed = Vec::new();
+    let mut before = cards.books.clone();
     let mut now = HashMap::new();
     if let Some((client, home)) = &books {
         for book in client.collections(home)? {
             if book.kind != Kind::AddressBook {
                 continue;
             }
-            let mut wanted = Vec::new();
-            for r in client.list(&book.url)? {
-                let key = r.url.to_string();
-                match cards.known.remove(&key) {
-                    Some((etag, vcf)) if etag.is_some() && etag == r.etag => {
-                        now.insert(key, (etag, vcf));
-                    }
-                    _ => wanted.push(r.url),
-                }
+            let address = book.url.to_string();
+            let old = before.remove(&address).unwrap_or_default();
+            let tag = tag(&book);
+            if cards.read && tag.is_some() && old.tag == tag {
+                now.insert(address, old);
+                continue;
             }
-            for card in client.get_many(&book.url, Kind::AddressBook, &wanted)? {
-                now.insert(card.url.to_string(), (card.etag, card.body));
+            match refresh(client, &book.url, &old.cards) {
+                Ok(fresh) => {
+                    now.insert(address, Book { tag, cards: fresh });
+                }
+                Err(e) => {
+                    own(e, &book, &mut missed)?;
+                    now.insert(address, Book { tag: None, ..old });
+                }
             }
         }
     }
-    cards.known = now;
+    cards.books = now;
     cards.read = true;
-    Ok(())
+    Ok(missed)
+}
+
+/// The cards of one address book, fetching only those not in `old` with the same ETag.
+fn refresh(
+    client: &Client,
+    book: &Url,
+    old: &HashMap<String, (Option<String>, String)>,
+) -> Result<HashMap<String, (Option<String>, String)>, Error> {
+    let mut now = HashMap::new();
+    let mut wanted = Vec::new();
+    for r in client.list(book)? {
+        let key = r.url.to_string();
+        match old.get(&key) {
+            Some((etag, vcf)) if etag.is_some() && *etag == r.etag => {
+                now.insert(key, (etag.clone(), vcf.clone()));
+            }
+            _ => wanted.push(r.url),
+        }
+    }
+    for card in client.get_many(book, Kind::AddressBook, &wanted)? {
+        now.insert(card.url.to_string(), (card.etag, card.body));
+    }
+    Ok(now)
 }
 
 /// What the account knows about places, for offers on the sheet ([`crate::place`]): where its
@@ -315,10 +445,19 @@ pub fn read_places(
     let (start, end) = (utc_stamp(from), utc_stamp(to + Days::new(1)));
     if let Some(home) = &calendars {
         for c in client.collections(home)? {
-            if c.kind != Kind::Calendar || !c.accepts("VEVENT") {
+            // read-only calendars (birthdays, holidays, subscriptions) hold no places of one's own
+            if c.kind != Kind::Calendar || !c.accepts("VEVENT") || !c.writable {
                 continue;
             }
-            for entry in client.events_between(&c.url, &start, &end)? {
+            let entries = match client.events_between(&c.url, &start, &end) {
+                Ok(entries) => entries,
+                Err(Error::Unauthorized) => return Err(Error::Unauthorized),
+                Err(e) => {
+                    eprintln!("daylet: places of {} not read: {e}", c.url);
+                    continue;
+                }
+            };
+            for entry in entries {
                 for e in events_from_ics(&entry.body, "", from, to, &account.user) {
                     let place = one_line(&e.place);
                     if e.title.trim().is_empty() || place.is_empty() {

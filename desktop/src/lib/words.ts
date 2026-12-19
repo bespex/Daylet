@@ -270,7 +270,16 @@ export function connectionState(c: Connection): string {
   if (c.readingContacts)
     return `Termine geladen ${read}. Kontakte und Geburtstage werden noch geladen, das kann beim ersten Mal dauern …`;
   if (c.problem) return problem(c.problem) + (read ? ` Du siehst den Stand von ${read}.` : "");
-  return read ? `Geladen ${read}. Daylet lädt alle 15 Minuten neu.` : "Noch nicht geladen.";
+  if (!read) return "Noch nicht geladen.";
+  if (c.missed.length)
+    return `Geladen ${read}, bis auf ${listed(c.missed)}: Der Server hat dafür nicht geantwortet, dort siehst du den Stand davor. Daylet versucht es in 15 Minuten wieder.`;
+  return `Geladen ${read}. Daylet lädt alle 15 Minuten neu.`;
+}
+
+/** „Privat, Arbeit und Geburtstage“ */
+export function listed(names: string[]): string {
+  const quoted = names.map((n) => `„${n}“`);
+  return quoted.length < 2 ? quoted.join("") : `${quoted.slice(0, -1).join(", ")} und ${quoted.at(-1)}`;
 }
 
 /** The same in the status bar. */
@@ -279,7 +288,8 @@ export function connectionShort(c: Connection | null): string {
   if (!c.address) return "Beispieldaten · Kalender verbinden";
   const name = c.provider ?? "CalDAV";
   if (c.problem) return c.readAt ? `${name} · Stand ${c.readAt} Uhr` : `${name} · nicht geladen`;
-  return c.readAt ? `${name} · aktuell` : `${name} · lädt …`;
+  if (!c.readAt) return `${name} · lädt …`;
+  return c.missed.length ? `${name} · nicht alles aktuell` : `${name} · aktuell`;
 }
 
 /** `#rrggbb` of a colour as Android writes it (ARGB, signed). */

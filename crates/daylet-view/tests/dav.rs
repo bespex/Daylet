@@ -4,7 +4,9 @@
 use chrono::NaiveDate;
 use daylet_dav::testing::{PASSWORD, USER, radicale};
 use daylet_dav::{Client, Error, Kind, Precondition, Url};
-use daylet_view::dav::{Account, Cards, check, find, read, read_cards, read_places};
+use daylet_view::dav::{
+    Account, Cards, Events, check, find, read, read_cards, read_events, read_places,
+};
 
 fn put(client: &Client, collection: &Url, name: &str, kind: Kind, body: &str) {
     let url = client.entry_url(collection, name).unwrap();
@@ -371,4 +373,73 @@ fn places_come_from_earlier_events_and_the_addresses_of_contacts() {
     read_cards(&account, &mut cards).unwrap();
     assert_eq!(cards.len(), 1);
     assert!(cards.addresses().is_empty());
+}
+
+/// The calendars are asked again only when they changed or the days grew; what was read stays.
+#[test]
+fn unchanged_calendars_keep_their_events() {
+    let Some(server) = radicale() else { return };
+    let client = Client::new(&server.url, USER, PASSWORD).unwrap();
+    let home = client.discover().unwrap().calendars.unwrap();
+    let privat = client.make_calendar(&home, "Privat", &["VEVENT"]).unwrap();
+    let event = |uid: &str, title: &str, start: &str| {
+        format!(
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\nUID:{uid}\r\n\
+             DTSTAMP:20261201T000000Z\r\nSUMMARY:{title}\r\nDTSTART:{start}\r\n\
+             DURATION:PT1H\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+        )
+    };
+    put(
+        &client,
+        &privat.url,
+        "a.ics",
+        Kind::Calendar,
+        &event("a", "Zahnarzt", "20261218T100000"),
+    );
+    put(
+        &client,
+        &privat.url,
+        "b.ics",
+        Kind::Calendar,
+        &event("b", "Später", "20270215T100000"),
+    );
+    let account = Account {
+        address: server.url.clone(),
+        contacts: None,
+        user: USER.into(),
+        password: PASSWORD.into(),
+    };
+    let day = |m, d| NaiveDate::from_ymd_opt(2026, m, d).unwrap();
+    let titles = |data: &daylet_view::source::SourceData| {
+        let mut t: Vec<_> = data.events.iter().map(|e| e.title.clone()).collect();
+        t.sort();
+        t
+    };
+    let mut held = Events::default();
+
+    let (data, missed) = read_events(&account, day(12, 1), day(12, 31), &mut held).unwrap();
+    assert!(missed.is_empty());
+    assert_eq!(titles(&data), ["Zahnarzt"]);
+    // unchanged: the same again
+    let (data, _) = read_events(&account, day(12, 1), day(12, 31), &mut held).unwrap();
+    assert_eq!(titles(&data), ["Zahnarzt"]);
+    // more days: asked again
+    let (data, _) = read_events(
+        &account,
+        day(12, 1),
+        NaiveDate::from_ymd_opt(2027, 3, 1).unwrap(),
+        &mut held,
+    )
+    .unwrap();
+    assert_eq!(titles(&data), ["Später", "Zahnarzt"]);
+    // changed: asked again
+    put(
+        &client,
+        &privat.url,
+        "c.ics",
+        Kind::Calendar,
+        &event("c", "Yoga", "20261220T180000"),
+    );
+    let (data, _) = read_events(&account, day(12, 1), day(12, 31), &mut held).unwrap();
+    assert_eq!(titles(&data), ["Yoga", "Zahnarzt"]);
 }
