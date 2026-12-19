@@ -271,8 +271,11 @@ mod tests {
     use serde_json::{Value, json};
 
     fn two() -> Value {
+        // mailbox.org of the shipped list and an invented second one
         let mut v: Value = serde_json::from_str(BUNDLED).unwrap();
-        let mut other = v["providers"][0].clone();
+        let list = v["providers"].as_array_mut().unwrap();
+        list.retain(|p| p["id"] == "mailbox-org");
+        let mut other = list[0].clone();
         other["id"] = json!("beispiel");
         other["name"] = json!("Beispiel");
         other["domains"] = json!(["beispiel.de", "beispiel.net"]);
@@ -361,6 +364,9 @@ mod tests {
             newest(Some(&older.to_string()), Some(&later)).updated,
             "2099-01-01"
         );
-        assert_eq!(newest(Some("garbage"), None).providers.len(), 1);
+        assert_eq!(
+            newest(Some("garbage"), None).providers.len(),
+            bundled().providers.len()
+        );
     }
 }
