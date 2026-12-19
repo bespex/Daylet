@@ -6,6 +6,7 @@
 //! `daylet-store` ([`data_dir`]). Single instance, `--toggle`, settings and i18n follow.
 
 mod account;
+mod events;
 mod platform;
 mod popover;
 mod tray;
@@ -50,6 +51,7 @@ pub fn run() {
     let app = tauri::Builder::default()
         .manage(open_data(today, events))
         .manage(account)
+        .manage(events::Undo::default())
         .invoke_handler(tauri::generate_handler![
             view::day,
             view::month,
@@ -65,6 +67,17 @@ pub fn run() {
             account::connect,
             account::disconnect,
             account::read_again,
+            events::event,
+            events::event_preparations,
+            events::change_draft,
+            events::room,
+            events::new_event,
+            events::offer,
+            events::targets,
+            events::save_event,
+            events::create_event,
+            events::delete_event,
+            events::undo_event,
             account::reach,
             account::calendars,
             account::choose_calendar,

@@ -24,8 +24,10 @@ use serde::{Deserialize, Serialize};
 
 pub mod dav;
 pub mod edit;
+pub mod ics;
 pub mod notify;
 pub mod place;
+pub mod server;
 pub mod source;
 
 use source::{SourceCalendar, SourceData};

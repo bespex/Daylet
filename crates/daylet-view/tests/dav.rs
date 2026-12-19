@@ -110,3 +110,148 @@ fn an_account_is_found_and_a_wrong_password_said() {
     let plain = find("http://example.org/", USER, PASSWORD, day, day).unwrap_err();
     assert!(matches!(plain, Error::Address(_)), "{plain}");
 }
+
+/// What the desktop does on the sheet, over the wire: a new series, one of its days moved, one left
+/// out, a stale write refused, and the series deleted.
+#[test]
+fn events_are_created_changed_and_deleted_on_the_server() {
+    use chrono::{TimeZone, Utc};
+    use daylet_dav::{Deleted, Written};
+    use daylet_view::edit::{ChangeDto, DraftDto};
+    use daylet_view::ics::{self, ContentDto};
+
+    let Some(server) = radicale() else { return };
+    let client = Client::new(&server.url, USER, PASSWORD).unwrap();
+    let home = client.discover().unwrap().calendars.unwrap();
+    let privat = client.make_calendar(&home, "Privat", &["VEVENT"]).unwrap();
+    let account = Account {
+        address: server.url.clone(),
+        user: USER.into(),
+        password: PASSWORD.into(),
+    };
+    let d = |day| NaiveDate::from_ymd_opt(2026, 12, day).unwrap();
+    let now = Utc.with_ymd_and_hms(2026, 12, 19, 10, 0, 0).unwrap();
+
+    // a new weekly event
+    let content = ContentDto {
+        title: "Chor".into(),
+        time: DraftDto {
+            first: "2026-12-01".into(),
+            last: "2026-12-01".into(),
+            from: "19:00".into(),
+            until: "20:30".into(),
+            all_day: false,
+            minutes: 90,
+        },
+        place: String::new(),
+        notes: String::new(),
+        reminders: vec![30],
+    };
+    let url = client.entry_url(&privat.url, "chor.ics").unwrap();
+    let body = ics::create("chor-1", &content, Some("FREQ=WEEKLY"), now);
+    assert!(matches!(
+        client
+            .put(&url, Kind::Calendar, &body, &Precondition::Create)
+            .unwrap(),
+        Written::Stored { .. }
+    ));
+
+    let data = read(&account, d(1), d(31)).unwrap();
+    assert!(data.read_only.is_empty());
+    let object = data
+        .objects
+        .iter()
+        .find(|o| o.uid == "chor-1")
+        .unwrap()
+        .clone();
+    assert_eq!(data.events.iter().filter(|e| e.uid == "chor-1").count(), 5);
+
+    // the 15th an hour later
+    let mut later = ics::event(&object.body, d(15), None, USER).unwrap().content;
+    later.time = later
+        .time
+        .change(&ChangeDto::From {
+            time: "20:00".into(),
+        })
+        .unwrap();
+    let saved = ics::save(&object.body, d(15), None, &later, false, now).unwrap();
+    let tag = object.etag.clone().unwrap();
+    let Written::Stored { etag } = client
+        .put(
+            &url,
+            Kind::Calendar,
+            &saved,
+            &Precondition::Unchanged(tag.clone()),
+        )
+        .unwrap()
+    else {
+        panic!("not stored")
+    };
+    // the old state cannot be written over the new one
+    assert_eq!(
+        client
+            .put(
+                &url,
+                Kind::Calendar,
+                &object.body,
+                &Precondition::Unchanged(tag)
+            )
+            .unwrap(),
+        Written::Conflict
+    );
+
+    // the 22nd left out
+    let data = read(&account, d(1), d(31)).unwrap();
+    let object = data
+        .objects
+        .iter()
+        .find(|o| o.uid == "chor-1")
+        .unwrap()
+        .clone();
+    let starts: Vec<_> = data
+        .events
+        .iter()
+        .filter(|e| e.uid == "chor-1")
+        .map(|e| format!("{} {}", e.date, e.start.as_deref().unwrap_or("")))
+        .collect();
+    assert!(
+        starts.contains(&"2026-12-15 20:00".to_string()),
+        "{starts:?}"
+    );
+    assert_eq!(starts.len(), 5);
+    let without = ics::delete(&object.body, d(22), None, false, now)
+        .unwrap()
+        .unwrap();
+    let current = etag.or(object.etag.clone()).unwrap();
+    assert!(matches!(
+        client
+            .put(
+                &url,
+                Kind::Calendar,
+                &without,
+                &Precondition::Unchanged(current)
+            )
+            .unwrap(),
+        Written::Stored { .. }
+    ));
+    let data = read(&account, d(1), d(31)).unwrap();
+    assert_eq!(data.events.iter().filter(|e| e.uid == "chor-1").count(), 4);
+    assert!(
+        !data
+            .events
+            .iter()
+            .any(|e| e.uid == "chor-1" && e.date == d(22))
+    );
+
+    // the whole series
+    let object = data.objects.iter().find(|o| o.uid == "chor-1").unwrap();
+    assert_eq!(
+        ics::delete(&object.body, d(8), None, true, now).unwrap(),
+        None
+    );
+    assert_eq!(
+        client.delete(&url, object.etag.as_deref()).unwrap(),
+        Deleted::Done
+    );
+    assert!(read(&account, d(1), d(31)).unwrap().events.is_empty());
+}

@@ -418,6 +418,16 @@ pub fn read_again(app: AppHandle) {
     state.wake.notify_all();
 }
 
+/// The account with its password, to write to it; `None` while it is not read yet.
+pub(crate) fn access(app: &AppHandle) -> Option<Account> {
+    app.state::<AccountState>().lock().access.clone()
+}
+
+/// Something changed on the server: let the webview and the tray know.
+pub(crate) fn tell(app: &AppHandle) {
+    changed(app);
+}
+
 /// The calendars with their choice (*Kalender, die zählen*).
 #[tauri::command]
 pub fn calendars(app: AppHandle) -> CalendarsDto {

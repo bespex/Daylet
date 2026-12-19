@@ -6,14 +6,16 @@ use calcard::common::PartialDateTime;
 use calcard::common::timezone::Tz;
 use calcard::icalendar::dates::TimeOrDelta;
 use calcard::icalendar::{
-    ICalendar, ICalendarComponentType, ICalendarProperty, ICalendarStatus, ICalendarValue,
+    ICalendar, ICalendarComponent, ICalendarComponentType, ICalendarParameterName,
+    ICalendarParameterValue, ICalendarParticipationStatus, ICalendarProperty, ICalendarStatus,
+    ICalendarValue,
 };
 use calcard::vcard::{VCard, VCardProperty, VCardValue};
 use chrono::{DateTime, Days, Local, NaiveDate, NaiveDateTime};
 pub use daylet_dav::Error;
 use daylet_dav::{Client, Kind, Url};
 
-use crate::source::{SourceBirthday, SourceCalendar, SourceData, SourceEvent};
+use crate::source::{CalendarObject, SourceBirthday, SourceCalendar, SourceData, SourceEvent};
 
 /// How many occurrences one event may unfold into (a daily series over decades stays below).
 const EXPAND_LIMIT: usize = 50_000;
@@ -107,8 +109,18 @@ pub fn read(account: &Account, from: NaiveDate, to: NaiveDate) -> Result<SourceD
             }
             let address = c.url.to_string();
             for entry in client.events_between(&c.url, &start, &end)? {
-                data.events
-                    .extend(events_from_ics(&entry.body, &address, from, to));
+                let events = events_from_ics(&entry.body, &address, from, to, &account.user);
+                data.objects.push(CalendarObject {
+                    calendar: address.clone(),
+                    url: entry.url.to_string(),
+                    etag: entry.etag.clone(),
+                    uid: events.first().map(|e| e.uid.clone()).unwrap_or_default(),
+                    body: entry.body,
+                });
+                data.events.extend(events);
+            }
+            if !c.writable {
+                data.read_only.push(address.clone());
             }
             data.calendars.push(SourceCalendar {
                 name: c.name.clone().unwrap_or_else(|| last_segment(&address)),
@@ -133,14 +145,17 @@ pub fn read(account: &Account, from: NaiveDate, to: NaiveDate) -> Result<SourceD
 }
 
 /// The occurrences of the events in one calendar object between `from` and `to`, in local time.
-/// Cancelled ones are left out; an event spanning days is placed on its first day.
+/// Cancelled ones are left out; an event spanning days is placed on its first day. `me` is the
+/// account's user: an invitation it declined is marked.
 pub fn events_from_ics(
     ics: &str,
     calendar: &str,
     from: NaiveDate,
     to: NaiveDate,
+    me: &str,
 ) -> Vec<SourceEvent> {
-    let Ok(cal) = ICalendar::parse(ics) else {
+    let paired = crate::ics::unfoldable(ics);
+    let Ok(cal) = ICalendar::parse(paired.as_deref().unwrap_or(ics)) else {
         return Vec::new();
     };
     let expanded = cal.expand_dates(Tz::Floating, EXPAND_LIMIT);
@@ -178,12 +193,18 @@ pub fn events_from_ics(
         } else {
             end.date()
         };
-        let title = comp
-            .property(&ICalendarProperty::Summary)
-            .and_then(|s| s.values.first())
-            .and_then(|v| v.as_text())
-            .unwrap_or_default()
-            .to_string();
+        let text = |p: &ICalendarProperty| {
+            comp.property(p)
+                .and_then(|s| s.values.first())
+                .and_then(|v| v.as_text())
+                .unwrap_or_default()
+                .to_string()
+        };
+        let title = text(&ICalendarProperty::Summary);
+        let alarms = cal
+            .alarms_for_id(occurrence.comp_id)
+            .filter_map(alarm_minutes)
+            .collect();
         events.push(SourceEvent {
             uid: comp.uid().unwrap_or_default().to_string(),
             calendar: calendar.to_string(),
@@ -193,14 +214,52 @@ pub fn events_from_ics(
             start: (!all_day).then(|| start.format("%H:%M").to_string()),
             end: (!all_day).then(|| end.format("%H:%M").to_string()),
             end_date: (last > date).then_some(last),
-            // for the desktop's reminders, still to come (benachrichtigungen.md §7, N4)
-            reminders: Vec::new(),
-            place: String::new(),
-            declined: false,
+            reminders: alarms,
+            place: text(&ICalendarProperty::Location),
+            declined: declined(comp, me),
         });
     }
     events.sort_by(|a, b| (a.date, &a.start).cmp(&(b.date, &b.start)));
     events
+}
+
+/// Minutes before the start of an alarm that counts from the start; `None` for one at a fixed time
+/// or counting from the end.
+fn alarm_minutes(alarm: &ICalendarComponent) -> Option<i64> {
+    let trigger = alarm.property(&ICalendarProperty::Trigger)?;
+    let related_end = trigger.params.iter().any(|p| {
+        p.name == ICalendarParameterName::Related
+            && p.value
+                .as_text()
+                .is_some_and(|v| v.eq_ignore_ascii_case("END"))
+    });
+    if related_end {
+        return None;
+    }
+    match trigger.values.first()? {
+        ICalendarValue::Duration(d) => Some(-d.to_time_delta()?.num_minutes()),
+        _ => None,
+    }
+}
+
+/// Whether `me` (an e-mail address) declined this invitation.
+fn declined(comp: &ICalendarComponent, me: &str) -> bool {
+    if !me.contains('@') {
+        return false;
+    }
+    comp.properties(&ICalendarProperty::Attendee).any(|a| {
+        let mine = a.values.first().and_then(|v| v.as_text()).is_some_and(|v| {
+            v.trim_start_matches("mailto:")
+                .trim_start_matches("MAILTO:")
+                .eq_ignore_ascii_case(me)
+        });
+        mine && a.params.iter().any(|p| {
+            matches!(
+                p.value,
+                ICalendarParameterValue::Partstat(ICalendarParticipationStatus::Declined)
+            )
+        })
+    })
 }
 
 /// The birthday of a contact, if its card has one (`BDAY`, with or without year).
@@ -294,7 +353,7 @@ mod tests {
              RECURRENCE-ID:20261221T100000\r\nDTSTART:20261222T140000\r\nDTEND:20261222T150000\r\n\
              END:VEVENT\r\n",
         );
-        let events = events_from_ics(&ics, "/cal/arbeit/", d(12, 7), d(12, 28));
+        let events = events_from_ics(&ics, "/cal/arbeit/", d(12, 7), d(12, 28), "");
         let seen: Vec<_> = events
             .iter()
             .map(|e| {
@@ -331,7 +390,7 @@ mod tests {
              BEGIN:VEVENT\r\nUID:weg\r\nDTSTAMP:20261201T000000Z\r\nSUMMARY:Abgesagt\r\n\
              STATUS:CANCELLED\r\nDTSTART:20261219T090000\r\nDTEND:20261219T100000\r\nEND:VEVENT\r\n",
         );
-        let events = events_from_ics(&ics, "c", d(12, 14), d(12, 31));
+        let events = events_from_ics(&ics, "c", d(12, 14), d(12, 31), "");
         assert_eq!(events.len(), 2);
         assert!(events[0].all_day && events[0].end_date.is_none());
         assert_eq!(events[1].title, "Urlaub");
@@ -344,7 +403,7 @@ mod tests {
             "BEGIN:VEVENT\r\nUID:call\r\nDTSTAMP:20261201T000000Z\r\nSUMMARY:Call\r\n\
              DTSTART:20261218T120000Z\r\nDTEND:20261218T123000Z\r\nEND:VEVENT\r\n",
         );
-        let events = events_from_ics(&ics, "c", d(12, 17), d(12, 19));
+        let events = events_from_ics(&ics, "c", d(12, 17), d(12, 19), "");
         let expected = chrono::Utc
             .with_ymd_and_hms(2026, 12, 18, 12, 0, 0)
             .unwrap()

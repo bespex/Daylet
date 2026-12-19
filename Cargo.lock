@@ -849,6 +849,7 @@ name = "daylet"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "daylet-dav",
  "daylet-view",
  "dirs",
  "gtk",

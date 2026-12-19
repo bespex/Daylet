@@ -92,6 +92,8 @@ pub struct Collection {
     pub color: Option<String>,
     pub ctag: Option<String>,
     pub sync_token: Option<String>,
+    /// The user may write into it (`current-user-privilege-set`; a server that does not say: yes).
+    pub writable: bool,
 }
 
 impl Collection {
@@ -278,6 +280,7 @@ impl Client {
                 (APPLE, "calendar-color"),
                 (CS, "getctag"),
                 (DAV, "sync-token"),
+                (DAV, "current-user-privilege-set"),
             ],
         )?;
         let mut found = Vec::new();
@@ -318,6 +321,13 @@ impl Client {
                 }),
                 ctag: r.text(CS, "getctag"),
                 sync_token: r.text(DAV, "sync-token"),
+                writable: r.prop(DAV, "current-user-privilege-set").is_none_or(|set| {
+                    set.all(DAV, "privilege").any(|p| {
+                        ["write", "write-content", "all"]
+                            .iter()
+                            .any(|w| p.child(DAV, w).is_some())
+                    })
+                }),
             });
         }
         Ok(found)

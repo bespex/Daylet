@@ -25,6 +25,25 @@ pub struct SourceData {
     pub events: Vec<SourceEvent>,
     #[serde(default)]
     pub birthdays: Vec<SourceBirthday>,
+    /// The calendar objects the events come from, to change them (the desktop's; the phone writes
+    /// through its calendar provider).
+    #[serde(skip)]
+    pub objects: Vec<CalendarObject>,
+    /// Addresses of calendars that take no changes.
+    #[serde(skip)]
+    pub read_only: Vec<String>,
+}
+
+/// One calendar object on the server, as it was read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CalendarObject {
+    /// `address` of its calendar.
+    pub calendar: String,
+    pub url: String,
+    pub etag: Option<String>,
+    pub body: String,
+    /// The `UID` of its events.
+    pub uid: String,
 }
 
 /// A calendar. `address` is the address of the collection on the server: read directly on the

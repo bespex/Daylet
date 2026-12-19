@@ -136,26 +136,26 @@ Prüfung: Browser-Vorschau und Desktop-App zeigen Tag, Woche und Monat; jeder Ta
 
 ## E11: Desktop: Termine ansehen
 
-Status: offen
+Status: in Arbeit
 
 Ziel: Ein Klick auf einen Termin zeigt sein Blatt wie am Handy, mit Ort, Notiz, Wiederholung und Vorbereitungen.
 
 Voraussetzung: E10
 
-- [ ] T28 Desktop: Termine über CalDAV im Einzelnen lesen
+- [x] T28 Desktop: Termine über CalDAV im Einzelnen lesen
 - [ ] T29 Desktop: Blatt eines Termins ansehen
 
 Prüfung: Gegen einen Radicale öffnet jeder Termin sein Blatt; Geburtstage und fremde Einladungen zeigen nur, was geht.
 
 ## E12: Desktop: Termine ändern
 
-Status: offen
+Status: in Arbeit
 
 Ziel: Termine lassen sich am Desktop anlegen, verschieben, bearbeiten und löschen, geschrieben über CalDAV.
 
 Voraussetzung: E11
 
-- [ ] T19 Desktop: Termine über CalDAV schreiben
+- [x] T19 Desktop: Termine über CalDAV schreiben
 - [ ] T30 Desktop: Verschieben, Bearbeiten, Anlegen und Löschen im Blatt
 - [ ] T31 Desktop: Ort vorschlagen
 

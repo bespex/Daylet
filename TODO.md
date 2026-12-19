@@ -37,11 +37,6 @@
   - Fertig, wenn: Meldungen aus dem Tray kommen (aus, bis man sie einschaltet), Erinnerungen der Termine über CalDAV
     gelesen und nach dem Aufwachen nachgeholt werden.
   - Siehe: benachrichtigungen.md#desktop
-- [ ] T19 Desktop: Termine über CalDAV schreiben
-  - Warum: Am Desktop kommen Termine nur über CalDAV; ändern heißt dort das Kalenderobjekt neu schreiben.
-  - Fertig, wenn: anlegen, ändern und löschen gehen, für einen Termin allein (Ausnahme, `EXDATE`) und für die Serie,
-    mit `If-Match`; ein Konflikt mit dem Server fällt auf und wird nicht überschrieben. Getestet gegen Radicale.
-  - Siehe: termine-bearbeiten.md, benutzerfuehrung.md#12-offen
 - [ ] T21 Android: Blatt einer Vorbereitung
   - Warum: Ein Tipp auf eine Vorbereitung soll sie zeigen wie einen Termin; heute lässt sie sich nur abhaken.
   - Fertig, wenn: Vorlauf, *Für heute vornehmen*, *Termin ansehen* und *Entfernen* mit Rückgängig dort gehen.
@@ -54,9 +49,6 @@
   - [ ] Tipp auf einen Tag zeigt seine Termine, mit *Tag öffnen* und *Termin hier*.
   - [ ] Umschalten auf einen kompakten Monat: Punkte je Termin, darunter der gewählte Tag.
   - Siehe: app-beschreibung.md#android (zu klären: ob das Datum oben dann auch dorthin führt)
-- [ ] T28 Desktop: Termine über CalDAV im Einzelnen lesen
-  - Warum: Das Blatt braucht Notiz, Wiederholung, Gäste, Einladung, Erinnerungen und ob der Kalender schreibbar ist.
-  - Fertig, wenn: der Kern das zu einem Termin aus dem gelesenen Kalenderobjekt liefert, mit Tests.
 - [ ] T29 Desktop: Blatt eines Termins ansehen
   - Fertig, wenn: ein Klick auf einen Termin (Tag, *Voraus*, Woche) sein Blatt mittig zeigt wie am Handy: Zeit, Ort mit
     *Route*, Notiz, Vorbereitungen abhaken und ergänzen; Esc schließt es.
