@@ -1,7 +1,7 @@
 // The only way the interface reaches the app. In Tauri it calls the commands of src-tauri; in the
 // browser preview (`npm run dev`) the mock answers, so the view runs without Tauri.
 
-import type { Calendars, Connection, Day, TypeEdit, Types } from "./types";
+import type { Calendars, Connection, Day, DayChoice, TypeEdit, Types } from "./types";
 import * as mock from "./mock";
 
 const inTauri = "__TAURI_INTERNALS__" in window;
@@ -14,6 +14,11 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
 /** The view of a day, or of today. */
 export function getDay(date?: string): Promise<Day> {
   return inTauri ? call<Day>("day", { date: date ?? null }) : Promise.resolve(mock.day(date));
+}
+
+/** The days of the month a date lies in, with their free time. */
+export function getMonth(date: string): Promise<DayChoice[]> {
+  return inTauri ? call<DayChoice[]>("month", { date }) : Promise.resolve(mock.month(date));
 }
 
 /** Tick or untick a preparation. */

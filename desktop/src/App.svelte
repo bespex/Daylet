@@ -18,9 +18,9 @@
     togglePreparation,
   } from "./lib/backend";
   import type { Connection, Day } from "./lib/types";
-  import { connectionShort, dayName, hint, shortDate } from "./lib/words";
+  import { connectionShort, dayName, headDate, hint, shift, shortDate, weekRange, weekdayLong } from "./lib/words";
   import Logo from "./lib/ui/Logo.svelte";
-  import DayBar from "./lib/ui/DayBar.svelte";
+  import MonthPicker from "./lib/ui/MonthPicker.svelte";
   import SunBand from "./lib/ui/SunBand.svelte";
   import WeekList from "./lib/ui/WeekList.svelte";
   import PrepRow from "./lib/ui/PrepRow.svelte";
@@ -41,10 +41,12 @@
   /** The account's form holds something: stay there when the popover is shown again. */
   let connecting = $state(false);
   let selected = $state<string | undefined>(undefined);
-  // `#search`, `#week`, `#types` … open that view at once (browser preview, screenshots).
+  // `#search`, `#week`, `#types`, `#month` … open that view at once (browser preview, screenshots).
   const start = location.hash.slice(1);
   let view = $state<View>(start === "week" || start in PAGES ? (start as View) : "day");
+  /** The month under the date in the head, to choose any day. */
   let menuOpen = $state(false);
+  let choosing = $state(start === "month");
   let toast = $state<{ text: string; undo?: () => void } | null>(null);
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
   let adding = $state<string | null>(null);
@@ -67,17 +69,16 @@
     }
   }
 
-  /** Another week: the same weekday there, the view stays (day or week). */
-  function step(date: string): void {
-    const offset = day ? day.week.findIndex((d) => d.date === day!.date) : 0;
-    const [y, m, d] = date.split("-").map(Number);
-    const t = new Date(y, m - 1, d + Math.max(0, offset));
-    selected = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+  /** Days later or earlier (-7, 7: the same weekday in another week); the view stays (day or week). */
+  function step(days: number): void {
+    if (!day) return;
+    selected = shift(day.date, days);
     void load();
   }
 
   function select(date: string): void {
     selected = date;
+    choosing = false;
     if (view === "week") view = "day";
     void load();
   }
@@ -140,12 +141,37 @@
     show(`Als Typ „${title}“ gemerkt.`);
   }
 
+  /** Typing in a field: the keys are the field's. */
+  function typing(e: KeyboardEvent): boolean {
+    const t = e.target as HTMLElement | null;
+    return !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
+  }
+
   function onkey(e: KeyboardEvent): void {
-    if (e.key !== "Escape") return;
-    if (menuOpen) menuOpen = false;
-    else if (adding) adding = null;
-    else if (view !== "day") view = "day";
-    else void hidePopover();
+    if (e.key === "Escape") {
+      if (choosing) choosing = false;
+      else if (menuOpen) menuOpen = false;
+      else if (adding) adding = null;
+      else if (view !== "day") view = "day";
+      else void hidePopover();
+      return;
+    }
+    if (typing(e) || e.ctrlKey || e.altKey || e.metaKey || choosing || menuOpen) return;
+    if (view !== "day" && view !== "week") return;
+    const keys: Record<string, () => void> = {
+      ArrowLeft: () => step(e.shiftKey || view === "week" ? -7 : -1),
+      ArrowRight: () => step(e.shiftKey || view === "week" ? 7 : 1),
+      PageUp: () => step(-7),
+      PageDown: () => step(7),
+      Home: () => select(day?.today ?? ""),
+      t: () => select(day?.today ?? ""),
+      w: () => (view = view === "week" ? "day" : "week"),
+      m: () => (choosing = true),
+    };
+    const act = keys[e.key];
+    if (!act) return;
+    e.preventDefault();
+    act();
   }
 
   onMount(() => {
@@ -157,6 +183,7 @@
         selected = undefined;
         view = "day";
         menuOpen = false;
+        choosing = false;
       }
       nowMinutes = minutesNow();
       void load();
@@ -176,13 +203,33 @@
   <header class="head sx-chrome">
     {#if view === "day" || view === "week"}
       <Logo label="Suchen" onclick={() => open("search")} />
-      {#if day}<DayBar
-          {day}
-          week={view === "week"}
-          onselect={select}
-          onstep={step}
-          onweek={() => (view = view === "week" ? "day" : "week")}
-        />{/if}
+      {#if day}
+        <div class="head-day">
+          <button
+            class="date"
+            class:on={choosing}
+            data-month-opener
+            title="Tag wählen (M)"
+            aria-expanded={choosing}
+            onclick={() => (choosing = !choosing)}
+          >
+            {#if view === "week"}
+              <strong>KW {day.weekNumber}</strong>
+              {weekRange(day.week[0].date, day.week[6].date)}
+            {:else}
+              <strong>{weekdayLong(day.date)}</strong>
+              {headDate(day.date, day.today)}
+            {/if}
+            <svg class="arrow" viewBox="0 0 12 8" aria-hidden="true"><path d="M2 2l4 4 4-4" /></svg>
+          </button>
+          {#if day.date !== day.today}
+            <button class="to-today" title="Zurück zu heute (T)" onclick={() => select(day!.today)}>Heute</button>
+          {/if}
+          {#if choosing}
+            <MonthPicker chosen={day.date} today={day.today} onpick={select} onclose={() => (choosing = false)} />
+          {/if}
+        </div>
+      {/if}
     {:else}
       <Logo back label="Zurück zum Tag" onclick={() => open("day")} />
       <span class="view-title">{PAGES[view]}</span>
@@ -239,10 +286,12 @@
       </section>
     </main>
   {:else if day && view === "week"}
+    <SunBand {day} {nowMinutes} week onselect={select} onstep={step} onweek={() => (view = "day")} />
     <main class="scroll flush">
       <WeekList {day} onselect={select} />
     </main>
   {:else if day && unread}
+    <SunBand {day} {nowMinutes} unread onselect={select} onstep={step} onweek={() => (view = "week")} />
     <main class="scroll">
       <p class="unread">
         {connection?.problem ? "Deine Termine konnten noch nicht geladen werden." : "Deine Termine werden geladen …"}
@@ -250,7 +299,7 @@
       </p>
     </main>
   {:else if day}
-    <SunBand {day} {nowMinutes} />
+    <SunBand {day} {nowMinutes} onselect={select} onstep={step} onweek={() => (view = "week")} />
     <main class="scroll">
       {#if day.suggestion}
         <SuggestionCard suggestion={day.suggestion} onaccept={accept} ondismiss={dismiss} />
@@ -347,7 +396,13 @@
       <i class="dot" class:ok={!!connection?.readAt && !connection.problem} class:bad={!!connection?.problem}
       ></i>{connectionShort(connection)}
     </button>
-    <span class="hint">{view === "day" ? "Klick auf KW: Woche · Esc schließt" : "Esc zurück"}</span>
+    <span class="hint">
+      {view === "day"
+        ? "←/→ Tag · Bild ↑/↓ Woche · W Woche · M Monat · Esc schließt"
+        : view === "week"
+          ? "←/→ Woche · W oder Esc zurück zum Tag"
+          : "Esc zurück"}
+    </span>
   </footer>
 </div>
 
@@ -370,6 +425,58 @@
     min-height: 52px;
     padding: 4px 10px 4px 8px;
     border-bottom: 1px solid var(--sx-line);
+  }
+  .head-day {
+    position: relative;
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .date {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    padding: 6px 10px;
+    border: 0;
+    background: none;
+    border-radius: var(--sx-radius-m);
+    font-size: 17px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .date strong {
+    font-weight: 700;
+  }
+  .date:hover,
+  .date.on {
+    background: var(--sx-hover);
+  }
+  .arrow {
+    align-self: center;
+    width: 11px;
+    height: 8px;
+    fill: none;
+    stroke: var(--sx-accent-ink);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .to-today {
+    padding: 4px 10px;
+    border: 1px solid var(--sx-line);
+    background: none;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--sx-accent-ink);
+    cursor: pointer;
+  }
+  .to-today:hover {
+    background: var(--sx-accent-soft);
+    border-color: transparent;
   }
   .view-title {
     margin-left: auto;

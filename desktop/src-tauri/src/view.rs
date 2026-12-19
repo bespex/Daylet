@@ -2,6 +2,7 @@
 //! gets). Changes that touch *Heute* refresh the tray dot.
 
 use chrono::{Local, NaiveDateTime};
+use daylet_view::edit::DayChoiceDto;
 use daylet_view::{Data, DayDto, TypeEdit, TypesDto, key, parse_date};
 use tauri::{AppHandle, Manager};
 
@@ -18,6 +19,12 @@ pub fn day(app: AppHandle, date: Option<String>) -> Result<DayDto, String> {
         None => now.date(),
     };
     Ok(app.state::<Data>().day(day, now))
+}
+
+/// The days of the month a date lies in, with their free time: to choose any day.
+#[tauri::command]
+pub fn month(app: AppHandle, date: String) -> Result<Vec<DayChoiceDto>, String> {
+    Ok(app.state::<Data>().month(parse_date(&date)?, now()))
 }
 
 /// Tick or untick a preparation.

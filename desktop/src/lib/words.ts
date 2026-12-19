@@ -2,9 +2,25 @@
 // only says what kind of thing it is (app-beschreibung.md §2). German for now; English comes with
 // the i18n of the settings.
 
-import type { Connection, Hint, Lead, Phrase, Problem, Reason } from "./types";
+import type { Connection, Day, Hint, Lead, Phrase, Problem, Reason } from "./types";
 
 const WEEKDAYS = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+const WEEKDAYS_LONG = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
+const MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
+const MONTHS_LONG = [
+  "Januar",
+  "Februar",
+  "März",
+  "April",
+  "Mai",
+  "Juni",
+  "Juli",
+  "August",
+  "September",
+  "Oktober",
+  "November",
+  "Dezember",
+];
 
 function parse(date: string): Date {
   const [y, m, d] = date.split("-").map(Number);
@@ -30,6 +46,97 @@ export function shortDate(date: string): string {
 /** "Mittwoch, 16. Dezember" */
 export function longDate(date: string): string {
   return parse(date).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
+}
+
+/** `YYYY-MM-DD` of a local date. */
+export function iso(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** The day `days` later (or earlier). */
+export function shift(date: string, days: number): string {
+  const d = parse(date);
+  d.setDate(d.getDate() + days);
+  return iso(d);
+}
+
+/** The first of the month `months` later (or earlier). */
+export function shiftMonth(date: string, months: number): string {
+  const d = parse(date);
+  return iso(new Date(d.getFullYear(), d.getMonth() + months, 1));
+}
+
+/** "Montag", "Dienstag", … */
+export function weekdayLong(date: string): string {
+  return WEEKDAYS_LONG[parse(date).getDay()];
+}
+
+/** Behind the weekday in the head: "18. Dez"; another year is added ("5. Jan 2027"). */
+export function headDate(date: string, today: string): string {
+  const d = parse(date);
+  const year = d.getFullYear() !== parse(today).getFullYear() ? ` ${d.getFullYear()}` : "";
+  return `${d.getDate()}. ${MONTHS[d.getMonth()]}${year}`;
+}
+
+/** "14.–20. Dez", over a month's end "28. Dez – 3. Jan". */
+export function weekRange(first: string, last: string): string {
+  const a = parse(first);
+  const b = parse(last);
+  return a.getMonth() === b.getMonth()
+    ? `${a.getDate()}.–${b.getDate()}. ${MONTHS[b.getMonth()]}`
+    : `${a.getDate()}. ${MONTHS[a.getMonth()]} – ${b.getDate()}. ${MONTHS[b.getMonth()]}`;
+}
+
+/** "Januar 2027" */
+export function month(date: string): string {
+  const d = parse(date);
+  return `${MONTHS_LONG[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+/** "Jan", "Feb", … for 1 to 12. */
+export function monthShort(m: number): string {
+  return MONTHS[m - 1];
+}
+
+/** "Freitag, 18. Dezember"; another year is added. */
+export function longDay(date: string, today: string): string {
+  const d = parse(date);
+  const year = d.getFullYear() !== parse(today).getFullYear() ? ` ${d.getFullYear()}` : "";
+  return `${weekdayLong(date)}, ${d.getDate()}. ${MONTHS_LONG[d.getMonth()]}${year}`;
+}
+
+/** "Heute", "Morgen" or the weekday: how one would say it. */
+export function spokenDay(date: string, today: string): string {
+  if (date === today) return "Heute";
+  if (date === shift(today, 1)) return "Morgen";
+  return weekdayLong(date);
+}
+
+/** Beside "Heute" the whole date, beside "Mittwoch" the rest of it: "23. Dezember". */
+export function whichDay(date: string, today: string): string {
+  const long = longDay(date, today);
+  return spokenDay(date, today) === weekdayLong(date) ? long.slice(long.indexOf(", ") + 2) : long;
+}
+
+/** "Sa 19. Dez" */
+export function dayAndMonth(date: string, today: string): string {
+  return `${weekday(date)} ${headDate(date, today)}`;
+}
+
+/** The short form beside the sentence under the bar: "3 offen", "schattenfrei". */
+export function shadowShort(open: number): string {
+  return open === 0 ? "schattenfrei" : `${open} offen`;
+}
+
+/** Minutes since midnight as "14:30". */
+export function clockOf(minutes: number): string {
+  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+}
+
+/** "14:30" as minutes since midnight. */
+export function minuteOf(hhmm: string): number {
+  const [h, m] = hhmm.split(":").map(Number);
+  return h * 60 + m;
 }
 
 /** "Heute", "Morgen" or "Do 17." – the target of ↑ and of a resolution. */
@@ -169,4 +276,16 @@ export function connectionShort(c: Connection | null): string {
 /** `#rrggbb` of a colour as Android writes it (ARGB, signed). */
 export function argb(color: number | null): string | null {
   return color === null ? null : `#${((color >>> 0) & 0xffffff).toString(16).padStart(6, "0")}`;
+}
+
+/** Under an appointment of the day: "bis 15:30 · Marktplatz 1"; a birthday says it in its title. */
+export function below(a: Day["agenda"][number], today: string): string {
+  let time: string | null;
+  if (!a.calendar && !a.slot) time = null;
+  else if (!a.slot) time = "ganztägig" + (a.later ? ` bis ${dayAndMonth(a.later.date, today)}` : "");
+  else if (a.later) time = `bis ${dayAndMonth(a.later.date, today)}, ${a.later.time}`;
+  else if (a.slot.start === a.slot.end) time = null;
+  else time = `bis ${a.slot.end}`;
+  const place = (a.place ?? "").split("\n")[0].trim();
+  return [time, place || null].filter(Boolean).join(" · ");
 }

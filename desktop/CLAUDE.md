@@ -4,7 +4,9 @@ Daylet im Linux-Tray: Tauri 2 (Rust, `src-tauri/`), Domäne in `../crates/daylet
 Svelte 5 + TypeScript (`src/`). Konzept: `../app-beschreibung.md`, Plan: `../umsetzung.md` (Schritt 3).
 
 Stand: erster Rahmen. Tray-Symbol (ksni) mit Punkt für offenen Schatten, Popover (eine Spalte) mit
-Logo, Tagesauswahl, Sonnenband, *Heute* und *Voraus*, Wochenliste (Klick auf die KW),
+Logo, Datum im Kopf (Klick öffnet den Monat, `MonthPicker.svelte`), Sonnenband mit der Woche wie am Handy
+(`WeekStrip.svelte`, große ‹ ›, Mausrad blättert die Woche), *Heute* und *Voraus*, Wochenliste (Klick auf die KW, `W`),
+Tasten ←/→ Tag, Bild ↑/↓ Woche, `T` heute, `M` Monat,
 Vorschlagskarte, Vorbereitung ergänzen und als Typ merken, Menü mit drei Seiten (Einstellungen noch
 Platzhalter); Daten aus dem Kern (`../crates/daylet-view`,
 dieselben wie in der Android-App; `src-tauri/src/view.rs` sind nur die Befehle). Termine und Geburtstage kommen von

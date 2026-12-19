@@ -1,9 +1,10 @@
 # ROADMAP: Eigene Daten und Kalender des Handys
 
 Ziel: Daylet merkt sich seine Daten dauerhaft, liest am Handy die echten Kalender und gleicht seine
-eigenen Daten über CalDAV zwischen Desktop und Handy ab, auch nach Offline-Zeiten. Es erinnert an Termine.
+eigenen Daten über CalDAV zwischen Desktop und Handy ab, auch nach Offline-Zeiten. Es erinnert an Termine, und der
+Desktop kann, was das Handy kann.
 
-Stand: 2026-12-18
+Stand: 2026-12-19
 
 ## E1: Offline speichern
 
@@ -97,10 +98,11 @@ Prüfung: Tests im Kern für jede Ebene der Rangfolge.
 
 Status: offen
 
-Ziel: Auch der Desktop erinnert an Termine, wenn man es einschaltet.
+Ziel: Auch der Desktop erinnert an Termine, wenn man es einschaltet, und lässt sich einstellen wie das Handy.
 
 Voraussetzung: E3, E5
 
+- [ ] T32 Desktop: Einstellungen wie am Handy (Benachrichtigungen, Darstellung, Start)
 - [ ] T17 Desktop: an Termine erinnern
 
 Prüfung: Meldung aus dem Tray, Nachholen nach dem Aufwachen.
@@ -119,3 +121,44 @@ Voraussetzung: E5
 - [x] T24 Leiste unten: Plus in der Mitte, Tag und Ausblick links, Typen und Einstellungen rechts
 
 Prüfung: Die Änderung steht nach dem Abgleich auch in einer anderen Kalender-App; Serien bleiben vollständig.
+
+## E10: Desktop: Tag und Woche wie am Handy
+
+Status: in Arbeit
+
+Ziel: Der Tag am Desktop zeigt dasselbe wie am Handy und lässt sich bequem mit Maus und Tastatur bedienen.
+
+- [x] T26 Desktop: Kopf mit Datum, größere Wochenleiste, Monat zum Wählen
+- [~] T27 Desktop: Tagesliste wie am Handy, mit Menüs an Maus und Tastatur
+- [ ] T33 Desktop: Termine nachlesen, wenn man weit blättert
+
+Prüfung: Browser-Vorschau und Desktop-App zeigen Tag, Woche und Monat; jeder Tag ist mit Maus und Tastatur erreichbar.
+
+## E11: Desktop: Termine ansehen
+
+Status: offen
+
+Ziel: Ein Klick auf einen Termin zeigt sein Blatt wie am Handy, mit Ort, Notiz, Wiederholung und Vorbereitungen.
+
+Voraussetzung: E10
+
+- [ ] T28 Desktop: Termine über CalDAV im Einzelnen lesen
+- [ ] T29 Desktop: Blatt eines Termins ansehen
+
+Prüfung: Gegen einen Radicale öffnet jeder Termin sein Blatt; Geburtstage und fremde Einladungen zeigen nur, was geht.
+
+## E12: Desktop: Termine ändern
+
+Status: offen
+
+Ziel: Termine lassen sich am Desktop anlegen, verschieben, bearbeiten und löschen, geschrieben über CalDAV.
+
+Voraussetzung: E11
+
+- [ ] T19 Desktop: Termine über CalDAV schreiben
+- [ ] T30 Desktop: Verschieben, Bearbeiten, Anlegen und Löschen im Blatt
+- [ ] T31 Desktop: Ort vorschlagen
+
+Prüfung: Gegen einen Radicale: anlegen, verschieben, eine Serie und einen ihrer Termine ändern, löschen und zurückholen;
+eine andere Kalender-App sieht dasselbe.
+

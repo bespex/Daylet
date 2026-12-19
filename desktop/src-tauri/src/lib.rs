@@ -52,6 +52,7 @@ pub fn run() {
         .manage(account)
         .invoke_handler(tauri::generate_handler![
             view::day,
+            view::month,
             view::toggle_preparation,
             view::intend_preparation,
             view::accept_suggestion,

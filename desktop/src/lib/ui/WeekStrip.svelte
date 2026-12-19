@@ -1,0 +1,185 @@
+<script lang="ts">
+  // The week in the sun band, as on the phone (app-beschreibung.md §2, Kopfzeile): the calendar week
+  // and seven days, each with a sun line as long as its free time and a dot while shadow lies on it.
+  // The chosen day stands out on the ground of the page. Large arrows at both ends turn the week; so
+  // does the mouse wheel anywhere on the band (SunBand). A click on the week opens the week list.
+  import type { Day } from "../types";
+  import { dayOfMonth, longDay, weekRange, weekday } from "../words";
+
+  let {
+    day,
+    week = false,
+    onselect,
+    onstep,
+    onweek,
+  }: {
+    day: Day;
+    week?: boolean;
+    onselect: (date: string) => void;
+    /** The same weekday a week earlier (-7) or later (7). */
+    onstep: (days: number) => void;
+    onweek: () => void;
+  } = $props();
+
+  const range = $derived(weekRange(day.week[0].date, day.week[6].date));
+</script>
+
+<nav class="strip" aria-label="Woche">
+  <button class="turn" title="Vorige Woche (Bild ↑)" aria-label="Vorige Woche" onclick={() => onstep(-7)}>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+  </button>
+  <button
+    class="cell kw"
+    class:on={week}
+    aria-pressed={week}
+    title={week ? `Zurück zum Tag (W)` : `Ganze Woche ansehen, ${range} (W)`}
+    onclick={onweek}
+  >
+    <span class="wd">KW</span>
+    <span class="num">{day.weekNumber}</span>
+    <span class="mark"></span>
+  </button>
+  {#each day.week as d (d.date)}
+    <button
+      class="cell"
+      class:selected={!week && d.date === day.date}
+      class:today={d.date === day.today}
+      class:past={d.date < day.today}
+      title={longDay(d.date, day.today)}
+      aria-current={d.date === day.date ? "date" : undefined}
+      onclick={() => onselect(d.date)}
+    >
+      <span class="wd">{weekday(d.date)}</span>
+      <span class="num">{dayOfMonth(d.date)}</span>
+      <span class="line">
+        <span class="sun" style:width={`${Math.min(100, Math.max(25, d.sun.freePercent))}%`}></span>
+      </span>
+      <i class="dot" class:on={d.open > 0 && d.date >= day.today} aria-label={d.open > 0 ? "Schatten" : undefined}></i>
+    </button>
+  {/each}
+  <button class="turn" title="Nächste Woche (Bild ↓)" aria-label="Nächste Woche" onclick={() => onstep(7)}>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+  </button>
+</nav>
+
+<style>
+  .strip {
+    display: flex;
+    align-items: stretch;
+    gap: 2px;
+  }
+  .turn {
+    flex: none;
+    width: 34px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    background: none;
+    border-radius: var(--sx-radius-m);
+    cursor: pointer;
+    color: var(--sx-ink-2);
+  }
+  .turn:hover {
+    background: var(--sx-hover);
+    color: var(--sx-ink);
+  }
+  .turn svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .cell {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+    padding: 6px 0 5px;
+    border: 0;
+    background: none;
+    color: var(--sx-ink);
+    border-radius: var(--sx-radius-l);
+    cursor: pointer;
+  }
+  .cell:hover {
+    background: color-mix(in srgb, var(--sx-bg) 55%, transparent);
+  }
+  .cell.selected {
+    background: var(--sx-bg);
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--sx-ink) 12%, transparent);
+  }
+  .wd {
+    font-size: 12px;
+    color: var(--sx-ink-2);
+  }
+  .num {
+    font-size: 17px;
+    font-weight: 500;
+    line-height: 1.25;
+  }
+  .selected .num {
+    font-weight: 700;
+  }
+  .today .wd,
+  .today .num {
+    color: var(--sx-accent-ink);
+  }
+  .past {
+    color: var(--sx-ink-3);
+  }
+  .past .wd {
+    color: var(--sx-ink-3);
+  }
+  .line {
+    width: 72%;
+    height: 3px;
+    margin-top: 3px;
+    display: flex;
+    justify-content: center;
+  }
+  .sun {
+    height: 3px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--sx-accent), var(--dl-noon) 50%, var(--sx-accent));
+    box-shadow: 0 0 4px var(--dl-glow);
+  }
+  .past .sun {
+    background: var(--sx-line-strong);
+    box-shadow: none;
+  }
+  .dot {
+    width: 4px;
+    height: 4px;
+    margin-top: 3px;
+    border-radius: 50%;
+  }
+  .dot.on {
+    background: var(--dl-shadow);
+  }
+  .kw {
+    flex: 0 0 46px;
+    color: var(--sx-ink-2);
+  }
+  .kw .num {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--sx-ink-2);
+  }
+  .kw .mark {
+    width: 22px;
+    height: 3px;
+    margin-top: 4px;
+    border-radius: 999px;
+  }
+  .kw.on .num {
+    color: var(--sx-ink);
+  }
+  .kw.on .mark {
+    background: var(--sx-accent);
+  }
+</style>

@@ -1,6 +1,6 @@
 # TODO
 
-<!-- Nächste Kennungen: T26, I10. -->
+<!-- Nächste Kennungen: T34, I10. -->
 
 ## Offene Punkte
 <!-- Fragestellungen, offene Entscheidungen, notwendige Abklärungen -->
@@ -37,9 +37,11 @@
   - Fertig, wenn: Meldungen aus dem Tray kommen (aus, bis man sie einschaltet), Erinnerungen der Termine über CalDAV
     gelesen und nach dem Aufwachen nachgeholt werden.
   - Siehe: benachrichtigungen.md#desktop
-- [ ] T19 Desktop: Termine ansehen, anlegen, ändern und löschen
-  - Fertig, wenn: dasselbe Blatt am Desktop Termine über CalDAV ändert und ein Konflikt mit dem Server auffällt.
-  - Siehe: benutzerfuehrung.md#12-offen, termine-bearbeiten.md
+- [ ] T19 Desktop: Termine über CalDAV schreiben
+  - Warum: Am Desktop kommen Termine nur über CalDAV; ändern heißt dort das Kalenderobjekt neu schreiben.
+  - Fertig, wenn: anlegen, ändern und löschen gehen, für einen Termin allein (Ausnahme, `EXDATE`) und für die Serie,
+    mit `If-Match`; ein Konflikt mit dem Server fällt auf und wird nicht überschrieben. Getestet gegen Radicale.
+  - Siehe: termine-bearbeiten.md, benutzerfuehrung.md#12-offen
 - [ ] T21 Android: Blatt einer Vorbereitung
   - Warum: Ein Tipp auf eine Vorbereitung soll sie zeigen wie einen Termin; heute lässt sie sich nur abhaken.
   - Fertig, wenn: Vorlauf, *Für heute vornehmen*, *Termin ansehen* und *Entfernen* mit Rückgängig dort gehen.
@@ -52,6 +54,31 @@
   - [ ] Tipp auf einen Tag zeigt seine Termine, mit *Tag öffnen* und *Termin hier*.
   - [ ] Umschalten auf einen kompakten Monat: Punkte je Termin, darunter der gewählte Tag.
   - Siehe: app-beschreibung.md#android (zu klären: ob das Datum oben dann auch dorthin führt)
+- [ ] T33 Desktop: Termine nachlesen, wenn man weit blättert
+  - Warum: Der Desktop liest 14 Tage zurück und 120 voraus; weiter weg zeigen Monat und Tag alles frei.
+  - Fertig, wenn: wie am Handy (`reach`) ein Tag oder Monat außerhalb nachgelesen wird und danach stimmt.
+- [~] T27 Desktop: Tagesliste wie am Handy, mit Menüs an Maus und Tastatur
+  - Warum: Am Handy stehen Ende und Ort unter dem Termin und die Vorbereitungen unter ihrem Termin; der Desktop
+    zeigt noch die alte Liste.
+  - Fertig, wenn: Tag und *Voraus* wie am Handy aufgebaut sind, Aktionen beim Überfahren erscheinen und die rechte
+    Maustaste ein Menü mit denselben Aktionen öffnet.
+- [ ] T28 Desktop: Termine über CalDAV im Einzelnen lesen
+  - Warum: Das Blatt braucht Notiz, Wiederholung, Gäste, Einladung, Erinnerungen und ob der Kalender schreibbar ist.
+  - Fertig, wenn: der Kern das zu einem Termin aus dem gelesenen Kalenderobjekt liefert, mit Tests.
+- [ ] T29 Desktop: Blatt eines Termins ansehen
+  - Fertig, wenn: ein Klick auf einen Termin (Tag, *Voraus*, Woche) sein Blatt mittig zeigt wie am Handy: Zeit, Ort mit
+    *Route*, Notiz, Vorbereitungen abhaken und ergänzen; Esc schließt es.
+  - Siehe: benutzerfuehrung.md#3-ansehen
+- [ ] T30 Desktop: Verschieben, Bearbeiten, Anlegen und Löschen im Blatt
+  - Fertig, wenn: die Schritte des Handys gehen (Woche, Sonnenbalken mit der Maus ziehen, Dauer, *Mehr angeben*,
+    Serienfrage, Löschen mit Rückgängig), `N` und ein Plus einen neuen Termin anlegen.
+  - Siehe: benutzerfuehrung.md#4-verschieben
+- [ ] T31 Desktop: Ort vorschlagen
+  - Fertig, wenn: frühere Orte (zwei Jahre) und Adressen aus CardDAV wie am Handy einen Ort vorschlagen.
+  - Siehe: benutzerfuehrung.md#3-ansehen
+- [ ] T32 Desktop: Einstellungen wie am Handy (Benachrichtigungen, Darstellung, Start)
+  - Warum: Die Seite *Einstellungen* ist am Desktop noch ein Platzhalter.
+  - Fertig, wenn: Erinnerungen (alle Geräte), Rahmen der Sonne und *Beim Anmelden starten* sich dort einstellen lassen.
 
 ## Ideen
 <!-- Entwürfe. Nicht ohne ausdrückliche Freigabe umsetzen. -->

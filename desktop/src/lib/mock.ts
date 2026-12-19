@@ -3,7 +3,7 @@
 // sun line and *Voraus*. Ticks, resolutions, suggestions and type edits change the snapshot until
 // the page reloads.
 
-import type { Calendars, Connection, Day, EventType, Problem, SheetEntry, TypeEdit, Types } from "./types";
+import type { Calendars, Connection, Day, DayChoice, EventType, Problem, SheetEntry, TypeEdit, Types } from "./types";
 
 const TODAY = "2026-12-16";
 const WORK = "#3f51b5";
@@ -124,8 +124,15 @@ const snapshot: Day = {
     },
   ],
   agenda: [
-    { title: "Projekt-Sync", slot: { start: "10:00", end: "11:00" }, past: true },
-    { title: "Zahnarzt", slot: { start: "14:30", end: "15:30" }, past: false },
+    { uid: "sync", calendar: "work", title: "Projekt-Sync", slot: { start: "10:00", end: "11:00" }, past: true },
+    {
+      uid: "dentist",
+      calendar: "home",
+      title: "Zahnarzt",
+      slot: { start: "14:30", end: "15:30" },
+      place: "Praxis Dr. Berg, Marktplatz 1",
+      past: false,
+    },
   ],
   due: [
     {
@@ -238,9 +245,60 @@ const SHADOW_FROM: Record<string, string> = {
   nye: "2026-12-30",
 };
 
+const FREE: Day["sun"] = {
+  frameStart: 420,
+  frameEnd: 1320,
+  busy: [],
+  freePercent: 100,
+  phrase: { kind: "wholeDay" },
+};
+
+/** ISO week number of a date. */
+function weekNumber(date: string): number {
+  const [y, m, d] = date.split("-").map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d));
+  const wd = t.getUTCDay() || 7;
+  t.setUTCDate(t.getUTCDate() + 4 - wd);
+  const first = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+  return Math.ceil(((t.getTime() - first.getTime()) / 86_400_000 + 1) / 7);
+}
+
+/** The week around a date outside the snapshot's: free days. */
+function otherWeek(date: string): Day["week"] {
+  const [y, m, d] = date.split("-").map(Number);
+  const t = new Date(y, m - 1, d);
+  const monday = new Date(y, m - 1, d - ((t.getDay() + 6) % 7));
+  return Array.from({ length: 7 }, (_, i) => {
+    const x = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
+    const iso = `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+    return {
+      date: iso,
+      sun: structuredClone(FREE),
+      open: 0,
+      agenda: [],
+      entries: [{ kind: "free", from: "07:00", until: "22:00" }] as SheetEntry[],
+    };
+  });
+}
+
+/** The days of a month with their free time, as the core's `month`. */
+export function month(date: string): DayChoice[] {
+  const [y, m] = date.split("-").map(Number);
+  const days = new Date(y, m, 0).getDate();
+  return Array.from({ length: days }, (_, i) => {
+    const iso = `${y}-${String(m).padStart(2, "0")}-${String(i + 1).padStart(2, "0")}`;
+    const known = snapshot.week.find((d) => d.date === iso);
+    return { date: iso, freePercent: known ? known.sun.freePercent : 100 };
+  });
+}
+
 export function day(date?: string): Day {
   const copy: Day = structuredClone(snapshot);
   const seen = date ?? TODAY;
+  if (!copy.week.some((d) => d.date === seen)) {
+    copy.week = otherWeek(seen);
+    copy.weekNumber = weekNumber(seen);
+  }
   copy.ahead = copy.ahead.filter((g) => (SHADOW_FROM[g.uid] ?? TODAY) <= seen);
   if (!date || date === TODAY) return copy;
   const entry = copy.week.find((d) => d.date === date);

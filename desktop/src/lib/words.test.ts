@@ -1,7 +1,56 @@
 import { describe, expect, it } from "vitest";
-import { argb, clock, connectionShort, connectionState, dayName, free, hint, phrase, reason, shortDate } from "./words";
+import {
+  argb,
+  below,
+  clock,
+  connectionShort,
+  connectionState,
+  dayName,
+  free,
+  headDate,
+  hint,
+  phrase,
+  reason,
+  shift,
+  shiftMonth,
+  shortDate,
+  weekRange,
+  whichDay,
+} from "./words";
 
 describe("words", () => {
+  it("names dates in the head and the month", () => {
+    expect(headDate("2026-12-18", "2026-12-16")).toBe("18. Dez");
+    expect(headDate("2027-01-05", "2026-12-16")).toBe("5. Jan 2027");
+    expect(weekRange("2026-12-14", "2026-12-20")).toBe("14.–20. Dez");
+    expect(weekRange("2026-12-28", "2027-01-03")).toBe("28. Dez – 3. Jan");
+    expect(whichDay("2026-12-16", "2026-12-16")).toBe("Mittwoch, 16. Dezember");
+    expect(whichDay("2026-12-18", "2026-12-16")).toBe("18. Dezember");
+  });
+
+  it("counts days and months over their ends", () => {
+    expect(shift("2026-12-31", 1)).toBe("2027-01-01");
+    expect(shift("2026-03-01", -1)).toBe("2026-02-28");
+    expect(shiftMonth("2026-12-16", 1)).toBe("2027-01-01");
+    expect(shiftMonth("2026-01-31", -1)).toBe("2025-12-01");
+  });
+
+  it("says under an appointment until when and where", () => {
+    const at = { title: "Zahnarzt", calendar: "home", past: false };
+    expect(
+      below({ ...at, slot: { start: "14:30", end: "15:30" }, place: "Marktplatz 1\nAltstadt" }, "2026-12-16"),
+    ).toBe("bis 15:30 · Marktplatz 1");
+    expect(below({ ...at, slot: null }, "2026-12-16")).toBe("ganztägig");
+    expect(
+      below(
+        { ...at, slot: { start: "22:00", end: "23:59" }, later: { date: "2026-12-17", time: "07:00" } },
+        "2026-12-16",
+      ),
+    ).toBe("bis Do 17. Dez, 07:00");
+    // a birthday says it in its title
+    expect(below({ title: "Leas Geburtstag", slot: null, past: false }, "2026-12-16")).toBe("");
+  });
+
   it("writes full hours short", () => {
     expect(clock("16:00")).toBe("16");
     expect(clock("15:30")).toBe("15:30");

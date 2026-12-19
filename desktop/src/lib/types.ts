@@ -94,6 +94,12 @@ export interface Day {
   suggestion: Suggestion | null;
 }
 
+/** A day to choose in the month: how much of it is free. */
+export interface DayChoice {
+  date: string;
+  freePercent: number;
+}
+
 export type Reason = { kind: "contacts" } | { kind: "calendar"; calendar: string } | { kind: "keyword"; word: string };
 
 export interface TypePrep {
