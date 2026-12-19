@@ -376,3 +376,8 @@ export function fit(t: EventTime, clashes: string[], today: string, now: string)
   if (clashes.length > 0) return `Überschneidet sich mit: ${clashes.join(", ")}`;
   return "Passt, da ist frei.";
 }
+
+/** Where an offered place comes from: "Dr. Berg, aus dem Adressbuch", "wie schon einmal". */
+export function placeSource(contact: string | null): string {
+  return contact ? `${contact}, aus dem Adressbuch` : "wie schon einmal";
+}

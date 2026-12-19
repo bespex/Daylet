@@ -61,9 +61,6 @@
   - [ ] Tipp auf einen Tag zeigt seine Termine, mit *Tag öffnen* und *Termin hier*.
   - [ ] Umschalten auf einen kompakten Monat: Punkte je Termin, darunter der gewählte Tag.
   - Siehe: app-beschreibung.md#android (zu klären: ob das Datum oben dann auch dorthin führt)
-- [ ] T31 Desktop: Ort vorschlagen
-  - Fertig, wenn: frühere Orte (zwei Jahre) und Adressen aus CardDAV wie am Handy einen Ort vorschlagen.
-  - Siehe: benutzerfuehrung.md#3-ansehen
 - [ ] T32 Desktop: Einstellungen wie am Handy (Benachrichtigungen, Darstellung, Start)
   - Warum: Die Seite *Einstellungen* ist am Desktop noch ein Platzhalter.
   - Fertig, wenn: Erinnerungen (alle Geräte), Rahmen der Sonne und *Beim Anmelden starten* sich dort einstellen lassen.

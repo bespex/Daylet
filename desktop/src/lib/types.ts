@@ -238,3 +238,10 @@ export interface Target {
   /** ARGB as a signed number. */
   color: number | null;
 }
+
+/** Places an event could be at, recognised from its title (daylet_view::place::PlacesDto). */
+export interface PlaceOffers {
+  offers: { place: string; /** Whose address; null: an event of this title was there. */ contact: string | null }[];
+  /** The first one stands out; otherwise the user chooses. */
+  sure: boolean;
+}

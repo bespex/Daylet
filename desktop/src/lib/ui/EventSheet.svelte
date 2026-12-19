@@ -36,6 +36,7 @@
     getEvent,
     getEventPreparations,
     getOffer,
+    getPlaceOffers,
     getRoom,
     getTargets,
     newTime,
@@ -47,7 +48,7 @@
     undoEvent,
     wholeSeriesPossible,
   } from "../backend";
-  import type { EventDetail, EventPrep, EventTime, Offer, Room, Target, TimeChange } from "../types";
+  import type { EventDetail, EventPrep, EventTime, Offer, PlaceOffers, Room, Target, TimeChange } from "../types";
   import {
     argb,
     before,
@@ -57,6 +58,7 @@
     fit,
     length,
     longDay,
+    placeSource,
     repeats,
     rule as ruleName,
     spokenDay,
@@ -68,6 +70,7 @@
   import type { EventRef } from "./DayList.svelte";
   import MonthPicker from "./MonthPicker.svelte";
   import PlaceBar from "./PlaceBar.svelte";
+  import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
   import PrepRow from "./PrepRow.svelte";
   import TimeField from "./TimeField.svelte";
 
@@ -281,6 +284,43 @@
     if (!detail?.series) return;
     void wholeSeriesPossible($state.snapshot(content.time) as EventTime, time).then((ok) => (wholeOk = ok));
   });
+  // where it could be, while it has no place: from the title, as on the phone
+  let places = $state<PlaceOffers | null>(null);
+  let placeMenu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  let placesTimer: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => {
+    const title = next.title;
+    if (!loaded || !own || next.place.trim()) return;
+    clearTimeout(placesTimer);
+    placesTimer = setTimeout(async () => {
+      try {
+        const found = await getPlaceOffers(title);
+        if (title === next.title) places = found;
+      } catch {
+        places = null;
+      }
+    }, 300);
+  });
+
+  /** A place taken from the offers; on the sheet as it is, it is written with *Sichern* after *Bearbeiten*. */
+  function takePlace(place: string): void {
+    if (step === "view") go("edit");
+    next = { ...next, place };
+  }
+
+  function choosePlace(e: MouseEvent): void {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    placeMenu = {
+      x: r.left,
+      y: r.bottom + 4,
+      items: (places?.offers ?? []).map((o) => ({
+        label: o.place,
+        keys: o.contact ?? "früher",
+        act: () => takePlace(o.place),
+      })),
+    };
+  }
+
   // the type that fits a title being typed
   let offerTimer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
@@ -587,6 +627,38 @@
   {/if}
 {/snippet}
 
+{#snippet placeIdea(icon: boolean)}
+  {#if places && places.offers.length > 0 && !next.place.trim()}
+    {@const first = places.offers[0]}
+    {@const more = places.offers.length - 1}
+    <div class="marked idea">
+      {#if icon}
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z" /><circle cx="12" cy="10" r="2" />
+        </svg>
+      {:else}
+        <span class="icon"></span>
+      {/if}
+      <div class="grow">
+        <div class="quiet-ink">{places.sure ? `${first.place}?` : "Welcher Ort?"}</div>
+        <small>
+          {places.sure
+            ? placeSource(first.contact) + (more > 0 ? ` · ${more} weitere` : "")
+            : `${places.offers.length} Orte passen zum Titel`}
+        </small>
+      </div>
+      {#if places.sure}
+        <button class="quiet accent" title={`Ort dazu: ${first.place}`} onclick={() => takePlace(first.place)}>
+          Dazu
+        </button>
+      {/if}
+      {#if !places.sure || more > 0}
+        <button class="quiet" class:accent={!places.sure} onclick={choosePlace}>Wählen</button>
+      {/if}
+    </div>
+  {/if}
+{/snippet}
+
 {#snippet foot()}
   <div class="foot">
     <button class="btn" onclick={back} disabled={busy}>{fresh && way.length > 1 ? "Zurück" : "Abbrechen"}</button>
@@ -600,6 +672,10 @@
     </button>
   </div>
 {/snippet}
+
+{#if placeMenu}
+  <ContextMenu x={placeMenu.x} y={placeMenu.y} items={placeMenu.items} onclose={() => (placeMenu = null)} />
+{/if}
 
 <div
   class="backdrop"
@@ -664,6 +740,8 @@
               {placeIsLink(content.place) ? "Öffnen" : "Route"}
             </button>
           </div>
+        {:else if own}
+          {@render placeIdea(true)}
         {/if}
         {#if content.notes.trim()}
           <div class="marked">
@@ -760,6 +838,7 @@
           </svg>
           <input class="grow plain" bind:value={next.place} placeholder="Ort" aria-label="Ort" />
         </label>
+        {@render placeIdea(false)}
         {@render placing(false)}
         <div class="chips">
           {#each LENGTHS as [minutes, name] (minutes)}
@@ -839,6 +918,7 @@
             </svg>
             <input class="grow plain" bind:value={next.place} placeholder="Ort" aria-label="Ort" />
           </label>
+          {@render placeIdea(false)}
         {:else}
           <h2 class="title">{content.title}</h2>
         {/if}
@@ -1165,6 +1245,15 @@
   }
   .danger:hover {
     color: var(--sx-danger);
+  }
+  .quiet-ink {
+    color: var(--sx-ink-2);
+  }
+  .idea {
+    padding-top: 2px;
+  }
+  .idea small {
+    display: block;
   }
   .quiet-text {
     margin: 0;

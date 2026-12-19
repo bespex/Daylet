@@ -377,6 +377,7 @@ pub async fn connect(
             let _ = forget_secret(&old);
         }
         state.wake.notify_all();
+        crate::places::forget(&app);
         changed(&app);
         Ok(())
     })
@@ -394,6 +395,7 @@ pub async fn disconnect(app: AppHandle) -> Result<(), Problem> {
         };
         // first the password: if it stays, the account stays as well and one can try again
         forget_secret(&login)?;
+        crate::places::forget(&app);
         remove_login(&folder()?).map_err(storage)?;
         let mut st = state.lock();
         *st = Inner {

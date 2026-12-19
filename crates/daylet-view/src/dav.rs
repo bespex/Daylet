@@ -15,6 +15,9 @@ use chrono::{DateTime, Days, Local, NaiveDate, NaiveDateTime};
 pub use daylet_dav::Error;
 use daylet_dav::{Client, Kind, Url};
 
+use std::collections::HashMap;
+
+use crate::place::{ContactDto, KnownPlaces, PastDto};
 use crate::source::{CalendarObject, SourceBirthday, SourceCalendar, SourceData, SourceEvent};
 
 /// How many occurrences one event may unfold into (a daily series over decades stays below).
@@ -142,6 +145,116 @@ pub fn read(account: &Account, from: NaiveDate, to: NaiveDate) -> Result<SourceD
         }
     }
     Ok(data)
+}
+
+/// What the account knows about places, for offers on the sheet ([`crate::place`]): where its
+/// events of the days `from` to `to` were (each title and place once, at its latest day), and the
+/// addresses of its contacts.
+pub fn read_places(
+    account: &Account,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Result<KnownPlaces, Error> {
+    let client = Client::new(&account.address, &account.user, &account.password)?;
+    let homes = client.discover()?;
+    let mut latest: HashMap<(String, String), NaiveDate> = HashMap::new();
+    let (start, end) = (utc_stamp(from), utc_stamp(to + Days::new(1)));
+    if let Some(home) = &homes.calendars {
+        for c in client.collections(home)? {
+            if c.kind != Kind::Calendar || !c.accepts("VEVENT") {
+                continue;
+            }
+            for entry in client.events_between(&c.url, &start, &end)? {
+                for e in events_from_ics(&entry.body, "", from, to, &account.user) {
+                    let place = one_line(&e.place);
+                    if e.title.trim().is_empty() || place.is_empty() {
+                        continue;
+                    }
+                    let day = latest
+                        .entry((e.title.trim().to_string(), place))
+                        .or_insert(e.date);
+                    *day = (*day).max(e.date);
+                }
+            }
+        }
+    }
+    let mut known = KnownPlaces {
+        past: latest
+            .into_iter()
+            .map(|((title, place), date)| PastDto { title, place, date })
+            .collect(),
+        contacts: Vec::new(),
+    };
+    known.past.sort_by_key(|p| std::cmp::Reverse(p.date));
+    if let Some(home) = &homes.address_books {
+        for book in client.collections(home)? {
+            if book.kind != Kind::AddressBook {
+                continue;
+            }
+            let urls: Vec<_> = client.list(&book.url)?.into_iter().map(|r| r.url).collect();
+            for card in client.get_many(&book.url, Kind::AddressBook, &urls)? {
+                known.contacts.extend(addresses_from_vcard(&card.body));
+            }
+        }
+    }
+    Ok(known)
+}
+
+/// The postal addresses of a contact, each on one line ("Marktplatz 1, 28195 Bremen"), with its
+/// name and organization.
+pub fn addresses_from_vcard(vcf: &str) -> Vec<ContactDto> {
+    let Ok(card) = VCard::parse(vcf) else {
+        return Vec::new();
+    };
+    let part = |v: &VCardValue| match v {
+        VCardValue::Text(t) => t.trim().to_string(),
+        VCardValue::Component(parts) => parts
+            .iter()
+            .map(|p| p.trim())
+            .filter(|p| !p.is_empty())
+            .collect::<Vec<_>>()
+            .join(", "),
+        _ => String::new(),
+    };
+    let first = |p: &VCardProperty| {
+        card.property(p)
+            .and_then(|e| e.values.first())
+            .map(part)
+            .unwrap_or_default()
+    };
+    let name = first(&VCardProperty::Fn);
+    let organization = first(&VCardProperty::Org);
+    card.properties(&VCardProperty::Adr)
+        .filter_map(|adr| {
+            // post office box; extended; street; locality; region; postal code; country
+            let at = |i: usize| adr.values.get(i).map(part).unwrap_or_default();
+            let town = [at(5), at(3)]
+                .into_iter()
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ");
+            let address = [at(2), at(1), town, at(6)]
+                .into_iter()
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+                .join(", ");
+            (!address.is_empty()).then(|| ContactDto {
+                name: name.clone(),
+                organization: organization.clone(),
+                address: one_line(&address),
+            })
+        })
+        .collect()
+}
+
+/// Lines and their spaces as one line: "Marktplatz 1\n28195 Bremen" → "Marktplatz 1, 28195 Bremen".
+fn one_line(s: &str) -> String {
+    s.lines()
+        .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
+        .map(|l| l.trim_matches(',').trim().to_string())
+        .filter(|l| !l.is_empty())
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// The occurrences of the events in one calendar object between `from` and `to`, in local time.
@@ -411,6 +524,28 @@ mod tests {
             .format("%H:%M")
             .to_string();
         assert_eq!(events[0].start.as_deref(), Some(expected.as_str()));
+    }
+
+    #[test]
+    fn a_card_gives_its_addresses_on_one_line() {
+        let found = addresses_from_vcard(
+            "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Dr. Berg\r\nORG:Praxis Berg;Zahnmedizin\r\n\
+             ADR;TYPE=work:;;Marktplatz 1;Bremen;;28195;\r\n\
+             ADR;TYPE=home:;Hinterhaus;Lange Str. 5\\nAufgang B;Oldenburg;;26122;Deutschland\r\n\
+             END:VCARD\r\n",
+        );
+        assert_eq!(found.len(), 2, "{found:?}");
+        assert_eq!(found[0].name, "Dr. Berg");
+        assert_eq!(found[0].organization, "Praxis Berg");
+        assert_eq!(found[0].address, "Marktplatz 1, 28195 Bremen");
+        assert_eq!(
+            found[1].address,
+            "Lange Str. 5, Aufgang B, Hinterhaus, 26122 Oldenburg, Deutschland"
+        );
+        assert!(
+            addresses_from_vcard("BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Ohne\r\nEND:VCARD\r\n")
+                .is_empty()
+        );
     }
 
     #[test]

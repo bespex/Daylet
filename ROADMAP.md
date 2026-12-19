@@ -136,16 +136,6 @@ Ergebnis: Ein Klick auf einen Termin (Tag, *Voraus*, Woche) zeigt sein Blatt wie
 
 ## E12: Desktop: Termine ändern
 
-Status: in Arbeit
+Status: erledigt
 
-Ziel: Termine lassen sich am Desktop anlegen, verschieben, bearbeiten und löschen, geschrieben über CalDAV.
-
-Voraussetzung: E11
-
-- [x] T19 Desktop: Termine über CalDAV schreiben
-- [x] T30 Desktop: Verschieben, Bearbeiten, Anlegen und Löschen im Blatt
-- [ ] T31 Desktop: Ort vorschlagen
-
-Prüfung: Gegen einen Radicale: anlegen, verschieben, eine Serie und einen ihrer Termine ändern, löschen und zurückholen;
-eine andere Kalender-App sieht dasselbe.
-
+Ergebnis: Termine werden am Desktop wie am Handy angelegt, verschoben, bearbeitet und gelöscht, über CalDAV geschrieben, mit Ortsvorschlag.

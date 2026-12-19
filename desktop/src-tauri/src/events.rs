@@ -226,6 +226,9 @@ pub async fn save_event(
             Utc::now(),
         )?;
         let written = put(&client(app)?, &object, body)?;
+        if !content.place.trim().is_empty() {
+            crate::places::forget(app);
+        }
         let after = written.etag.clone();
         data.take_object(&calendar, &uid, Some(written));
         // preparations go along with one occurrence; a series keeps its days
@@ -287,6 +290,9 @@ pub async fn create_event(
                 uid: uid.clone(),
             }),
         );
+        if !content.place.trim().is_empty() {
+            crate::places::forget(app);
+        }
         if offer {
             let _ = data.take_offer(&key(uid.clone(), &content.time.first)?, &content.title);
         }

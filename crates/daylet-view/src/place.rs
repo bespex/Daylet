@@ -5,7 +5,7 @@ use daylet_core::place::{ContactPlace, PastPlace, place_offers};
 use serde::{Deserialize, Serialize};
 
 /// What the device knows about places: earlier events and the addresses of the contacts.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 pub struct KnownPlaces {
     #[serde(default)]
     pub past: Vec<PastDto>,
@@ -13,14 +13,14 @@ pub struct KnownPlaces {
     pub contacts: Vec<ContactDto>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct PastDto {
     pub title: String,
     pub place: String,
     pub date: NaiveDate,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct ContactDto {
     #[serde(default)]
     pub name: String,

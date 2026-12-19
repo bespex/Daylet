@@ -7,6 +7,7 @@
 
 mod account;
 mod events;
+mod places;
 mod platform;
 mod popover;
 mod tray;
@@ -52,6 +53,7 @@ pub fn run() {
         .manage(open_data(today, events))
         .manage(account)
         .manage(events::Undo::default())
+        .manage(places::Places::default())
         .invoke_handler(tauri::generate_handler![
             view::day,
             view::month,
@@ -80,6 +82,7 @@ pub fn run() {
             events::undo_event,
             events::whole_series,
             events::open_place,
+            places::place_offers,
             account::reach,
             account::calendars,
             account::choose_calendar,

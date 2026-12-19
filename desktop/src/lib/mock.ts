@@ -14,6 +14,7 @@ import type {
   EventTime,
   EventType,
   Offer,
+  PlaceOffers,
   Problem,
   Room,
   SheetEntry,
@@ -837,4 +838,24 @@ export async function undoEvent(): Promise<void> {
 export function openPlace(place: string): void {
   const link = place.split(/\s+/).find((w) => /^https?:\/\//.test(w));
   window.open(link ?? `https://www.openstreetmap.org/search?query=${encodeURIComponent(place)}`, "_blank");
+}
+
+/** Earlier places and addresses, as the core would offer them. */
+export function placeOffers(title: string): PlaceOffers | null {
+  const t = title.trim().toLowerCase();
+  if (!t) return null;
+  const past = Object.values(details)
+    .filter((d) => d.content.place && d.content.title.toLowerCase() === t)
+    .map((d) => ({ place: d.content.place, contact: null }));
+  if (past.length > 0) return { offers: past, sure: true };
+  if (t.includes("arzt"))
+    return {
+      offers: [
+        { place: "Praxis Dr. Berg, Marktplatz 1, 28195 Bremen", contact: "Dr. Berg" },
+        { place: "Hausarztpraxis Am Wall 2, 28195 Bremen", contact: "Dr. Sommer" },
+      ],
+      sure: false,
+    };
+  if (t.includes("lea")) return { offers: [{ place: "Lindenweg 4, 28205 Bremen", contact: "Lea Meier" }], sure: true };
+  return null;
 }

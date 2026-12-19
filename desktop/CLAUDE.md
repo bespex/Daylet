@@ -11,14 +11,15 @@ dem Termin, Vorbereitungen darunter), Aktionen beim Überfahren und im Menü der
 Vorschlagskarte, Vorbereitung ergänzen und als Typ merken, Menü mit drei Seiten (Einstellungen noch
 Platzhalter); Termine im Blatt ansehen, verschieben, bearbeiten, anlegen und löschen (`EventSheet.svelte`,
 `PlaceBar.svelte`, `TimeField.svelte`; Bedienung in `../benutzerfuehrung.md#desktop`), geschrieben über CalDAV
-(`src-tauri/src/events.rs`, das Objekt ändert `daylet_view::ics`); Daten aus dem Kern (`../crates/daylet-view`,
+(`src-tauri/src/events.rs`, das Objekt ändert `daylet_view::ics`), Ortsvorschlag aus zwei Jahren Terminen und den
+Adressen des Adressbuchs (`src-tauri/src/places.rs`, gelesen beim ersten Blatt, sechs Stunden behalten); Daten aus dem Kern (`../crates/daylet-view`,
 dieselben wie in der Android-App; `src-tauri/src/view.rs` sind nur die Befehle). Termine und Geburtstage kommen von
 einem CalDAV/CardDAV-Konto (`../crates/daylet-view/src/dav.rs`, gelesen beim Start und alle 15 Minuten,
 danach Ereignis `events-changed`). Eingerichtet wird es unter *Verbindungen* (`src-tauri/src/account.rs`,
 `ConnectionsView.svelte`): Passwort im Schlüsselbund (Dienst `eu.spex.daylet`), Adresse und Benutzer in
 `account.json` neben der Datenbank. Zum Entwickeln gehen auch `DAYLET_DAV_ADDRESS`, `DAYLET_DAV_USER`,
 `DAYLET_DAV_PASSWORD` (dann fest vorgegeben). Ohne Konto Beispieldaten. Daylets eigene Daten (Vorbereitungen, Typen, ignorierte Vorschläge) liegen in
-`../crates/daylet-store`, Datei `~/.local/share/daylet/daylet.db` (anderer Ordner: `DAYLET_DATA_DIR`). Es fehlen: Ort vorschlagen, Erinnerungen, Abgleich der Daylet-Listen, Einzelinstanz und `--toggle`, Theme, Suche,
+`../crates/daylet-store`, Datei `~/.local/share/daylet/daylet.db` (anderer Ordner: `DAYLET_DATA_DIR`). Es fehlen: Erinnerungen, Abgleich der Daylet-Listen, Einzelinstanz und `--toggle`, Theme, Suche,
 i18n.
 
 Icon: `src-tauri/icons/icon.svg` (aufgehende Sonne über einer Linie); die PNGs daraus mit

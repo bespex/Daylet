@@ -11,6 +11,7 @@ import type {
   EventPrep,
   EventTime,
   Offer,
+  PlaceOffers,
   Room,
   Target,
   TimeChange,
@@ -223,6 +224,11 @@ export async function onShown(fn: () => void): Promise<void> {
   if (!inTauri) return;
   const { listen } = await import("@tauri-apps/api/event");
   await listen("popover-shown", fn);
+}
+
+/** Where an event called `title` could be; null for no idea. The first call reads the account (two years). */
+export function getPlaceOffers(title: string): Promise<PlaceOffers | null> {
+  return inTauri ? call<PlaceOffers | null>("place_offers", { title }) : Promise.resolve(mock.placeOffers(title));
 }
 
 /** A link in the place in the browser, any other place on the map. */

@@ -134,6 +134,8 @@ Maus und die Tastatur es bequemer machen, weicht der Desktop ab:
 - Gelöscht wird sofort; *Rückgängig* (auch Strg+Z, solange der Hinweis steht) schreibt den Termin wieder. Der Hinweis
   bleibt stehen, solange die Maus darauf ist.
 - *Route* öffnet den Ort auf OpenStreetMap; steht ein Link im Ort (Videokonferenz), heißt der Knopf *Öffnen*.
+- Ortsvorschlag wie am Handy; mehrere passende Orte öffnet *Wählen* als Liste mit ihrer Herkunft. Die früheren Orte
+  liest der Desktop beim ersten Blatt aus zwei Jahren des Kontos und behält sie sechs Stunden.
 
 ## 12. Offen
 

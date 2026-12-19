@@ -4,7 +4,7 @@
 use chrono::NaiveDate;
 use daylet_dav::testing::{PASSWORD, USER, radicale};
 use daylet_dav::{Client, Error, Kind, Precondition, Url};
-use daylet_view::dav::{Account, find, read};
+use daylet_view::dav::{Account, find, read, read_places};
 
 fn put(client: &Client, collection: &Url, name: &str, kind: Kind, body: &str) {
     let url = client.entry_url(collection, name).unwrap();
@@ -254,4 +254,73 @@ fn events_are_created_changed_and_deleted_on_the_server() {
         Deleted::Done
     );
     assert!(read(&account, d(1), d(31)).unwrap().events.is_empty());
+}
+
+#[test]
+fn places_come_from_earlier_events_and_the_addresses_of_contacts() {
+    let Some(server) = radicale() else { return };
+    let client = Client::new(&server.url, USER, PASSWORD).unwrap();
+    let homes = client.discover().unwrap();
+    let home = homes.calendars.clone().unwrap();
+    let privat = client.make_calendar(&home, "Privat", &["VEVENT"]).unwrap();
+    let book = client
+        .make_address_book(homes.address_books.as_ref().unwrap_or(&home), "Kontakte")
+        .unwrap();
+    let event = |uid: &str, title: &str, start: &str, more: &str| {
+        format!(
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\nUID:{uid}\r\n\
+             DTSTAMP:20261201T000000Z\r\nSUMMARY:{title}\r\nDTSTART:{start}\r\n\
+             DURATION:PT1H\r\n{more}END:VEVENT\r\nEND:VCALENDAR\r\n"
+        )
+    };
+    let body = event(
+        "a",
+        "Zahnarzt",
+        "20260310T100000",
+        "LOCATION:Marktplatz 1\\, Bremen\r\n",
+    );
+    put(&client, &privat.url, "a.ics", Kind::Calendar, &body);
+    let body = event(
+        "b",
+        "Yoga",
+        "20260105T180000",
+        "LOCATION:Studio\r\nRRULE:FREQ=WEEKLY;COUNT=10\r\n",
+    );
+    put(&client, &privat.url, "b.ics", Kind::Calendar, &body);
+    let body = event("c", "Ohne Ort", "20260401T100000", "");
+    put(&client, &privat.url, "c.ics", Kind::Calendar, &body);
+    put(
+        &client,
+        &book.url,
+        "berg.vcf",
+        Kind::AddressBook,
+        "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:berg\r\nFN:Dr. Berg\r\nN:Berg;;;;\r\n\
+         ADR;TYPE=WORK:;;Am Wall 2;Bremen;;28195;\r\nEND:VCARD\r\n",
+    );
+
+    let account = Account {
+        address: server.url.clone(),
+        user: USER.into(),
+        password: PASSWORD.into(),
+    };
+    let from = NaiveDate::from_ymd_opt(2025, 1, 1).unwrap();
+    let to = NaiveDate::from_ymd_opt(2026, 12, 19).unwrap();
+    let known = read_places(&account, from, to).unwrap();
+    let past: Vec<_> = known
+        .past
+        .iter()
+        .map(|p| format!("{} {} {}", p.date, p.title, p.place))
+        .collect();
+    // a series once, at its last day
+    assert_eq!(
+        past,
+        [
+            "2026-03-10 Zahnarzt Marktplatz 1, Bremen",
+            "2026-03-09 Yoga Studio"
+        ]
+    );
+    assert_eq!(known.contacts.len(), 1);
+    assert_eq!(known.contacts[0].address, "Am Wall 2, 28195 Bremen");
+    let offers = known.offers("Zahnarzt");
+    assert_eq!(offers.offers[0].place, "Marktplatz 1, Bremen");
 }
