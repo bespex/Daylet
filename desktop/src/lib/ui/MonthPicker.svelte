@@ -6,7 +6,7 @@
   import { onMount } from "svelte";
   import { getMonth, reach } from "../backend";
   import type { DayChoice } from "../types";
-  import { dayOfMonth, longDay, month, monthShort, shiftMonth, weekend } from "../words";
+  import { dayOfMonth, longDay, month, monthShort, shiftMonth } from "../words";
 
   let {
     chosen,
@@ -121,7 +121,6 @@
           class:selected={d.date === chosen}
           class:today={d.date === today}
           class:past={d.date < today}
-          class:weekend={weekend(d.date)}
           title={longDay(d.date, today)}
           onclick={() => onpick(d.date)}
         >
@@ -215,8 +214,6 @@
     transform: rotate(180deg);
   }
   .grid {
-    position: relative;
-    isolation: isolate;
     display: grid;
     grid-template-columns: repeat(7, 1fr);
     gap: 2px;
@@ -240,21 +237,10 @@
     border-radius: var(--sx-radius-m);
     cursor: pointer;
   }
+  /* the weekend: Saturday and Sunday in the accent and in capitals, no tint */
   .wd.weekend {
     color: var(--sx-accent-ink);
-  }
-  /* Saturday and Sunday as one quiet band down the month, behind the days */
-  .grid::before {
-    content: "";
-    position: absolute;
-    z-index: -1;
-    top: 0;
-    bottom: 0;
-    right: 0;
-    width: calc(2 * (100% - 12px) / 7 + 2px);
-    border-radius: var(--sx-radius-m);
-    background: color-mix(in srgb, var(--sx-accent-soft) 45%, transparent);
-    pointer-events: none;
+    text-transform: uppercase;
   }
   .day:hover {
     background: var(--sx-hover);

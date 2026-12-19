@@ -70,11 +70,10 @@
     color: inherit;
     font: inherit;
   }
-  .day.weekend {
-    background: color-mix(in srgb, var(--sx-accent-soft) 45%, transparent);
-  }
+  /* the weekend: Saturday and Sunday in the accent and in capitals, no tint */
   .weekend .wd {
     color: var(--sx-accent-ink);
+    text-transform: uppercase;
   }
   .day:hover {
     background: var(--sx-hover);

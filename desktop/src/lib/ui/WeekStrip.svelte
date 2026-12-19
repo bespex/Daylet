@@ -107,20 +107,10 @@
     border-radius: var(--sx-radius-l);
     cursor: pointer;
   }
-  /* the weekend as one quiet band at the end of the week: Saturday and Sunday joined */
-  .cell.weekend {
-    background: color-mix(in srgb, var(--sx-accent-soft) 45%, transparent);
-    border-radius: 0;
-  }
-  .cell.weekend + .cell.weekend {
-    border-radius: 0 var(--sx-radius-l) var(--sx-radius-l) 0;
-    box-shadow: -2px 0 0 color-mix(in srgb, var(--sx-accent-soft) 45%, transparent);
-  }
-  .cell.weekend:has(+ .cell.weekend) {
-    border-radius: var(--sx-radius-l) 0 0 var(--sx-radius-l);
-  }
+  /* the weekend: Saturday and Sunday in the accent and in capitals, no tint */
   .weekend .wd {
     color: var(--sx-accent-ink);
+    text-transform: uppercase;
   }
   .cell:hover {
     background: color-mix(in srgb, var(--sx-bg) 55%, transparent);

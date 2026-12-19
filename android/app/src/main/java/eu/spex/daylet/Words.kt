@@ -28,6 +28,9 @@ object Words {
     /** "Mo", "Di", … */
     fun weekday(date: String): String = WEEKDAYS[Dates.parse(date).dayOfWeek.value - 1]
 
+    /** The weekday where the weekend is marked: "Mo" … "Fr", "SA", "SO". */
+    fun weekdayMarked(date: String): String = weekday(date).let { if (Dates.weekend(date)) it.uppercase() else it }
+
     /** "17" */
     fun dayOfMonth(date: String): String = Dates.parse(date).dayOfMonth.toString()
 
