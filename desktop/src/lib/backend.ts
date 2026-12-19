@@ -5,6 +5,7 @@ import type {
   Calendars,
   Connection,
   Provider,
+  ToggleKey,
   Day,
   DayChoice,
   EventContent,
@@ -90,6 +91,21 @@ export function connect(address: string, user: string, password: string, provide
   return inTauri
     ? call("connect", { address, user, password, provider })
     : mock.connect(address, user, password, provider);
+}
+
+/** The key that shows or hides the popover. */
+export function getToggleKey(): Promise<ToggleKey> {
+  return inTauri ? call<ToggleKey>("toggle_key") : Promise.resolve(mock.toggleKey());
+}
+
+/** A new key (empty: none); throws a `ToggleKeyProblem` if it cannot be held, the old one stays. */
+export function setToggleKey(keys: string): Promise<void> {
+  return inTauri ? call("set_toggle_key", { keys }) : Promise.resolve(mock.setToggleKey(keys));
+}
+
+/** While a key is recorded the global one must not fire: the popover would hide. */
+export function suspendToggleKey(suspended: boolean): Promise<void> {
+  return inTauri ? call("suspend_toggle_key", { suspended }) : Promise.resolve();
 }
 
 /** The known calendar and contacts services, by name. */

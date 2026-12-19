@@ -351,6 +351,20 @@ mod tests {
     }
 
     #[test]
+    fn a_device_value_is_kept_and_forgotten() {
+        let data = phone();
+        assert_eq!(data.device_value("toggle_key").unwrap(), None);
+        data.set_device_value("toggle_key", Some("Ctrl+Alt+KeyD"))
+            .unwrap();
+        assert_eq!(
+            data.device_value("toggle_key").unwrap().as_deref(),
+            Some("Ctrl+Alt+KeyD")
+        );
+        data.set_device_value("toggle_key", None).unwrap();
+        assert_eq!(data.device_value("toggle_key").unwrap(), None);
+    }
+
+    #[test]
     fn off_and_on_again_announces_nothing_old() {
         let data = phone();
         data.notified("2026-12-18T08:00:00", &[]).unwrap();

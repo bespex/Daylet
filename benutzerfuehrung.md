@@ -128,7 +128,8 @@ Maus und die Tastatur es bequemer machen, weicht der Desktop ab:
 - Zeiten werden getippt („930“, „14:30“) oder mit ↑/↓ und dem Mausrad in Viertelstunden gedreht, Shift: Stunden.
   Der Termin lässt sich auf dem Sonnenbalken mit der Maus ziehen; Mausrad und ←/→ schieben ihn auch dort.
 - Der Tag kommt aus dem Monat unter seinem Knopf; die Woche darüber dreht ‹ › oder das Mausrad.
-- Das Popover öffnet ein Klick aufs Tray-Symbol oder eine Taste des Desktops mit dem Befehl `daylet --toggle`
+- Das Popover öffnet ein Klick aufs Tray-Symbol oder eine Taste: unter X11 eine eigene aus *Einstellungen*
+  (Feld anklicken, Kombination drücken), unter Wayland eine Taste des Desktops mit dem Befehl `daylet --toggle`
   (zeigt oder versteckt es). Ein zweiter Start von Daylet öffnet das Popover der laufenden App.
 - Beim Neuanlegen steht das Feld für den Ort gleich da (keine Bildschirmtastatur, die Platz nimmt).
 - Tasten: `V` verschieben, `B` bearbeiten, `Entf` löschen, `+` Vorbereitung, Enter (Strg+Enter in der Notiz) sichert,

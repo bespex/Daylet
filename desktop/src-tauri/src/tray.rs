@@ -47,15 +47,20 @@ pub fn start(app: &AppHandle) {
     };
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
+        // windows are shown on the main thread only, else GTK loses track of their state
+        let show = |app: &AppHandle| {
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || popover::show(&handle, None));
+        };
         if !crate::platform::tray_host_available().await {
             eprintln!("daylet: no tray host found – on GNOME install the AppIndicator extension");
-            popover::show(&app, None);
+            show(&app);
         }
         match tray.assume_sni_available(true).spawn().await {
             Ok(handle) => *lock(&app.state::<TrayState>().handle) = Some(handle),
             Err(e) => {
                 eprintln!("daylet: no tray icon ({e})");
-                popover::show(&app, None);
+                show(&app);
             }
         }
     });

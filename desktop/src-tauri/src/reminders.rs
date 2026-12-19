@@ -311,7 +311,8 @@ async fn act(app: &AppHandle, bus: &Connection, number: u32, shown: &Shown, key:
             let _ = crate::events::open_place(shown.place.clone());
         }
         _ => {
-            crate::popover::show(app, None);
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || crate::popover::show(&handle, None));
             let _ = app.emit(
                 "open-day",
                 OpenDay {

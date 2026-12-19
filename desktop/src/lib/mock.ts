@@ -7,6 +7,7 @@ import type {
   Calendars,
   Connection,
   Provider,
+  ToggleKey,
   Day,
   DayChoice,
   EventContent,
@@ -581,6 +582,18 @@ const providers_: Omit<Provider, "user">[] = [
     tested: false,
   },
 ];
+
+const toggleKey_: ToggleKey = { keys: "", problem: null, wayland: false };
+
+export function toggleKey(): ToggleKey {
+  return { ...toggleKey_ };
+}
+
+/** Ctrl+Alt+KeyT is taken (by the terminal), anything else is held. */
+export function setToggleKey(keys: string): void {
+  if (keys === "Ctrl+Alt+KeyT") throw "taken";
+  Object.assign(toggleKey_, { keys, problem: null });
+}
 
 export function providers(): Provider[] {
   return providers_.map((p) => ({ ...p, user: null }));

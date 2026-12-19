@@ -342,6 +342,29 @@ impl Data {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// A setting of this device only, never synced (the desktop's key, for one); `None` without
+    /// stored data.
+    pub fn device_value(&self, key: &str) -> Result<Option<String>, String> {
+        match &self.state().store {
+            Some(store) => Ok(store.meta(&format!("device.{key}"))?),
+            None => Ok(None),
+        }
+    }
+
+    /// Keeps or (with `None`) forgets a setting of this device.
+    pub fn set_device_value(&self, key: &str, value: Option<&str>) -> Result<(), String> {
+        let st = self.state();
+        let Some(store) = &st.store else {
+            return Err("without stored data nothing is kept".into());
+        };
+        let key = format!("device.{key}");
+        match value {
+            Some(v) => store.set_meta(&key, v)?,
+            None => store.delete_meta(&key)?,
+        }
+        Ok(())
+    }
+
     fn occurrence(&self, key: &OccurrenceKey) -> Result<Occurrence, String> {
         self.state()
             .occurrences

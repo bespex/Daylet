@@ -9,6 +9,7 @@
 mod account;
 mod autostart;
 mod events;
+mod hotkey;
 mod instance;
 mod places;
 mod platform;
@@ -111,6 +112,7 @@ pub fn run() {
         daylet_view::Events::Example
     };
     let app = tauri::Builder::default()
+        .plugin(hotkey::plugin())
         .manage(open_data(today, events))
         .manage(account)
         .manage(providers::Providers::load())
@@ -133,6 +135,9 @@ pub fn run() {
             account::disconnect,
             account::read_again,
             providers::providers,
+            hotkey::toggle_key,
+            hotkey::set_toggle_key,
+            hotkey::suspend_toggle_key,
             providers::find_provider,
             providers::open_provider_link,
             events::event,
@@ -168,6 +173,7 @@ pub fn run() {
             account::follow(handle.clone());
             providers::refresh(&handle);
             reminders::start(&handle);
+            hotkey::start(&handle, &hotkey::configured(&handle));
             if let Some(instance) = &instance {
                 let handle = handle.clone();
                 instance.listen(move |request| {

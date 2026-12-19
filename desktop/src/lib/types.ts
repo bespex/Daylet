@@ -158,6 +158,17 @@ export interface Connection {
   problem: Problem | null;
 }
 
+/** The key that shows or hides the popover, on this machine. */
+export interface ToggleKey {
+  /** `Ctrl+Alt+KeyD`; empty: none. */
+  keys: string;
+  problem: ToggleKeyProblem | null;
+  /** No global keys here: only `daylet --toggle` on a key of the desktop. */
+  wayland: boolean;
+}
+
+export type ToggleKeyProblem = "invalid" | "taken" | "unsupported";
+
 /** A calendar and contacts service of the list in `bespex/Data` (`dav-providers`). */
 export interface Provider {
   id: string;

@@ -2,9 +2,20 @@
   // *Einstellungen* (benachrichtigungen.md §3, app-beschreibung.md §8), as the phone's pages
   // *Benachrichtigungen* and *Darstellung* on one page, since the desktop has the room: reminders on
   // this machine, the general times for all devices, the start at login, how the day is drawn.
-  import { onMount } from "svelte";
-  import { getAutostart, getNotifySettings, notifyHere, notifyTest, setAutostart, setNotifySettings } from "../backend";
-  import type { DayRule, NotifySettings } from "../types";
+  import { onDestroy, onMount } from "svelte";
+  import {
+    getAutostart,
+    getNotifySettings,
+    getToggleKey,
+    notifyHere,
+    notifyTest,
+    setAutostart,
+    setNotifySettings,
+    setToggleKey,
+    suspendToggleKey,
+  } from "../backend";
+  import { comboFromEvent, keyLabel } from "../keys";
+  import type { DayRule, NotifySettings, ToggleKey } from "../types";
   import { before, noticeDay } from "../words";
   import TimeField from "./TimeField.svelte";
 
@@ -15,10 +26,11 @@
   let autostart = $state(false);
   let problem = $state("");
   let tested = $state(false);
+  let toggle = $state<ToggleKey | null>(null);
 
   onMount(async () => {
     try {
-      [notify, autostart] = await Promise.all([getNotifySettings(), getAutostart()]);
+      [notify, autostart, toggle] = await Promise.all([getNotifySettings(), getAutostart(), getToggleKey()]);
     } catch (e) {
       problem = String(e);
     }
@@ -58,6 +70,51 @@
       problem = String(e);
     }
   }
+
+  // The key that shows or hides the popover (as in Tasqlet): click the field, press the combination;
+  // Esc cancels, Backspace clears.
+  let recording = $state(false);
+  let keyProblem = $state("");
+  const problems = (code: string): string =>
+    code === "taken"
+      ? "Diese Taste ist schon belegt, von einem anderen Programm oder dem Desktop. Die bisherige bleibt."
+      : code === "invalid"
+        ? "Diese Taste geht nicht."
+        : code === "unsupported"
+          ? "Unter Wayland dürfen Programme keine globalen Tasten belegen."
+          : code;
+
+  async function record(on: boolean): Promise<void> {
+    if (recording === on) return;
+    recording = on;
+    await suspendToggleKey(on);
+  }
+
+  function onRecordKey(e: KeyboardEvent): void {
+    if (!recording) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const plain = !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey;
+    if (plain && e.key === "Escape") return void record(false);
+    if (plain && (e.key === "Backspace" || e.key === "Delete")) return void keepKey("");
+    const combo = comboFromEvent(e);
+    if (combo) void keepKey(combo);
+  }
+
+  async function keepKey(combo: string): Promise<void> {
+    keyProblem = "";
+    try {
+      await setToggleKey(combo);
+    } catch (e) {
+      keyProblem = problems(String(e));
+    }
+    await record(false);
+    toggle = await getToggleKey();
+  }
+
+  onDestroy(() => {
+    if (recording) void suspendToggleKey(false);
+  });
 
   async function test(): Promise<void> {
     await attempt(notifyTest);
@@ -105,6 +162,40 @@
     <span class="label">Beim Anmelden starten</span>
     <input type="checkbox" class="switch" checked={autostart} onchange={(e) => start(e.currentTarget.checked)} />
   </label>
+  {#if toggle}
+    <div class="row">
+      <span class="label">Taste zum Zeigen und Verstecken</span>
+      {#if toggle.wayland}
+        <span class="value">nicht unter Wayland</span>
+      {:else}
+        <button
+          class="plain record"
+          class:on={recording}
+          onclick={() => void record(!recording)}
+          onkeydown={onRecordKey}
+          onblur={() => void record(false)}
+        >
+          {recording ? "Tasten drücken …" : toggle.keys ? keyLabel(toggle.keys) : "Keine"}
+        </button>
+        {#if toggle.keys && !recording}
+          <button class="plain" title="Entfernen" aria-label="Taste entfernen" onclick={() => void keepKey("")}>
+            ×
+          </button>
+        {/if}
+      {/if}
+    </div>
+    {#if toggle.wayland}
+      <p class="quiet">Lege in den Tastatur-Einstellungen deines Desktops „daylet --toggle“ auf eine Taste.</p>
+    {:else if recording}
+      <p class="quiet">Esc bricht ab, Rücktaste entfernt die Taste.</p>
+    {:else if keyProblem}
+      <p class="quiet warn" role="alert">{keyProblem}</p>
+    {:else if toggle.problem}
+      <p class="quiet warn">{problems(toggle.problem)}</p>
+    {:else}
+      <p class="quiet">Wirkt überall, auch wenn Daylet versteckt ist. Ohne Taste geht auch „daylet --toggle“.</p>
+    {/if}
+  {/if}
   <div class="row">
     <span class="label">Hell oder dunkel</span>
     <span class="value">wie das System</span>
@@ -216,6 +307,17 @@
     color: var(--sx-ink-3);
   }
   .problem {
+    color: var(--sx-danger);
+  }
+  .record {
+    min-width: 120px;
+  }
+  .record.on {
+    border-color: var(--sx-accent);
+    color: var(--sx-accent-ink);
+    background: var(--sx-accent-soft);
+  }
+  .warn {
     color: var(--sx-danger);
   }
   .switch {
