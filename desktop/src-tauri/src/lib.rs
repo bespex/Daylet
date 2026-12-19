@@ -3,11 +3,13 @@
 //!
 //! The events come from a CalDAV/CardDAV account ([`account`]: set up in the app, read in the
 //! background), without one they are the example of the click dummy. Daylet's own data are kept in
-//! `daylet-store` ([`data_dir`]). Single instance, `--toggle`, settings and i18n follow.
+//! `daylet-store` ([`data_dir`]). One instance per data folder ([`instance`]): a second start shows
+//! the popover of the first, `daylet --toggle` shows or hides it.
 
 mod account;
 mod autostart;
 mod events;
+mod instance;
 mod places;
 mod platform;
 mod popover;
@@ -20,7 +22,24 @@ mod view;
 use std::path::PathBuf;
 
 use chrono::Local;
-use tauri::RunEvent;
+use instance::{Request, Start};
+use tauri::{Manager, RunEvent};
+
+/// The argument a desktop binds to a key: show or hide the popover.
+pub const TOGGLE: &str = "--toggle";
+
+const USAGE: &str = "Usage: daylet [--toggle | --show]
+
+  (none)     start Daylet in the tray, or show the popover of the running one
+  --toggle   show or hide the popover (for a key of the desktop)
+  --show     start with the popover open
+  --version  print the version
+";
+
+/// Holds the single-instance lock until the app ends.
+struct InstanceGuard {
+    _instance: Option<instance::Instance>,
+}
 
 /// Environment variable that overrides the data folder (development, tests).
 pub(crate) const DATA_DIR_ENV: &str = "DAYLET_DATA_DIR";
@@ -46,6 +65,44 @@ fn open_data(today: chrono::NaiveDate, events: daylet_view::Events) -> daylet_vi
 }
 
 pub fn run() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let request = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        [] | ["--show"] => Request::Show,
+        [TOGGLE] => Request::Toggle,
+        ["--version"] => {
+            println!("daylet {}", env!("CARGO_PKG_VERSION"));
+            return;
+        }
+        ["--help" | "-h"] => {
+            print!("{USAGE}");
+            return;
+        }
+        _ => {
+            eprint!("daylet: unknown arguments {args:?}\n\n{USAGE}");
+            std::process::exit(2);
+        }
+    };
+    let runtime = instance::runtime_dir();
+    let key = instance::key(&data_dir().unwrap_or_default());
+    let instance = match instance::claim(&runtime, &key) {
+        Ok(Start::First(instance)) => Some(instance),
+        Ok(Start::Running) => {
+            if let Err(e) = instance::send(&runtime, &key, &request)
+                .and_then(|a| a.map_err(std::io::Error::other))
+            {
+                eprintln!("daylet: the running instance does not answer: {e}");
+                std::process::exit(1);
+            }
+            return;
+        }
+        Err(e) => {
+            // without the lock two instances could write the same files; still better than none
+            eprintln!("daylet: cannot check for a running instance: {e}");
+            None
+        }
+    };
+    // a plain start stays in the tray; `--show` and `--toggle` open the popover at once
+    let show_at_start = !args.is_empty();
     let today = Local::now().date_naive();
     let account = account::AccountState::load();
     let events = if account.known() {
@@ -104,17 +161,32 @@ pub fn run() {
             account::choose_birthdays,
             popover::hide_popover
         ])
-        .setup(|app| {
+        .setup(move |app| {
             let handle = app.handle().clone();
             popover::setup(&handle);
             tray::start(&handle);
             account::follow(handle.clone());
             providers::refresh(&handle);
             reminders::start(&handle);
-            // `daylet --show` opens the popover at once (handy while developing).
-            if std::env::args().any(|a| a == "--show") {
+            if let Some(instance) = &instance {
+                let handle = handle.clone();
+                instance.listen(move |request| {
+                    let app = handle.clone();
+                    // showing a window waits for the main thread: not on the socket's thread
+                    let _ = handle.run_on_main_thread(move || match request {
+                        Request::Show => popover::show(&app, None),
+                        Request::Toggle => popover::toggle_by_key(&app),
+                    });
+                    Ok(String::new())
+                })?;
+            }
+            if show_at_start {
                 popover::show(&handle, None);
             }
+            // keep the lock and the socket for the life of the app
+            app.manage(InstanceGuard {
+                _instance: instance,
+            });
             Ok(())
         })
         .build(tauri::generate_context!())

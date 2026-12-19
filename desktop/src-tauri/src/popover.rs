@@ -75,6 +75,16 @@ pub fn toggle(app: &AppHandle, at: Option<(i32, i32)>) {
     }
 }
 
+/// `daylet --toggle` (a key of the desktop): hide it if it is open, else show it. Unlike the tray
+/// click no focus is taken away first.
+pub fn toggle_by_key(app: &AppHandle) {
+    match window(app) {
+        Some(w) if w.is_visible().unwrap_or(false) => hide(app),
+        Some(_) => show(app, None),
+        None => {}
+    }
+}
+
 /// Show the popover, at the tray icon if its position is known.
 pub fn show(app: &AppHandle, at: Option<(i32, i32)>) {
     let Some(w) = window(app) else { return };

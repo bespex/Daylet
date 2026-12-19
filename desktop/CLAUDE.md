@@ -20,9 +20,9 @@ mitgelieferte Kopie erneuert `tools/update-data.sh`): Passwort im Schlüsselbund
 `account.json` neben der Datenbank. Zum Entwickeln gehen auch `DAYLET_DAV_ADDRESS`, `DAYLET_DAV_USER`,
 `DAYLET_DAV_PASSWORD` (dann fest vorgegeben). Ohne Konto Beispieldaten. Daylets eigene Daten (Vorbereitungen, Typen, ignorierte Vorschläge) liegen in
 `../crates/daylet-store`, Datei `~/.local/share/daylet/daylet.db` (anderer Ordner: `DAYLET_DATA_DIR`). Erinnerungen über die Meldungen des Systems (`src-tauri/src/reminders.rs`, aus, bis man sie einschaltet) und
-*Einstellungen* (`SettingsView.svelte`: Erinnerungen, Start beim Anmelden über `src-tauri/src/autostart.rs`). Es fehlen:
-Abgleich der Daylet-Listen, Einzelinstanz und `--toggle`, Theme, Suche,
-i18n.
+*Einstellungen* (`SettingsView.svelte`: Erinnerungen, Start beim Anmelden über `src-tauri/src/autostart.rs`). Eine Instanz je Datenordner (`src-tauri/src/instance.rs`, Sperre und Socket in
+`$XDG_RUNTIME_DIR/daylet/`): ein zweiter Start zeigt das Popover der laufenden, `daylet --toggle` zeigt oder versteckt es
+(für eine Taste des Desktops). Es fehlen: Abgleich der Daylet-Listen, Theme, Suche, i18n.
 
 Icon: `src-tauri/icons/icon.svg` (aufgehende Sonne über einer Linie); die PNGs daraus mit
 `convert -background none -density 400 icon.svg -resize NxN -depth 8 PNG32:…`. Das Android-Icon in
@@ -57,7 +57,7 @@ virtuellen Bildschirm hilft ein kleiner Dienst über Gio (Python), der `Notify` 
 
 ```sh
 npm run dev          # Browser-Vorschau mit Mock: http://localhost:1440 (#search, #week, #types … öffnen die Ansicht)
-./run.sh --show      # Desktop-App mit Hot Reload, Popover gleich offen
+./run.sh --show      # Desktop-App mit Hot Reload, Popover gleich offen (auch ../run.sh im Hauptordner)
 npm run check        # svelte-check + prettier --check
 npm test             # vitest
 cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
