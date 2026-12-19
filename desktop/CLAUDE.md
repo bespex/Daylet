@@ -15,7 +15,8 @@ Adressen des Adressbuchs (`src-tauri/src/places.rs`, gelesen beim ersten Blatt, 
 dieselben wie in der Android-App; `src-tauri/src/view.rs` sind nur die Befehle). Termine und Geburtstage kommen von
 einem CalDAV/CardDAV-Konto (`../crates/daylet-view/src/dav.rs`, gelesen beim Start und alle 15 Minuten,
 danach Ereignis `events-changed`). Eingerichtet wird es unter *Verbindungen* (`src-tauri/src/account.rs`,
-`ConnectionsView.svelte`): Passwort im Schlüsselbund (Dienst `eu.spex.daylet`), Adresse und Benutzer in
+`ConnectionsView.svelte`; Anbieter aus `bespex/Data` `dav-providers/v1` über `src-tauri/src/providers.rs`, die
+mitgelieferte Kopie erneuert `tools/update-data.sh`): Passwort im Schlüsselbund (Dienst `eu.spex.daylet`), Adresse und Benutzer in
 `account.json` neben der Datenbank. Zum Entwickeln gehen auch `DAYLET_DAV_ADDRESS`, `DAYLET_DAV_USER`,
 `DAYLET_DAV_PASSWORD` (dann fest vorgegeben). Ohne Konto Beispieldaten. Daylets eigene Daten (Vorbereitungen, Typen, ignorierte Vorschläge) liegen in
 `../crates/daylet-store`, Datei `~/.local/share/daylet/daylet.db` (anderer Ordner: `DAYLET_DATA_DIR`). Erinnerungen über die Meldungen des Systems (`src-tauri/src/reminders.rs`, aus, bis man sie einschaltet) und

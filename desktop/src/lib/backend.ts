@@ -4,6 +4,7 @@
 import type {
   Calendars,
   Connection,
+  Provider,
   Day,
   DayChoice,
   EventContent,
@@ -83,9 +84,27 @@ export function getConnection(): Promise<Connection> {
   return inTauri ? call<Connection>("connection") : Promise.resolve(mock.connection());
 }
 
-/** Find the account, read it and keep it if that works; throws a `Problem`. */
-export function connect(address: string, user: string, password: string): Promise<void> {
-  return inTauri ? call("connect", { address, user, password }) : mock.connect(address, user, password);
+/** Find the account, read it and keep it if that works; throws a `Problem`. `address` is an e-mail
+ * address, a domain or the server's address; `provider` the one chosen, else the one of the domain. */
+export function connect(address: string, user: string, password: string, provider: string | null): Promise<void> {
+  return inTauri
+    ? call("connect", { address, user, password, provider })
+    : mock.connect(address, user, password, provider);
+}
+
+/** The known calendar and contacts services, by name. */
+export function getProviders(): Promise<Provider[]> {
+  return inTauri ? call<Provider[]>("providers") : Promise.resolve(mock.providers());
+}
+
+/** The service of an e-mail address or domain, with the login name for it. */
+export function findProvider(typed: string): Promise<Provider | null> {
+  return inTauri ? call<Provider | null>("find_provider", { typed }) : Promise.resolve(mock.findProvider(typed));
+}
+
+/** Opens the provider's page for app passwords or its help in the browser. */
+export function openProviderLink(id: string, page: "appPassword" | "docs"): Promise<void> {
+  return inTauri ? call("open_provider_link", { id, page }) : Promise.resolve(mock.openProviderLink(id, page));
 }
 
 /** Forget the account and its password; throws a `Problem`. */

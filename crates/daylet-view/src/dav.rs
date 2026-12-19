@@ -18,6 +18,7 @@ use daylet_dav::{Client, Kind, Url};
 use std::collections::HashMap;
 
 use crate::place::{ContactDto, KnownPlaces, PastDto};
+use crate::providers::Provider;
 use crate::source::{CalendarObject, SourceBirthday, SourceCalendar, SourceData, SourceEvent};
 
 /// How many occurrences one event may unfold into (a daily series over decades stays below).
@@ -28,6 +29,9 @@ const EXPAND_LIMIT: usize = 50_000;
 pub struct Account {
     /// `https://dav.example.org/` or a deeper path.
     pub address: String,
+    /// Where the address books are, if not at `address` (a provider with a CardDAV server of its
+    /// own, [`crate::providers`]).
+    pub contacts: Option<String>,
     pub user: String,
     pub password: String,
 }
@@ -63,19 +67,25 @@ pub fn addresses(typed: &str) -> Vec<String> {
     all
 }
 
-/// Looks for the account at what the user typed and reads it. Gives the address that worked along,
-/// for the next time.
+/// Looks for the account at what the user typed and reads it: at the provider's servers if one is
+/// known, else at the address. Gives the address that worked along, for the next time.
 pub fn find(
     typed: &str,
+    provider: Option<&Provider>,
     user: &str,
     password: &str,
     from: NaiveDate,
     to: NaiveDate,
 ) -> Result<(Account, SourceData), Error> {
+    let (addresses, contacts) = match provider {
+        Some(p) => (vec![p.caldav.url.clone()], p.contacts().map(String::from)),
+        None => (addresses(typed), None),
+    };
     let mut failed: Option<Error> = None;
-    for address in addresses(typed) {
+    for address in addresses {
         let account = Account {
             address,
+            contacts: contacts.clone(),
             user: user.into(),
             password: password.into(),
         };
@@ -94,18 +104,52 @@ pub fn find(
     Err(failed.unwrap_or_else(|| Error::Address(typed.into())))
 }
 
+/// The account's servers: its calendars, and its address books where they are.
+struct Opened {
+    client: Client,
+    calendars: Option<Url>,
+    books: Option<(Client, Url)>,
+}
+
+fn open(account: &Account) -> Result<Opened, Error> {
+    let client = Client::new(&account.address, &account.user, &account.password)?;
+    let homes = client.discover()?;
+    let books = match &account.contacts {
+        Some(at) => {
+            let other = Client::new(at, &account.user, &account.password)?;
+            let home = other.discover()?.address_books;
+            home.map(|h| (other, h))
+        }
+        None => match homes.address_books {
+            Some(h) => Some((
+                Client::new(&account.address, &account.user, &account.password)?,
+                h,
+            )),
+            None => None,
+        },
+    };
+    Ok(Opened {
+        client,
+        calendars: homes.calendars,
+        books,
+    })
+}
+
 /// Everything the account holds for the days `from` to `to`: its calendars with events (task lists
 /// are left out), and the birthdays of all its address books.
 pub fn read(account: &Account, from: NaiveDate, to: NaiveDate) -> Result<SourceData, Error> {
-    let client = Client::new(&account.address, &account.user, &account.password)?;
-    let homes = client.discover()?;
+    let Opened {
+        client,
+        calendars,
+        books,
+    } = open(account)?;
     let mut data = SourceData {
         from: Some(from),
         to: Some(to),
         ..SourceData::default()
     };
     let (start, end) = (utc_stamp(from), utc_stamp(to + Days::new(1)));
-    if let Some(home) = &homes.calendars {
+    if let Some(home) = &calendars {
         for c in client.collections(home)? {
             if c.kind != Kind::Calendar || !c.accepts("VEVENT") {
                 continue;
@@ -133,7 +177,7 @@ pub fn read(account: &Account, from: NaiveDate, to: NaiveDate) -> Result<SourceD
             });
         }
     }
-    if let Some(home) = &homes.address_books {
+    if let Some((client, home)) = &books {
         for book in client.collections(home)? {
             if book.kind != Kind::AddressBook {
                 continue;
@@ -155,11 +199,14 @@ pub fn read_places(
     from: NaiveDate,
     to: NaiveDate,
 ) -> Result<KnownPlaces, Error> {
-    let client = Client::new(&account.address, &account.user, &account.password)?;
-    let homes = client.discover()?;
+    let Opened {
+        client,
+        calendars,
+        books,
+    } = open(account)?;
     let mut latest: HashMap<(String, String), NaiveDate> = HashMap::new();
     let (start, end) = (utc_stamp(from), utc_stamp(to + Days::new(1)));
-    if let Some(home) = &homes.calendars {
+    if let Some(home) = &calendars {
         for c in client.collections(home)? {
             if c.kind != Kind::Calendar || !c.accepts("VEVENT") {
                 continue;
@@ -186,7 +233,7 @@ pub fn read_places(
         contacts: Vec::new(),
     };
     known.past.sort_by_key(|p| std::cmp::Reverse(p.date));
-    if let Some(home) = &homes.address_books {
+    if let Some((client, home)) = &books {
         for book in client.collections(home)? {
             if book.kind != Kind::AddressBook {
                 continue;

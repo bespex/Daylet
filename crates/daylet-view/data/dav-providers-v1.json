@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "updated": "2026-12-16",
+  "providers": [
+    {
+      "id": "mailbox-org",
+      "name": "mailbox.org",
+      "domains": [
+        "mailbox.org"
+      ],
+      "caldav": {
+        "url": "https://dav.mailbox.org/"
+      },
+      "carddav": {
+        "url": "https://dav.mailbox.org/"
+      },
+      "auth": {
+        "method": "app-password",
+        "username": "address"
+      },
+      "server": {
+        "software": "Open-Xchange",
+        "keeps_x_properties": false,
+        "mixed_components": false,
+        "mkcalendar": true,
+        "mkcalendar_keeps_path": false,
+        "sync_collection": true,
+        "birthday_calendar": true,
+        "rate_limit": {
+          "per_minute": 500,
+          "per_hour": 2500
+        }
+      },
+      "note": {
+        "de": "Lege in den mailbox.org-Einstellungen unter Sicherheit → Anwendungspasswörter ein Passwort für Kalender und Adressbuch (CalDAV/CardDAV) an. E-Mail-App-Passwörter gelten hier nicht.",
+        "en": "In the mailbox.org settings, create an app password for calendar and address book (CalDAV/CardDAV) under Security → Application passwords. E-mail app passwords do not work here."
+      },
+      "links": {
+        "app_password": "https://kb.mailbox.org/en/private/security-and-privacy/application-passwords-for-external-programs/",
+        "docs": "https://kb.mailbox.org/en/private/addressbook-and-calendar/caldav-cardav-login-credentials"
+      },
+      "tested": true,
+      "checked": "2026-12-16"
+    }
+  ]
+}

@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use reqwest::blocking::{Client as Http, Response};
 use reqwest::header::{
-    CONTENT_TYPE, ETAG, HeaderMap, HeaderValue, IF_MATCH, IF_NONE_MATCH, LOCATION,
+    CONTENT_TYPE, ETAG, HeaderMap, HeaderValue, IF_MATCH, IF_NONE_MATCH, LOCATION, USER_AGENT,
 };
 use reqwest::{Method, StatusCode};
 
@@ -169,6 +169,49 @@ pub enum Changes {
     Unchanged,
 }
 
+/// A plain https client with the built-in roots, as the DAV client has it.
+fn http(timeout: Duration) -> Result<Http> {
+    let roots = webpki_root_certs::TLS_SERVER_ROOT_CERTS
+        .iter()
+        .filter_map(|c| reqwest::Certificate::from_der(c.as_ref()).ok());
+    Http::builder()
+        .tls_certs_only(roots)
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(15))
+        .timeout(timeout)
+        .build()
+        .map_err(|e| Error::Network(e.to_string()))
+}
+
+/// A small text file over https without sign-in (a shared data file), refused above `max` bytes.
+pub fn fetch_text(address: &str, max: usize) -> Result<String> {
+    let url = Url::parse(address).map_err(|e| Error::Address(format!("{address}: {e}")))?;
+    if url.scheme() != "https" {
+        return Err(Error::Address(format!("{address}: only https")));
+    }
+    let answer = http(Duration::from_secs(10))?
+        .get(url.clone())
+        .header(USER_AGENT, concat!("Daylet/", env!("CARGO_PKG_VERSION")))
+        .send()
+        .map_err(|e| Error::Network(e.to_string()))?;
+    let status = answer.status();
+    if !status.is_success() {
+        return Err(Error::Status {
+            method: "GET".into(),
+            url,
+            status: status.as_u16(),
+        });
+    }
+    if answer.content_length().is_some_and(|n| n as usize > max) {
+        return Err(Error::Answer(format!("larger than {max} bytes")));
+    }
+    let text = answer.text().map_err(|e| Error::Answer(e.to_string()))?;
+    if text.len() > max {
+        return Err(Error::Answer(format!("larger than {max} bytes")));
+    }
+    Ok(text)
+}
+
 /// An account on a CalDAV/CardDAV server.
 pub struct Client {
     http: Http,
@@ -186,16 +229,7 @@ impl Client {
         if base.scheme() != "https" && !(base.scheme() == "http" && local) {
             return Err(Error::Address(format!("{address}: only https")));
         }
-        let roots = webpki_root_certs::TLS_SERVER_ROOT_CERTS
-            .iter()
-            .filter_map(|c| reqwest::Certificate::from_der(c.as_ref()).ok());
-        let http = Http::builder()
-            .tls_certs_only(roots)
-            .redirect(reqwest::redirect::Policy::none())
-            .connect_timeout(Duration::from_secs(15))
-            .timeout(Duration::from_secs(60))
-            .build()
-            .map_err(|e| Error::Network(e.to_string()))?;
+        let http = http(Duration::from_secs(60))?;
         Ok(Self {
             http,
             base,

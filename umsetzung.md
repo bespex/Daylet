@@ -270,8 +270,11 @@ Wie in der Vision entschieden, zuerst Bedienung, dann Technik. Für die Technik:
    Adressbüchern; dasselbe Format wie am Handy (`source.rs`), daher dieselbe Auswahl und dieselben
    Doppel-Regeln. Ein Geburtstagskalender des Servers wird nicht eigens erkannt: seine Einträge fallen
    weg, wenn derselbe Name am selben Tag aus den Kontakten kommt. Das Konto richtet man am Desktop unter *Verbindungen* ein
-   (`desktop/src-tauri/src/account.rs`): Anbieter oder Adresse, Benutzername, Passwort (Schlüsselbund). Bei einer bloßen
-   Domain versucht Daylet sie selbst und `dav.` davor. Die Anbieterliste aus `bespex/Data` ist noch nicht angebunden.
+   (`desktop/src-tauri/src/account.rs`): E-Mail-Adresse oder Server, Anbieter, Benutzername, Passwort (Schlüsselbund).
+   Die Anbieterliste `dav-providers/v1` aus `bespex/Data` ist angebunden (`crates/daylet-view/src/providers.rs`, Kopie in
+   `crates/daylet-view/data/`, beim Start einmal von `main` geholt und im Datenordner behalten): Die Domain der Adresse
+   wählt den Anbieter, er gibt Server, Benutzernamen und den Hinweis zum Anwendungspasswort vor; einen eigenen
+   CardDAV-Server merkt sich das Konto (`contacts`). Ohne Eintrag versucht Daylet die Domain selbst und `dav.` davor.
 5. **Daylet-Sammlung schreiben und abgleichen**, offline mit Warteschlange. *Stand 2026-12-18:*
    lokaler Speicher `crates/daylet-store` (SQLite, je Eintrag das JSON des Daylet-Blocks) mit
    Warteschlange; Desktop und Handy behalten ihre Daten. Beim ersten Start legt Daylet die

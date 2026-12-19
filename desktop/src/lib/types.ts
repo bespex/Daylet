@@ -147,6 +147,8 @@ export type Problem =
 export interface Connection {
   address: string | null;
   user: string | null;
+  /** The provider it was set up with. */
+  provider: string | null;
   /** Given by the environment: nothing to change here. */
   fixed: boolean;
   reading: boolean;
@@ -154,6 +156,25 @@ export interface Connection {
   readOn: string | null;
   readAt: string | null;
   problem: Problem | null;
+}
+
+/** A calendar and contacts service of the list in `bespex/Data` (`dav-providers`). */
+export interface Provider {
+  id: string;
+  name: string;
+  /** Its first domain, for a placeholder. */
+  domain: string;
+  /** It wants a password made for calendar and contacts. */
+  appPassword: boolean;
+  /** What to do on the provider's side first. */
+  note: string | null;
+  appPasswordLink: string | null;
+  docsLink: string | null;
+  /** The login name for the typed e-mail address. */
+  user: string | null;
+  /** The login name is the whole e-mail address. */
+  byAddress: boolean;
+  tested: boolean;
 }
 
 export interface Calendars {

@@ -60,6 +60,7 @@ fn reads_events_of_calendars_and_birthdays_of_contacts() {
 
     let account = Account {
         address: server.url.clone(),
+        contacts: None,
         user: USER.into(),
         password: PASSWORD.into(),
     };
@@ -75,6 +76,18 @@ fn reads_events_of_calendars_and_birthdays_of_contacts() {
     assert_eq!(titles, ["Zahnarzt"]);
     assert_eq!(data.birthdays.len(), 1);
     assert_eq!(data.birthdays[0].name, "Lea Meier");
+
+    // address books on a server of their own, as some providers have them
+    let apart = Account {
+        contacts: Some(format!("{}{USER}/", server.url)),
+        ..account.clone()
+    };
+    assert_eq!(read(&apart, from, to).unwrap().birthdays.len(), 1);
+    let gone = Account {
+        contacts: Some("http://127.0.0.1:1/".into()),
+        ..account.clone()
+    };
+    assert!(matches!(read(&gone, from, to), Err(Error::Network(_))));
 
     // through the same path as the phone's: the dentist on Friday, Lea's birthday on Sunday
     let sunday = NaiveDate::from_ymd_opt(2026, 12, 20).unwrap();
@@ -98,16 +111,16 @@ fn an_account_is_found_and_a_wrong_password_said() {
     client.make_calendar(&home, "Privat", &["VEVENT"]).unwrap();
     let day = NaiveDate::from_ymd_opt(2026, 12, 14).unwrap();
 
-    let (account, data) = find(&server.url, USER, PASSWORD, day, day).unwrap();
+    let (account, data) = find(&server.url, None, USER, PASSWORD, day, day).unwrap();
     assert_eq!(account.address, server.url);
     assert_eq!(data.calendars.len(), 1);
     assert!(!format!("{account:?}").contains(PASSWORD));
 
-    let wrong = find(&server.url, USER, "falsch", day, day).unwrap_err();
+    let wrong = find(&server.url, None, USER, "falsch", day, day).unwrap_err();
     assert!(matches!(wrong, Error::Unauthorized), "{wrong}");
-    let nobody = find("http://127.0.0.1:1/", USER, PASSWORD, day, day).unwrap_err();
+    let nobody = find("http://127.0.0.1:1/", None, USER, PASSWORD, day, day).unwrap_err();
     assert!(matches!(nobody, Error::Network(_)), "{nobody}");
-    let plain = find("http://example.org/", USER, PASSWORD, day, day).unwrap_err();
+    let plain = find("http://example.org/", None, USER, PASSWORD, day, day).unwrap_err();
     assert!(matches!(plain, Error::Address(_)), "{plain}");
 }
 
@@ -126,6 +139,7 @@ fn events_are_created_changed_and_deleted_on_the_server() {
     let privat = client.make_calendar(&home, "Privat", &["VEVENT"]).unwrap();
     let account = Account {
         address: server.url.clone(),
+        contacts: None,
         user: USER.into(),
         password: PASSWORD.into(),
     };
@@ -300,6 +314,7 @@ fn places_come_from_earlier_events_and_the_addresses_of_contacts() {
 
     let account = Account {
         address: server.url.clone(),
+        contacts: None,
         user: USER.into(),
         password: PASSWORD.into(),
     };

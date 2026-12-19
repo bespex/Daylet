@@ -269,8 +269,9 @@ export function connectionState(c: Connection): string {
 export function connectionShort(c: Connection | null): string {
   if (!c) return "";
   if (!c.address) return "Beispieldaten · Kalender verbinden";
-  if (c.problem) return c.readAt ? `CalDAV · Stand ${c.readAt} Uhr` : "CalDAV · nicht geladen";
-  return c.readAt ? "CalDAV · aktuell" : "CalDAV · lädt …";
+  const name = c.provider ?? "CalDAV";
+  if (c.problem) return c.readAt ? `${name} · Stand ${c.readAt} Uhr` : `${name} · nicht geladen`;
+  return c.readAt ? `${name} · aktuell` : `${name} · lädt …`;
 }
 
 /** `#rrggbb` of a colour as Android writes it (ARGB, signed). */

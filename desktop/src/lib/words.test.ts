@@ -107,6 +107,7 @@ describe("words", () => {
     const c = {
       address: "https://dav.example.org/",
       user: "ich",
+      provider: null,
       fixed: false,
       reading: false,
       readOn: "2026-12-18",
@@ -120,6 +121,7 @@ describe("words", () => {
     expect(connectionState(offline)).toContain("Du siehst den Stand von Fr, 18.12. um 14:05 Uhr.");
     expect(connectionShort({ ...offline, readAt: null })).toBe("CalDAV · nicht geladen");
     expect(connectionShort({ ...c, address: null })).toBe("Beispieldaten · Kalender verbinden");
+    expect(connectionShort({ ...c, provider: "mailbox.org" })).toBe("mailbox.org · aktuell");
   });
 
   it("turns Android's colours into CSS", () => {

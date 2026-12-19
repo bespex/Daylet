@@ -8,11 +8,14 @@
     chooseCalendar,
     connect,
     disconnect,
+    findProvider,
     getCalendars,
+    getProviders,
+    openProviderLink,
     onEventsChanged,
     readAgain,
   } from "../backend";
-  import type { Calendars, Connection, Problem } from "../types";
+  import type { Calendars, Connection, Problem, Provider } from "../types";
   import { argb, connectionState, problem as problemText } from "../words";
 
   let {
@@ -30,6 +33,32 @@
   let busy = $state(false);
   let failed = $state("");
   let choice = $state("");
+  /** The known services; the one of the typed address, and the one picked in the list ("" = none). */
+  let offers = $state<Provider[]>([]);
+  let found = $state<Provider | null>(null);
+  let picked = $state<string | null>(null);
+  /** The user name was typed, not made from the address. */
+  let userTyped = $state(false);
+
+  const provider = $derived(
+    picked === null ? found : picked === "" ? null : (offers.find((p) => p.id === picked) ?? null),
+  );
+  /** The login name the recognized provider makes of the typed address; without one the backend makes
+   * it when the field stays empty. */
+  const madeUser = $derived(found && provider?.id === found.id ? found.user : null);
+
+  // what is typed is searched in the list as it changes
+  let asked = 0;
+  $effect(() => {
+    const typed = address;
+    const n = ++asked;
+    void findProvider(typed).then((p) => {
+      if (n === asked) found = p;
+    });
+  });
+  $effect(() => {
+    if (!userTyped) user = madeUser ?? "";
+  });
 
   const connected = $derived(!!connection?.address);
   const form = $derived(!!connection && (!connected || changing));
@@ -41,9 +70,16 @@
     calendars = await getCalendars();
   }
 
+  function pick(e: Event): void {
+    const v = (e.currentTarget as HTMLSelectElement).value;
+    picked = v === "auto" ? null : v;
+  }
+
   function change(): void {
     address = connection?.address ?? "";
     user = connection?.user ?? "";
+    userTyped = !!user;
+    picked = null;
     password = "";
     failed = "";
     leaving = false;
@@ -52,6 +88,8 @@
 
   function clear(): void {
     address = user = password = failed = "";
+    userTyped = false;
+    picked = null;
     changing = false;
   }
 
@@ -61,7 +99,7 @@
     busy = true;
     failed = "";
     try {
-      await connect(address, user, password);
+      await connect(address, user, password, picked === null ? (found?.id ?? null) : picked || null);
       await onchange();
       clear();
       await load();
@@ -101,6 +139,7 @@
 
   onMount(() => {
     void load();
+    void getProviders().then((all) => (offers = all));
     void onEventsChanged(() => void load());
   });
 </script>
@@ -111,7 +150,7 @@
   {#if connection && connected && !changing}
     <div class="account">
       <div class="name">{connection.user}</div>
-      <div class="quiet">{connection.address}</div>
+      <div class="quiet">{connection.provider ? `${connection.provider} · ` : ""}{connection.address}</div>
       <p class="state" class:bad={!!connection.problem} role="status">{connectionState(connection)}</p>
       {#if failed}<p class="state bad" role="alert">{failed}</p>{/if}
       {#if connection.fixed}
@@ -136,34 +175,73 @@
     {/if}
     <form onsubmit={submit}>
       <label>
-        Anbieter oder Adresse
+        E-Mail-Adresse oder Server
         <input
           bind:value={address}
-          placeholder="mailbox.org oder https://…"
+          placeholder={provider && picked ? `name@${provider.domain}` : "name@mailbox.org oder https://…"}
           autocomplete="off"
           spellcheck="false"
           disabled={busy}
           required
         />
       </label>
+      <label>
+        Anbieter
+        <select value={picked ?? "auto"} onchange={pick} disabled={busy}>
+          <option value="auto">{found ? `${found.name} (erkannt)` : "Aus der Adresse erkennen"}</option>
+          {#each offers as p (p.id)}
+            <option value={p.id}>{p.name}</option>
+          {/each}
+          <option value="">Anderer – Server selbst suchen</option>
+        </select>
+      </label>
+      {#if provider}
+        <div class="hint">
+          {#if provider.note}<p>{provider.note}</p>{/if}
+          {#if !provider.note && !provider.appPassword}<p>Melde dich mit deinem gewohnten Passwort an.</p>{/if}
+          {#if provider.appPasswordLink || provider.docsLink}
+            <div class="links">
+              {#if provider.appPasswordLink}
+                <button type="button" class="link" onclick={() => openProviderLink(provider.id, "appPassword")}>
+                  Anwendungspasswort anlegen ↗
+                </button>
+              {/if}
+              {#if provider.docsLink}
+                <button type="button" class="link" onclick={() => openProviderLink(provider.id, "docs")}>
+                  Hilfe des Anbieters ↗
+                </button>
+              {/if}
+            </div>
+          {/if}
+        </div>
+      {:else if address.includes("@") && picked === null}
+        <p class="quiet">
+          Diesen Anbieter kennt Daylet nicht. Es sucht den Server selbst. Klappt das nicht, gib die Adresse des
+          CalDAV-Servers ein.
+        </p>
+      {/if}
       <label>
         Benutzername
         <input
           bind:value={user}
-          placeholder="oft die E-Mail-Adresse"
+          oninput={() => (userTyped = !!user)}
+          placeholder={provider
+            ? provider.byAddress
+              ? "deine E-Mail-Adresse"
+              : "der Teil vor dem @"
+            : "leer: die E-Mail-Adresse"}
           autocomplete="off"
           spellcheck="false"
           disabled={busy}
-          required
         />
       </label>
       <label>
-        Passwort
+        {provider?.appPassword ? "Anwendungspasswort" : "Passwort"}
         <input type="password" bind:value={password} autocomplete="off" disabled={busy} required />
       </label>
       <p class="quiet">
-        Viele Anbieter verlangen hier ein eigenes Anwendungspasswort. Es liegt im Schlüsselbund deines Systems. Daylet
-        liest nur und ändert auf dem Server nichts.
+        Das Passwort liegt im Schlüsselbund deines Systems. Daylet liest Termine und Kontakte und schreibt nur, was du
+        an einem Termin änderst.
       </p>
       {#if failed}<p class="state bad" role="alert">{failed}</p>{/if}
       <div class="buttons">
@@ -270,7 +348,8 @@
     font-size: 12px;
     color: var(--sx-ink-2);
   }
-  form input {
+  form input,
+  form select {
     padding: 8px 10px;
     border: 1px solid var(--sx-line);
     border-radius: var(--sx-radius-m);
@@ -278,6 +357,36 @@
     color: var(--sx-ink);
     font: inherit;
     font-size: 13px;
+  }
+  .hint {
+    padding: 10px 12px;
+    border-radius: var(--sx-radius-m);
+    background: var(--sx-accent-soft);
+    color: var(--sx-ink);
+    font-size: 12px;
+  }
+  .hint p {
+    margin: 0 0 6px;
+  }
+  .hint p:last-child {
+    margin: 0;
+  }
+  .links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+  }
+  .link {
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--sx-accent-ink);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .link:hover {
+    text-decoration: underline;
   }
   .buttons {
     display: flex;

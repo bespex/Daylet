@@ -6,6 +6,7 @@
 import type {
   Calendars,
   Connection,
+  Provider,
   Day,
   DayChoice,
   EventContent,
@@ -524,6 +525,7 @@ export function editType(edit: TypeEdit): void {
 const account: Connection = {
   address: null,
   user: null,
+  provider: null,
   fixed: false,
   reading: false,
   readOn: null,
@@ -544,16 +546,72 @@ export function connection(): Connection {
   return structuredClone(account);
 }
 
+const providers_: Omit<Provider, "user">[] = [
+  {
+    id: "mailbox-org",
+    name: "mailbox.org",
+    domain: "mailbox.org",
+    appPassword: true,
+    note: "Lege in den mailbox.org-Einstellungen unter Sicherheit → Anwendungspasswörter ein Passwort für Kalender und Adressbuch (CalDAV/CardDAV) an. E-Mail-App-Passwörter gelten hier nicht.",
+    appPasswordLink: "https://kb.mailbox.org/",
+    docsLink: "https://kb.mailbox.org/",
+    byAddress: true,
+    tested: true,
+  },
+  {
+    id: "posteo",
+    name: "Posteo",
+    domain: "posteo.de",
+    appPassword: false,
+    note: null,
+    appPasswordLink: null,
+    docsLink: "https://posteo.de/hilfe",
+    byAddress: true,
+    tested: false,
+  },
+  {
+    id: "beispiel",
+    name: "Beispiel Mail",
+    domain: "beispiel.net",
+    appPassword: false,
+    note: null,
+    appPasswordLink: null,
+    docsLink: null,
+    byAddress: false,
+    tested: false,
+  },
+];
+
+export function providers(): Provider[] {
+  return providers_.map((p) => ({ ...p, user: null }));
+}
+
+export function findProvider(typed: string): Provider | null {
+  const t = typed.trim().toLowerCase();
+  const domain = t.includes("@") ? t.split("@").pop() : t.includes("/") || t.includes(":") ? "" : t;
+  const p = providers_.find((x) => x.domain === domain);
+  if (!p) return null;
+  const local = t.includes("@") ? typed.trim().split("@")[0] : "";
+  const user = local ? (p.byAddress ? typed.trim() : local) : null;
+  return { ...p, user };
+}
+
+export function openProviderLink(id: string, page: string): void {
+  console.info("open", id, page);
+}
+
 /** The password "falsch" is refused, anything else connects. */
-export async function connect(address: string, user: string, password: string): Promise<void> {
+export async function connect(address: string, user: string, password: string, provider: string | null): Promise<void> {
   await new Promise((done) => setTimeout(done, 600));
   if (password === "falsch") throw { kind: "unauthorized" } satisfies Problem;
-  Object.assign(account, { address, user, readOn: TODAY, readAt: "11:20" });
+  const p = provider ? providers_.find((x) => x.id === provider) : findProvider(address);
+  user = user.trim() || findProvider(address)?.user || address;
+  Object.assign(account, { address, user, provider: p?.name ?? null, readOn: TODAY, readAt: "11:20" });
   calendars_.source = snapshot.source = "server";
 }
 
 export function disconnect(): void {
-  Object.assign(account, { address: null, user: null, readOn: null, readAt: null });
+  Object.assign(account, { address: null, user: null, provider: null, readOn: null, readAt: null });
   calendars_.source = snapshot.source = "example";
 }
 

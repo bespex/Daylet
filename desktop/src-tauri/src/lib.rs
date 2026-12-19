@@ -11,6 +11,7 @@ mod events;
 mod places;
 mod platform;
 mod popover;
+mod providers;
 mod reminders;
 mod settings;
 mod tray;
@@ -55,6 +56,7 @@ pub fn run() {
     let app = tauri::Builder::default()
         .manage(open_data(today, events))
         .manage(account)
+        .manage(providers::Providers::load())
         .manage(events::Undo::default())
         .manage(places::Places::default())
         .manage(reminders::Reminders::default())
@@ -73,6 +75,9 @@ pub fn run() {
             account::connect,
             account::disconnect,
             account::read_again,
+            providers::providers,
+            providers::find_provider,
+            providers::open_provider_link,
             events::event,
             events::event_preparations,
             events::change_draft,
@@ -104,6 +109,7 @@ pub fn run() {
             popover::setup(&handle);
             tray::start(&handle);
             account::follow(handle.clone());
+            providers::refresh(&handle);
             reminders::start(&handle);
             // `daylet --show` opens the popover at once (handy while developing).
             if std::env::args().any(|a| a == "--show") {

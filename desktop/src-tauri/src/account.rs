@@ -28,6 +28,12 @@ const FILE: &str = "account.json";
 struct Login {
     address: String,
     user: String,
+    /// Where the address books are, if not at `address` (from the provider list).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    contacts: Option<String>,
+    /// The name of the provider it was set up with, to show.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    provider: Option<String>,
 }
 
 /// Why it did not work; the words are the frontend's (`words.ts`).
@@ -109,6 +115,8 @@ impl AccountState {
             inner.login = Some(Login {
                 address: a.address.clone(),
                 user: a.user.clone(),
+                contacts: None,
+                provider: None,
             });
             inner.access = Some(a);
             inner.from_env = true;
@@ -126,6 +134,7 @@ fn from_env() -> Option<Account> {
     let var = |name| std::env::var(name).ok().filter(|v| !v.is_empty());
     Some(Account {
         address: var("DAYLET_DAV_ADDRESS")?,
+        contacts: None,
         user: var("DAYLET_DAV_USER")?,
         password: var("DAYLET_DAV_PASSWORD")?,
     })
@@ -300,6 +309,7 @@ fn read(
         (None, Some(login)) => Account {
             password: secret(&login)?.get_password().map_err(keyring_problem)?,
             address: login.address,
+            contacts: login.contacts,
             user: login.user,
         },
         (None, None) => return Err(Problem::NotFound),
@@ -315,6 +325,8 @@ pub struct Connection {
     /// The account; `null` shows the example.
     address: Option<String>,
     user: Option<String>,
+    /// The provider it was set up with.
+    provider: Option<String>,
     /// Set by the environment: nothing to change here.
     fixed: bool,
     reading: bool,
@@ -331,6 +343,7 @@ pub fn connection(app: AppHandle) -> Connection {
     Connection {
         address: st.login.as_ref().map(|l| l.address.clone()),
         user: st.login.as_ref().map(|l| l.user.clone()),
+        provider: st.login.as_ref().and_then(|l| l.provider.clone()),
         fixed: st.from_env,
         reading: st.reading,
         read_on: st.read_at.as_ref().map(|r| r.0),
@@ -340,24 +353,40 @@ pub fn connection(app: AppHandle) -> Connection {
 }
 
 /// Look for the account, read it once, and only if that works keep it (also a new password for the
-/// one there is).
+/// one there is). `address` is an e-mail address, a domain or the server's address; `provider` the
+/// one chosen in the form, else the one of the address's domain is used. Without a user name the
+/// provider's rule makes one from the e-mail address.
 #[tauri::command]
 pub async fn connect(
     app: AppHandle,
     address: String,
     user: String,
     password: String,
+    provider: Option<String>,
 ) -> Result<(), Problem> {
+    let list = app.state::<crate::providers::Providers>().current();
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AccountState>();
         if state.lock().from_env {
             return Err(storage("the account comes from the environment".into()));
         }
         let (from, to) = range(None, None);
-        let (account, source) = dav::find(&address, user.trim(), &password, from, to)?;
+        let chosen = match provider.as_deref() {
+            Some(id) => list.by_id(id),
+            None => list.find(&address),
+        };
+        let user = match user.trim() {
+            "" => chosen
+                .and_then(|p| p.user_for(&address))
+                .unwrap_or_else(|| address.trim().to_string()),
+            u => u.to_string(),
+        };
+        let (account, source) = dav::find(&address, chosen, &user, &password, from, to)?;
         let login = Login {
             address: account.address.clone(),
             user: account.user.clone(),
+            contacts: account.contacts.clone(),
+            provider: chosen.map(|p| p.name.clone()),
         };
         let dir = folder()?;
         secret(&login)?
@@ -474,6 +503,8 @@ mod tests {
         let login = Login {
             address: "https://dav.example.org/".into(),
             user: "ich".into(),
+            contacts: Some("https://dav.example.org:8843/".into()),
+            provider: Some("Beispiel".into()),
         };
         assert_eq!(read_login(dir.path()), None);
         write_login(dir.path(), &login).unwrap();

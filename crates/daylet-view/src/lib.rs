@@ -27,6 +27,7 @@ pub mod edit;
 pub mod ics;
 pub mod notify;
 pub mod place;
+pub mod providers;
 pub mod server;
 pub mod source;
 
