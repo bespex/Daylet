@@ -18,13 +18,12 @@
     togglePreparation,
   } from "./lib/backend";
   import type { Connection, Day } from "./lib/types";
-  import { connectionShort, dayName, headDate, hint, shift, shortDate, weekRange, weekdayLong } from "./lib/words";
+  import { connectionShort, headDate, shift, weekRange, weekdayLong } from "./lib/words";
   import Logo from "./lib/ui/Logo.svelte";
   import MonthPicker from "./lib/ui/MonthPicker.svelte";
   import SunBand from "./lib/ui/SunBand.svelte";
   import WeekList from "./lib/ui/WeekList.svelte";
-  import PrepRow from "./lib/ui/PrepRow.svelte";
-  import SuggestionCard from "./lib/ui/SuggestionCard.svelte";
+  import DayList from "./lib/ui/DayList.svelte";
   import ConnectionsView from "./lib/ui/ConnectionsView.svelte";
   import TypesView from "./lib/ui/TypesView.svelte";
 
@@ -49,8 +48,6 @@
   let choosing = $state(start === "month");
   let toast = $state<{ text: string; undo?: () => void } | null>(null);
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
-  let adding = $state<string | null>(null);
-  let draft = $state("");
   let query = $state("");
   let error = $state("");
   let nowMinutes = $state(minutesNow());
@@ -125,13 +122,8 @@
     });
   }
 
-  async function add(uid: string, date: string, e: SubmitEvent): Promise<void> {
-    e.preventDefault();
-    const title = draft.trim();
-    if (!title) return;
+  async function add(uid: string, date: string, title: string): Promise<void> {
     await addPreparation(uid, date, title);
-    draft = "";
-    adding = null;
     await load();
   }
 
@@ -151,7 +143,6 @@
     if (e.key === "Escape") {
       if (choosing) choosing = false;
       else if (menuOpen) menuOpen = false;
-      else if (adding) adding = null;
       else if (view !== "day") view = "day";
       else void hidePopover();
       return;
@@ -194,7 +185,6 @@
 
   /** An account, but nothing of it yet: an empty day would look like a free one. */
   const unread = $derived(!!connection?.address && !connection.readAt);
-  const viewedName = $derived(day ? dayName(day.date, day.today) : "");
 </script>
 
 <svelte:window onkeydown={onkey} />
@@ -300,85 +290,19 @@
     </main>
   {:else if day}
     <SunBand {day} {nowMinutes} onselect={select} onstep={step} onweek={() => (view = "week")} />
-    <main class="scroll">
-      {#if day.suggestion}
-        <SuggestionCard suggestion={day.suggestion} onaccept={accept} ondismiss={dismiss} />
-      {/if}
-      <section>
-        {#if day.agenda.length}
-          <ul class="agenda">
-            {#each day.agenda as a, i (i)}
-              <li class:past={a.past}>
-                <span class="time">{a.slot ? a.slot.start : "ganztägig"}</span>
-                <span>{a.title}</span>
-              </li>
-            {/each}
-          </ul>
-        {/if}
-        {#each day.due as p (p.id)}
-          <PrepRow
-            title={p.title}
-            done={p.done}
-            note={p.eventDate === day.date ? p.event : `${p.event} (${shortDate(p.eventDate)})`}
-            down={p.intended && p.eventDate !== day.date && !p.done}
-            ontoggle={() => toggle(p.id)}
-            ondown={() => intend(p.id, null)}
-          />
-        {:else}
-          <p class="empty">Keine Vorbereitungen für {day.date === day.today ? "heute" : "diesen Tag"}.</p>
-        {/each}
-      </section>
-
-      <section>
-        <h2 class="zone"><span>Voraus</span><span class="meta">{day.ahead.length || "nichts weiter"}</span></h2>
-        {#each day.ahead as g (g.title + g.date)}
-          <article class="group" class:clear={g.open === 0}>
-            <div class="group-head">
-              <button class="group-title" onclick={() => select(g.date)} title="Zu diesem Tag">{g.title}</button>
-              <span class="when">{shortDate(g.date)}{g.slot ? ` · ${g.slot.start}` : ""}</span>
-              <span class="count">{g.open || "✓"}</span>
-              <button
-                class="plus"
-                title="Vorbereitung hinzufügen"
-                aria-label={`Vorbereitung für ${g.title} hinzufügen`}
-                onclick={() => {
-                  adding = adding === g.uid ? null : g.uid;
-                  draft = "";
-                }}
-              >
-                +
-              </button>
-            </div>
-            {#each g.preparations as p (p.id)}
-              <PrepRow
-                title={p.title}
-                done={p.done}
-                note={hint(p.hint, day.date, day.today)}
-                up={p.hint.kind === "dueOnDay" || (p.hint.kind === "intended" && p.hint.date === day.date)
-                  ? ""
-                  : viewedName}
-                ontoggle={() => toggle(p.id)}
-                onup={() => day && intend(p.id, day.date)}
-              />
-            {/each}
-            {#if adding === g.uid}
-              <form class="inline-add" onsubmit={(e) => add(g.uid, g.date, e)}>
-                <!-- svelte-ignore a11y_autofocus -->
-                <input placeholder="Neue Vorbereitung …" bind:value={draft} autofocus />
-                <button type="submit" class="small-fill">Dazu</button>
-              </form>
-            {/if}
-            {#if g.learn && g.preparations.length > 0}
-              <div class="learn">
-                <span>Für jeden „{g.title}“ merken?</span>
-                <button class="small-fill" onclick={() => learn(g.uid, g.date, g.title)}>Als Typ merken</button>
-              </div>
-            {/if}
-          </article>
-        {:else}
-          <p class="empty">Danach liegen keine weiteren Schatten an.</p>
-        {/each}
-      </section>
+    <main class="scroll flush">
+      <DayList
+        {day}
+        onaccept={accept}
+        ondismiss={dismiss}
+        ontoggle={toggle}
+        onintend={intend}
+        onadd={add}
+        onlearn={learn}
+        onselect={select}
+        onopen={null}
+        onconnect={() => open("connections")}
+      />
     </main>
   {:else if error}
     <p class="empty">{error}</p>
@@ -557,53 +481,6 @@
     background: var(--sx-accent-soft);
     border-color: transparent;
   }
-  .plus {
-    border: 0;
-    background: none;
-    color: var(--sx-ink-2);
-    font-size: 15px;
-    line-height: 1;
-    padding: 2px 6px;
-    border-radius: var(--sx-radius-s);
-    cursor: pointer;
-  }
-  .plus:hover {
-    background: var(--sx-accent-soft);
-    color: var(--sx-accent-ink);
-  }
-  .inline-add {
-    display: flex;
-    gap: 6px;
-    margin-top: 4px;
-  }
-  .inline-add input {
-    flex: 1;
-    padding: 5px 8px;
-    border: 1px solid var(--sx-line);
-    border-radius: var(--sx-radius-m);
-    background: var(--sx-field);
-    color: var(--sx-ink);
-    font: inherit;
-  }
-  .small-fill {
-    border: 0;
-    padding: 4px 10px;
-    border-radius: var(--sx-radius-m);
-    cursor: pointer;
-    font-weight: 600;
-    font-size: 12px;
-    background: var(--sx-accent-fill, var(--sx-accent));
-    color: var(--sx-on-accent);
-  }
-  .learn {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin-top: 6px;
-    font-size: 12px;
-    color: var(--sx-ink-2);
-  }
   .toast {
     position: absolute;
     left: 50%;
@@ -637,28 +514,6 @@
   .flush {
     padding: 0;
   }
-  .agenda {
-    list-style: none;
-    margin: 0 0 8px;
-    padding: 0;
-  }
-  .agenda li {
-    display: flex;
-    gap: 12px;
-    padding: 3px 0;
-  }
-  .agenda .past {
-    color: var(--sx-ink-3);
-  }
-  .time {
-    width: 64px;
-    flex: none;
-    color: var(--sx-ink-2);
-    font-variant-numeric: tabular-nums;
-  }
-  .past .time {
-    color: var(--sx-ink-3);
-  }
   .zone {
     display: flex;
     justify-content: space-between;
@@ -668,46 +523,6 @@
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--sx-ink-2);
-  }
-  .zone .meta {
-    font-weight: 500;
-    letter-spacing: 0;
-    text-transform: none;
-  }
-  .group {
-    border-left: 3px solid var(--dl-shadow);
-    padding: 4px 0 6px 12px;
-    margin-bottom: 10px;
-  }
-  .group.clear {
-    border-left-color: var(--sx-accent);
-  }
-  .group-head {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-  }
-  .group-title {
-    border: 0;
-    background: none;
-    padding: 0;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  .group-title:hover {
-    text-decoration: underline;
-  }
-  .when {
-    color: var(--sx-ink-2);
-    font-size: 12px;
-  }
-  .count {
-    margin-left: auto;
-    font-size: 12px;
-    color: var(--sx-ink-2);
-  }
-  .clear .count {
-    color: var(--sx-accent-ink);
   }
   .search {
     width: 100%;

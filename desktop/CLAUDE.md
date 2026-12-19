@@ -6,7 +6,8 @@ Svelte 5 + TypeScript (`src/`). Konzept: `../app-beschreibung.md`, Plan: `../ums
 Stand: erster Rahmen. Tray-Symbol (ksni) mit Punkt für offenen Schatten, Popover (eine Spalte) mit
 Logo, Datum im Kopf (Klick öffnet den Monat, `MonthPicker.svelte`), Sonnenband mit der Woche wie am Handy
 (`WeekStrip.svelte`, große ‹ ›, Mausrad blättert die Woche), *Heute* und *Voraus*, Wochenliste (Klick auf die KW, `W`),
-Tasten ←/→ Tag, Bild ↑/↓ Woche, `T` heute, `M` Monat,
+Tasten ←/→ Tag, Bild ↑/↓ Woche, `T` heute, `M` Monat; der Tag wie am Handy (`DayList.svelte`: Ende und Ort unter
+dem Termin, Vorbereitungen darunter), Aktionen beim Überfahren und im Menü der rechten Maustaste (`ContextMenu.svelte`),
 Vorschlagskarte, Vorbereitung ergänzen und als Typ merken, Menü mit drei Seiten (Einstellungen noch
 Platzhalter); Daten aus dem Kern (`../crates/daylet-view`,
 dieselben wie in der Android-App; `src-tauri/src/view.rs` sind nur die Befehle). Termine und Geburtstage kommen von

@@ -137,6 +137,7 @@ const snapshot: Day = {
   due: [
     {
       id: "p1",
+      uid: "dentist",
       title: "Versichertenkarte & Befund einstecken",
       done: false,
       event: "Zahnarzt",
@@ -145,6 +146,7 @@ const snapshot: Day = {
     },
     {
       id: "p2",
+      uid: "trash",
       title: "Tonne an die Straße stellen",
       done: false,
       event: "Müllabfuhr (Restmüll)",
@@ -153,6 +155,7 @@ const snapshot: Day = {
     },
     {
       id: "p3",
+      uid: "trip",
       title: "Bahnticket herunterladen",
       done: false,
       event: "Kurzreise nach Hamburg",

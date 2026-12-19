@@ -129,7 +129,7 @@ Status: in Arbeit
 Ziel: Der Tag am Desktop zeigt dasselbe wie am Handy und lässt sich bequem mit Maus und Tastatur bedienen.
 
 - [x] T26 Desktop: Kopf mit Datum, größere Wochenleiste, Monat zum Wählen
-- [~] T27 Desktop: Tagesliste wie am Handy, mit Menüs an Maus und Tastatur
+- [x] T27 Desktop: Tagesliste wie am Handy, mit Menüs an Maus und Tastatur
 - [ ] T33 Desktop: Termine nachlesen, wenn man weit blättert
 
 Prüfung: Browser-Vorschau und Desktop-App zeigen Tag, Woche und Monat; jeder Tag ist mit Maus und Tastatur erreichbar.

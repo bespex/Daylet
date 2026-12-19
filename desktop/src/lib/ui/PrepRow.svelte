@@ -1,34 +1,56 @@
 <script lang="ts">
-  // One preparation: a check box and a name, a small note behind it, and the one move that fits:
-  // ↑ to take it to the viewed day, ↓ to lay a resolution back to *Voraus*.
+  // One preparation, as on the phone: a check box in the column of the times, the name, below it a
+  // small note; then the one move that fits: ↑ to take it to the viewed day, ↓ to lay a resolution back
+  // to *Voraus*. The move shows on hover; the right mouse button opens the menu of the row.
   let {
     title,
     done,
     note = "",
+    noteAccent = false,
     up = "",
     down = false,
+    box = 34,
     ontoggle,
     onup,
     ondown,
+    onmenu,
   }: {
     title: string;
     done: boolean;
     note?: string;
+    noteAccent?: boolean;
     up?: string;
     down?: boolean;
+    /** Width of the column of the box, in px. */
+    box?: number;
     ontoggle: () => void;
     onup?: () => void;
     ondown?: () => void;
+    onmenu?: (e: MouseEvent) => void;
   } = $props();
 </script>
 
-<div class="row" class:done>
-  <button class="check" role="checkbox" aria-checked={done} aria-label={title} onclick={ontoggle}>
-    {#if done}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>{/if}
-  </button>
-  <span class="title">{title}</span>
-  {#if note}<span class="note">· {note}</span>{/if}
-  <span class="grow"></span>
+<div
+  class="row"
+  class:done
+  role="group"
+  aria-label={title}
+  oncontextmenu={(e) => {
+    if (!onmenu) return;
+    e.preventDefault();
+    onmenu(e);
+  }}
+>
+  <span class="box" style:width={`${box}px`}>
+    <button class="check" role="checkbox" aria-checked={done} aria-label={title} onclick={ontoggle}>
+      {#if done}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>{/if}
+    </button>
+  </span>
+  <!-- a click on the name will show the preparation, it does not tick it (benutzerfuehrung.md §2) -->
+  <span class="text">
+    <span class="title">{title}</span>
+    {#if note}<span class="note" class:accent={noteAccent}>{note}</span>{/if}
+  </span>
   {#if up && !done}
     <button class="move" title={`Für ${up} vornehmen`} onclick={onup}>↑ {up}</button>
   {/if}
@@ -41,13 +63,20 @@
   .row {
     display: flex;
     align-items: center;
-    gap: 8px;
-    min-height: 28px;
+    min-height: 34px;
+    border-radius: var(--sx-radius-m);
+  }
+  .row:hover {
+    background: color-mix(in srgb, var(--sx-hover) 60%, transparent);
+  }
+  .box {
+    flex: none;
+    display: flex;
+    align-items: center;
   }
   .check {
-    flex: none;
-    width: 16px;
-    height: 16px;
+    width: 17px;
+    height: 17px;
     padding: 0;
     display: grid;
     place-items: center;
@@ -55,6 +84,9 @@
     border-radius: 4px;
     background: var(--sx-field, transparent);
     cursor: pointer;
+  }
+  .check:hover {
+    border-color: var(--sx-accent);
   }
   .done .check {
     background: var(--sx-accent);
@@ -69,29 +101,37 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  .title {
+  .text {
+    flex: 1;
     min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 4px 0;
+  }
+  .title {
+    font-size: 14px;
   }
   .done .title {
     color: var(--sx-ink-3);
     text-decoration: line-through;
   }
   .note {
-    flex: none;
-    font-size: 11.5px;
+    font-size: 12px;
     color: var(--sx-ink-3);
   }
-  .grow {
-    flex: 1;
+  .note.accent {
+    color: var(--sx-accent-ink);
   }
   .move {
     flex: none;
     border: 0;
     background: none;
-    font-size: 11.5px;
-    color: var(--sx-ink-2);
-    padding: 2px 6px;
-    border-radius: var(--sx-radius-s);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--sx-accent-ink);
+    padding: 4px 8px;
+    border-radius: var(--sx-radius-m);
     cursor: pointer;
     opacity: 0;
   }
@@ -101,6 +141,5 @@
   }
   .move:hover {
     background: var(--sx-accent-soft);
-    color: var(--sx-accent-ink);
   }
 </style>

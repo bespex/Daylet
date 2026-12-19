@@ -1,0 +1,442 @@
+<script lang="ts" module>
+  /** An event as the list knows it, to open its sheet or act on it. */
+  export interface EventRef {
+    uid: string;
+    date: string;
+    title: string;
+    calendar: string | null;
+    slot: { start: string; end: string } | null;
+  }
+</script>
+
+<script lang="ts">
+  // The day, as on the phone (App.kt, DayList): the suggestion, the appointments with until when and
+  // where below the title and their preparations under them, what is due today for a later event on
+  // its own, then *Voraus* with the day in the column of the times. A click on an appointment shows
+  // it. The desktop adds what a mouse offers: actions on hover (+ for a preparation, ↑/↓) and the same
+  // and more in the menu of the right mouse button.
+  import type { Day } from "../types";
+  import { below, dayAndMonth, dayName, dayOfMonth, hint, shift, weekday } from "../words";
+  import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
+  import PrepRow from "./PrepRow.svelte";
+  import SuggestionCard from "./SuggestionCard.svelte";
+
+  let {
+    day,
+    onaccept,
+    ondismiss,
+    ontoggle,
+    onintend,
+    onadd,
+    onlearn,
+    onselect,
+    onopen,
+    onconnect,
+  }: {
+    day: Day;
+    onaccept: (chosen: number[]) => void;
+    ondismiss: () => void;
+    ontoggle: (id: string) => void;
+    onintend: (id: string, date: string | null) => void;
+    onadd: (uid: string, date: string, title: string) => Promise<void>;
+    onlearn: (uid: string, date: string, title: string) => void;
+    onselect: (date: string) => void;
+    /** Show an event; null while the sheet cannot show it. */
+    onopen: ((e: EventRef) => void) | null;
+    onconnect: () => void;
+  } = $props();
+
+  /** The column of the times; the boxes of preparations of their own stand in it. */
+  const TIME = 64;
+
+  const viewedName = $derived(dayName(day.date, day.today));
+  // a preparation stands under its event; one for a later day stands for itself
+  const own = $derived(
+    day.due.filter((d) => d.eventDate === day.date && day.agenda.some((a) => a.uid && a.uid === d.uid)),
+  );
+  const others = $derived(day.due.filter((d) => !own.includes(d)));
+
+  /** The event a preparation is being added to: `uid date`. */
+  let adding = $state<string | null>(null);
+  let draft = $state("");
+  let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
+
+  function startAdding(uid: string, date: string): void {
+    adding = `${uid} ${date}`;
+    draft = "";
+  }
+
+  async function add(uid: string, date: string, e: SubmitEvent): Promise<void> {
+    e.preventDefault();
+    const title = draft.trim();
+    if (!title) return;
+    await onadd(uid, date, title);
+    draft = "";
+    // the field stays for the next one; Esc or a click elsewhere closes it
+  }
+
+  function onAddKey(e: KeyboardEvent): void {
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      adding = null;
+    }
+  }
+
+  function openMenu(e: MouseEvent, items: MenuItem[]): void {
+    menu = { x: e.clientX, y: e.clientY, items };
+  }
+
+  function eventMenu(e: MouseEvent, ev: EventRef, learn = false): void {
+    const items: MenuItem[] = [];
+    if (onopen) items.push({ label: "Termin ansehen", keys: "Klick", act: () => onopen!(ev) });
+    items.push({ label: "Vorbereitung hinzufügen", act: () => startAdding(ev.uid, ev.date) });
+    if (ev.date !== day.date)
+      items.push({ label: `Zum ${dayAndMonth(ev.date, day.today)}`, act: () => onselect(ev.date) });
+    if (learn)
+      items.push(null, { label: `Als Typ „${ev.title}“ merken`, act: () => onlearn(ev.uid, ev.date, ev.title) });
+    openMenu(e, items);
+  }
+
+  function prepMenu(
+    e: MouseEvent,
+    p: { id: string; done: boolean },
+    event: { title: string; date: string },
+    move: { up?: string; down?: boolean },
+  ): void {
+    const items: MenuItem[] = [{ label: p.done ? "Wieder offen" : "Erledigt", act: () => ontoggle(p.id) }];
+    if (move.up && !p.done) items.push({ label: `Für ${move.up} vornehmen`, act: () => onintend(p.id, day.date) });
+    if (move.down) items.push({ label: "Zurück nach Voraus", act: () => onintend(p.id, null) });
+    if (event.date !== day.date)
+      items.push(null, {
+        label: `Zu „${event.title}“, ${dayAndMonth(event.date, day.today)}`,
+        quiet: true,
+        act: () => onselect(event.date),
+      });
+    openMenu(e, items);
+  }
+
+  function open(ev: EventRef): void {
+    if (onopen) onopen(ev);
+    else if (ev.date !== day.date) onselect(ev.date);
+  }
+
+  /** "Do 17." for *Voraus*; "morgen" and "Do 17. Dez" behind a preparation of its own. */
+  function whenOf(date: string): string {
+    return date === shift(day.today, 1) ? "morgen" : dayAndMonth(date, day.today);
+  }
+</script>
+
+{#snippet addRow(uid: string, date: string)}
+  {#if adding === `${uid} ${date}`}
+    <form class="add" style:margin-left={`${TIME}px`} onsubmit={(e) => add(uid, date, e)}>
+      <!-- svelte-ignore a11y_autofocus -->
+      <input
+        placeholder="Neue Vorbereitung …"
+        bind:value={draft}
+        autofocus
+        onkeydown={onAddKey}
+        onblur={() => !draft && (adding = null)}
+      />
+      <button type="submit" class="fill" disabled={!draft.trim()}>Dazu</button>
+    </form>
+  {/if}
+{/snippet}
+
+<div class="list">
+  {#if day.suggestion}
+    <div class="card"><SuggestionCard suggestion={day.suggestion} {onaccept} {ondismiss} /></div>
+  {/if}
+
+  {#each day.agenda as a, i (i)}
+    {@const ev = { uid: a.uid ?? "", date: day.date, title: a.title, calendar: a.calendar ?? null, slot: a.slot }}
+    {@const text = below(a, day.today)}
+    <div class="event" class:past={a.past}>
+      <button
+        class="event-row"
+        class:inert={!onopen}
+        title={onopen ? "Termin ansehen" : undefined}
+        onclick={() => onopen?.(ev)}
+        oncontextmenu={(e) => {
+          if (!a.uid) return;
+          e.preventDefault();
+          eventMenu(e, ev);
+        }}
+      >
+        <span class="time" style:width={`${TIME}px`}>{a.slot?.start ?? ""}</span>
+        <span class="what">
+          <span class="title">{a.title}</span>
+          {#if text}<span class="below">{text}</span>{/if}
+        </span>
+      </button>
+      {#if a.uid}
+        <button
+          class="plus"
+          title="Vorbereitung hinzufügen"
+          aria-label={`Vorbereitung für ${a.title}`}
+          onclick={() => startAdding(ev.uid, ev.date)}
+        >
+          +
+        </button>
+      {/if}
+    </div>
+    {#if day.agenda.findIndex((x) => x.uid === a.uid) === i}
+      {#each own.filter((d) => d.uid === a.uid) as p (p.id)}
+        <div style:margin-left={`${TIME}px`}>
+          <PrepRow
+            title={p.title}
+            done={p.done}
+            box={30}
+            ontoggle={() => ontoggle(p.id)}
+            onmenu={(e) => prepMenu(e, p, { title: a.title, date: day.date }, {})}
+          />
+        </div>
+      {/each}
+      {#if a.uid}{@render addRow(a.uid, day.date)}{/if}
+    {/if}
+  {/each}
+
+  {#each others as p (p.id)}
+    {@const down = p.intended && p.eventDate !== day.date && !p.done}
+    <PrepRow
+      title={p.title}
+      done={p.done}
+      note={p.eventDate === day.date ? p.event : `${p.event}, ${whenOf(p.eventDate)}`}
+      box={TIME}
+      {down}
+      ontoggle={() => ontoggle(p.id)}
+      ondown={() => onintend(p.id, null)}
+      onmenu={(e) => prepMenu(e, p, { title: p.event, date: p.eventDate }, { down })}
+    />
+  {/each}
+
+  {#if day.ahead.length}
+    {#if day.agenda.length || others.length}<hr />{/if}
+    <h2 class="zone">Voraus</h2>
+  {/if}
+  {#each day.ahead as g (g.uid + g.date)}
+    {@const ev = { uid: g.uid, date: g.date, title: g.title, calendar: null, slot: g.slot }}
+    <article class="group" class:clear={g.open === 0}>
+      <div class="event">
+        <button
+          class="event-row"
+          title={onopen ? "Termin ansehen" : `Zu ${dayAndMonth(g.date, day.today)}`}
+          onclick={() => open(ev)}
+          oncontextmenu={(e) => {
+            e.preventDefault();
+            eventMenu(e, ev, g.learn && g.preparations.length > 0);
+          }}
+        >
+          <span class="time day" style:width={`${TIME}px`}>{weekday(g.date)} {dayOfMonth(g.date)}.</span>
+          <span class="what">
+            <span class="title">{g.title}</span>
+            {#if g.slot}<span class="below">{g.slot.start}</span>{/if}
+          </span>
+        </button>
+        <button
+          class="plus"
+          title="Vorbereitung hinzufügen"
+          aria-label={`Vorbereitung für ${g.title}`}
+          onclick={() => startAdding(g.uid, g.date)}
+        >
+          +
+        </button>
+      </div>
+      <div style:margin-left={`${TIME}px`}>
+        {#each g.preparations as p (p.id)}
+          {@const dueThere = p.hint.kind === "dueOnDay" || (p.hint.kind === "intended" && p.hint.date === day.date)}
+          <PrepRow
+            title={p.title}
+            done={p.done}
+            note={hint(p.hint, day.date, day.today)}
+            noteAccent={p.hint.kind === "dueOnDay" || p.hint.kind === "possible"}
+            up={dueThere ? "" : viewedName}
+            box={30}
+            ontoggle={() => ontoggle(p.id)}
+            onup={() => onintend(p.id, day.date)}
+            onmenu={(e) => prepMenu(e, p, { title: g.title, date: g.date }, { up: dueThere ? "" : viewedName })}
+          />
+        {/each}
+        {#if g.learn && g.preparations.length > 0}
+          <div class="learn">
+            <span>Für jeden „{g.title}“ merken?</span>
+            <button class="quiet" onclick={() => onlearn(g.uid, g.date, g.title)}>Als Typ merken</button>
+          </div>
+        {/if}
+      </div>
+      {@render addRow(g.uid, g.date)}
+    </article>
+  {/each}
+
+  {#if day.source === "example"}
+    <button class="status" onclick={onconnect}>Beispieldaten · noch kein Kalender verbunden</button>
+  {/if}
+</div>
+
+{#if menu}
+  <ContextMenu x={menu.x} y={menu.y} items={menu.items} onclose={() => (menu = null)} />
+{/if}
+
+<style>
+  .list {
+    display: flex;
+    flex-direction: column;
+    padding: 12px 10px 24px 16px;
+  }
+  .card {
+    margin: 0 6px 12px 0;
+  }
+  .event {
+    display: flex;
+    align-items: center;
+    border-radius: var(--sx-radius-m);
+  }
+  .event:hover {
+    background: var(--sx-hover);
+  }
+  .event-row {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: baseline;
+    padding: 8px 0;
+    border: 0;
+    background: none;
+    text-align: left;
+    cursor: pointer;
+  }
+  .event-row.inert {
+    cursor: default;
+  }
+  .past .event-row {
+    opacity: 0.5;
+  }
+  .time {
+    flex: none;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .what {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .title {
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .below {
+    font-size: 12px;
+    color: var(--sx-ink-3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .plus {
+    flex: none;
+    width: 30px;
+    height: 30px;
+    margin-right: 4px;
+    border: 0;
+    background: none;
+    border-radius: var(--sx-radius-m);
+    color: var(--sx-ink-2);
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+    opacity: 0;
+  }
+  .event:hover .plus,
+  .plus:focus-visible {
+    opacity: 1;
+  }
+  .plus:hover {
+    background: var(--sx-accent-soft);
+    color: var(--sx-accent-ink);
+  }
+  .add {
+    display: flex;
+    gap: 6px;
+    margin: 4px 6px 6px 0;
+  }
+  .add input {
+    flex: 1;
+    padding: 6px 10px;
+    border: 1px solid var(--sx-line);
+    border-radius: var(--sx-radius-m);
+    background: var(--sx-field);
+    color: var(--sx-ink);
+    font: inherit;
+    font-size: 14px;
+  }
+  .add input:focus {
+    outline: none;
+    border-color: var(--sx-accent);
+  }
+  .fill {
+    border: 0;
+    padding: 4px 14px;
+    border-radius: var(--sx-radius-m);
+    cursor: pointer;
+    font-weight: 600;
+    background: var(--sx-accent-fill, var(--sx-accent));
+    color: var(--sx-on-accent);
+  }
+  .fill:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  hr {
+    margin: 14px 6px 0 0;
+    border: 0;
+    border-top: 1px solid var(--sx-line);
+  }
+  .zone {
+    margin: 12px 0 4px;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--sx-ink-3);
+  }
+  .group {
+    padding: 2px 0;
+  }
+  .group.clear {
+    opacity: 0.6;
+  }
+  .learn {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 2px 6px 4px 0;
+    font-size: 12.5px;
+    color: var(--sx-ink-2);
+  }
+  .quiet {
+    border: 0;
+    background: none;
+    padding: 4px 8px;
+    border-radius: var(--sx-radius-m);
+    color: var(--sx-accent-ink);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .quiet:hover {
+    background: var(--sx-accent-soft);
+  }
+  .status {
+    align-self: flex-start;
+    margin-top: 20px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: 12.5px;
+    color: var(--sx-ink-3);
+    cursor: pointer;
+  }
+  .status:hover {
+    color: var(--sx-ink);
+    text-decoration: underline;
+  }
+</style>
