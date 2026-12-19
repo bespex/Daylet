@@ -23,7 +23,7 @@ mitgelieferte Kopie erneuert `tools/update-data.sh`): Passwort im Schlüsselbund
 *Einstellungen* (`SettingsView.svelte`: Erinnerungen, Start beim Anmelden über `src-tauri/src/autostart.rs`). Eine Instanz je Datenordner (`src-tauri/src/instance.rs`, Sperre und Socket in
 `$XDG_RUNTIME_DIR/daylet/`): ein zweiter Start zeigt das Popover der laufenden, `daylet --toggle` zeigt oder versteckt es
 (für eine Taste des Desktops); unter X11 auch eine eigene Taste aus *Einstellungen* (`src-tauri/src/hotkey.rs`, nur auf
-diesem Rechner gespeichert). Es fehlen: Abgleich der Daylet-Listen, Theme, Suche, i18n.
+diesem Rechner gespeichert). Wie in Tasqlet öffnet Daylet als Popover oder als Seitenleiste (volle Höhe, Rand wählbar; *Einstellungen*, nur auf diesem Rechner) und lässt sich mit dem Pin im Kopf anheften (`src-tauri/src/popover.rs`). Es fehlen: Abgleich der Daylet-Listen, Theme, Suche, i18n.
 
 Icon: `src-tauri/icons/icon.svg` (weißer Ring wie die Rahmen von Tasqlet und Maillet, darin die aufgehende Sonne über einer Linie); die PNGs daraus mit
 `convert -background none -density 400 icon.svg -resize NxN -depth 8 PNG32:…`. Das Android-Icon in

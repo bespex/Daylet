@@ -16,6 +16,8 @@
     onEventsChanged,
     onOpenDay,
     onShown,
+    onHidden,
+    setPinned,
     reach,
     togglePreparation,
   } from "./lib/backend";
@@ -200,6 +202,13 @@
     return !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
   }
 
+  // Pinned, Daylet stays open (the sidebar in front) when another window gets the focus.
+  let pinned = $state(false);
+  function pin(): void {
+    pinned = !pinned;
+    void setPinned(pinned);
+  }
+
   function onkey(e: KeyboardEvent): void {
     if (sheet) return;
     if (e.key === "z" && e.ctrlKey && !typing(e) && toast?.undo) {
@@ -249,6 +258,7 @@
       row?.classList.add("flash");
       setTimeout(() => row?.classList.remove("flash"), 1600);
     });
+    void onHidden(() => (pinned = false));
     void onShown(() => {
       // Each time the popover opens: today, fresh.
       if (!(view === "connections" && connecting)) {
@@ -318,6 +328,20 @@
       onclick={() => (menuOpen = !menuOpen)}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+    </button>
+    <button
+      class="menu-btn pin"
+      class:on={pinned}
+      aria-pressed={pinned}
+      aria-label="Anheften"
+      title={pinned ? "Angeheftet: bleibt, wenn du woanders klickst" : "Anheften: bleibt, wenn du woanders klickst"}
+      onclick={pin}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 17v5" /><path
+          d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"
+        />
+      </svg>
     </button>
     {#if menuOpen}
       <div class="menu" role="menu">
@@ -531,6 +555,14 @@
     stroke: var(--sx-ink-2);
     stroke-width: 2;
     stroke-linecap: round;
+  }
+  .menu-btn.pin svg {
+    width: 16px;
+    height: 16px;
+  }
+  .menu-btn.pin.on svg {
+    stroke: var(--sx-accent-ink);
+    fill: var(--sx-accent-soft);
   }
   .menu {
     position: absolute;

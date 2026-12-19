@@ -7,15 +7,17 @@
     getAutostart,
     getNotifySettings,
     getToggleKey,
+    getWindowForm,
     notifyHere,
     notifyTest,
     setAutostart,
     setNotifySettings,
     setToggleKey,
+    setWindowForm,
     suspendToggleKey,
   } from "../backend";
   import { comboFromEvent, keyLabel } from "../keys";
-  import type { DayRule, NotifySettings, ToggleKey } from "../types";
+  import type { DayRule, NotifySettings, ToggleKey, WindowForm } from "../types";
   import { before, noticeDay } from "../words";
   import TimeField from "./TimeField.svelte";
 
@@ -27,10 +29,16 @@
   let problem = $state("");
   let tested = $state(false);
   let toggle = $state<ToggleKey | null>(null);
+  let shape = $state<WindowForm | null>(null);
 
   onMount(async () => {
     try {
-      [notify, autostart, toggle] = await Promise.all([getNotifySettings(), getAutostart(), getToggleKey()]);
+      [notify, autostart, toggle, shape] = await Promise.all([
+        getNotifySettings(),
+        getAutostart(),
+        getToggleKey(),
+        getWindowForm(),
+      ]);
     } catch (e) {
       problem = String(e);
     }
@@ -116,6 +124,16 @@
     if (recording) void suspendToggleKey(false);
   });
 
+  async function reshape(next: WindowForm): Promise<void> {
+    problem = "";
+    try {
+      await setWindowForm(next);
+      shape = next;
+    } catch (e) {
+      problem = String(e);
+    }
+  }
+
   async function test(): Promise<void> {
     await attempt(notifyTest);
     tested = true;
@@ -195,6 +213,37 @@
     {:else}
       <p class="quiet">Wirkt überall, auch wenn Daylet versteckt ist. Ohne Taste geht auch „daylet --toggle“.</p>
     {/if}
+  {/if}
+  {#if shape}
+    {@const s = shape}
+    <div class="row">
+      <span class="label">Öffnen als</span>
+      <select
+        value={s.form}
+        aria-label="Öffnen als"
+        onchange={(e) => reshape({ ...s, form: (e.target as HTMLSelectElement).value as WindowForm["form"] })}
+      >
+        <option value="popover">Popover</option>
+        <option value="sidebar">Seitenleiste</option>
+      </select>
+      {#if s.form === "sidebar"}
+        <select
+          value={s.side}
+          aria-label="Seite"
+          onchange={(e) => reshape({ ...s, side: (e.target as HTMLSelectElement).value as WindowForm["side"] })}
+        >
+          <option value="auto">Seite des Symbols</option>
+          <option value="left">links</option>
+          <option value="right">rechts</option>
+        </select>
+      {/if}
+    </div>
+    <p class="quiet">
+      {s.form === "sidebar"
+        ? "Die Seitenleiste nimmt die ganze Höhe des Bildschirms ein und geht hinter andere Fenster, wenn du woanders klickst, außer sie ist angeheftet."
+        : "Das Popover sitzt am Tray-Symbol und verschwindet, wenn du woanders klickst, außer es ist angeheftet."}
+      Das gilt für Symbol und Taste.
+    </p>
   {/if}
   <div class="row">
     <span class="label">Hell oder dunkel</span>

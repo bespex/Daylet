@@ -6,6 +6,7 @@ import type {
   Connection,
   Provider,
   ToggleKey,
+  WindowForm,
   Day,
   DayChoice,
   EventContent,
@@ -91,6 +92,28 @@ export function connect(address: string, user: string, password: string, provide
   return inTauri
     ? call("connect", { address, user, password, provider })
     : mock.connect(address, user, password, provider);
+}
+
+/** Popover or sidebar, on this machine. */
+export function getWindowForm(): Promise<WindowForm> {
+  return inTauri ? call<WindowForm>("window_form") : Promise.resolve(mock.windowForm());
+}
+
+/** Keeps popover or sidebar and the edge; an open window changes at once. */
+export function setWindowForm(f: WindowForm): Promise<void> {
+  return inTauri ? call("set_window_form", { form: f.form, side: f.side }) : Promise.resolve(mock.setWindowForm(f));
+}
+
+/** Pinned, it stays when another window gets the focus; the sidebar stays in front. Hiding unpins. */
+export function setPinned(pinned: boolean): Promise<void> {
+  return inTauri ? call("set_pinned", { pinned }) : Promise.resolve();
+}
+
+/** Called when the popover was hidden. */
+export async function onHidden(fn: () => void): Promise<void> {
+  if (!inTauri) return;
+  const { listen } = await import("@tauri-apps/api/event");
+  await listen("popover-hidden", fn);
 }
 
 /** The key that shows or hides the popover. */

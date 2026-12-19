@@ -8,6 +8,7 @@ import type {
   Connection,
   Provider,
   ToggleKey,
+  WindowForm,
   Day,
   DayChoice,
   EventContent,
@@ -586,6 +587,16 @@ const providers_: Omit<Provider, "user">[] = [
 ];
 
 const toggleKey_: ToggleKey = { keys: "", problem: null, wayland: false };
+
+const windowForm_: WindowForm = { form: "popover", side: "auto" };
+
+export function windowForm(): WindowForm {
+  return { ...windowForm_ };
+}
+
+export function setWindowForm(form: WindowForm): void {
+  Object.assign(windowForm_, form);
+}
 
 export function toggleKey(): ToggleKey {
   return { ...toggleKey_ };

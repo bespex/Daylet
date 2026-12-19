@@ -162,6 +162,13 @@ export interface Connection {
   missed: string[];
 }
 
+/** How Daylet opens on this machine: popover at the tray icon, or sidebar at an edge of the screen. */
+export interface WindowForm {
+  form: "popover" | "sidebar";
+  /** auto: the half of the screen with the tray icon. */
+  side: "auto" | "left" | "right";
+}
+
 /** The key that shows or hides the popover, on this machine. */
 export interface ToggleKey {
   /** `Ctrl+Alt+KeyD`; empty: none. */

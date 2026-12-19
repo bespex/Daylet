@@ -164,11 +164,15 @@ pub fn run() {
             account::calendars,
             account::choose_calendar,
             account::choose_birthdays,
-            popover::hide_popover
+            popover::hide_popover,
+            popover::set_pinned,
+            popover::window_form,
+            popover::set_window_form
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
             popover::setup(&handle);
+            popover::load_form(&handle);
             tray::start(&handle);
             account::follow(handle.clone());
             providers::refresh(&handle);
