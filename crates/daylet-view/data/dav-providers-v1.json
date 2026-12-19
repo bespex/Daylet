@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-12-16",
+  "updated": "2026-12-19",
   "providers": [
     {
       "id": "mailbox-org",
@@ -41,6 +41,209 @@
       },
       "tested": true,
       "checked": "2026-12-16"
+    },
+    {
+      "id": "posteo",
+      "name": "Posteo",
+      "domains": [
+        "posteo.de",
+        "posteo.com",
+        "posteo.net",
+        "posteo.us",
+        "posteo.ca",
+        "posteo.uk",
+        "posteo.ie",
+        "posteo.es",
+        "posteo.at",
+        "posteo.ch",
+        "posteo.nl",
+        "posteo.be",
+        "posteo.lu"
+      ],
+      "caldav": {
+        "url": "https://posteo.de:8443/"
+      },
+      "carddav": {
+        "url": "https://posteo.de:8843/"
+      },
+      "auth": {
+        "method": "password",
+        "username": "address"
+      },
+      "note": {
+        "de": "Posteo empfiehlt für Kalender und Adressbuch ein App-Passwort: Einstellungen → Mein Konto → Passwort und Sicherheit → App-Passwörter.",
+        "en": "Posteo recommends an app password for calendar and address book: Settings → My account → Password and security → App passwords."
+      },
+      "links": {
+        "app_password": "https://posteo.de/en/help/app-passwords",
+        "docs": "https://posteo.de/en/help/how-do-i-set-up-synchronisation-of-calendar-entries-from-other-calendars-in-other-programs-or-devices"
+      },
+      "tested": false
+    },
+    {
+      "id": "fastmail",
+      "name": "Fastmail",
+      "domains": [
+        "fastmail.com",
+        "fastmail.fm",
+        "fastmail.de",
+        "fastmail.net",
+        "fastmail.org",
+        "fastmail.uk",
+        "fastmail.co.uk",
+        "fastmail.es",
+        "fastmail.fr",
+        "fastmail.nl",
+        "fastmail.se",
+        "fastmail.us",
+        "fastmail.to",
+        "fastmail.ca",
+        "fastmail.com.au"
+      ],
+      "caldav": {
+        "url": "https://caldav.fastmail.com/"
+      },
+      "carddav": {
+        "url": "https://carddav.fastmail.com/"
+      },
+      "auth": {
+        "method": "app-password",
+        "username": "address"
+      },
+      "note": {
+        "de": "Lege unter Einstellungen → Datenschutz & Sicherheit → App-Passwörter ein Passwort mit Zugriff auf Mail, Kontakte und Kalender an. Im Basic-Tarif gibt es kein CalDAV/CardDAV.",
+        "en": "Create an app password with access to mail, contacts and calendars under Settings → Privacy & Security → App passwords. The Basic plan has no CalDAV/CardDAV."
+      },
+      "links": {
+        "app_password": "https://www.fastmail.com/help/articles/360058752854",
+        "docs": "https://www.fastmail.com/help/articles/1500000278342"
+      },
+      "tested": false
+    },
+    {
+      "id": "gmx",
+      "name": "GMX",
+      "domains": [
+        "gmx.de",
+        "gmx.net",
+        "gmx.at",
+        "gmx.ch"
+      ],
+      "caldav": {
+        "url": "https://caldav.gmx.net/"
+      },
+      "carddav": {
+        "url": "https://carddav.gmx.net/"
+      },
+      "auth": {
+        "method": "app-password",
+        "username": "address"
+      },
+      "note": {
+        "de": "Lege bei GMX unter Sicherheit ein anwendungsspezifisches Passwort an und melde dich damit an.",
+        "en": "Create an application-specific password in the GMX security settings and sign in with it."
+      },
+      "links": {
+        "app_password": "https://hilfe.gmx.net/sicherheit/2fa/anwendungsspezifisches-passwort.html",
+        "docs": "https://hilfe.gmx.net/kalender/mobil/apps.html"
+      },
+      "tested": false
+    },
+    {
+      "id": "web-de",
+      "name": "WEB.DE",
+      "domains": [
+        "web.de"
+      ],
+      "caldav": {
+        "url": "https://caldav.web.de/"
+      },
+      "carddav": {
+        "url": "https://carddav.web.de/"
+      },
+      "auth": {
+        "method": "app-password",
+        "username": "address"
+      },
+      "note": {
+        "de": "Schalte bei WEB.DE die Kalender-Synchronisation ein und lege unter Sicherheit ein anwendungsspezifisches Passwort an.",
+        "en": "Switch on calendar synchronisation at WEB.DE and create an application-specific password in the security settings."
+      },
+      "links": {
+        "app_password": "https://hilfe.web.de/sicherheit/2fa/anwendungsspezifisches-passwort.html",
+        "docs": "https://hilfe.web.de/kalender/mobil/apps.html"
+      },
+      "tested": false
+    },
+    {
+      "id": "runbox",
+      "name": "Runbox",
+      "domains": [
+        "runbox.com",
+        "runbox.no",
+        "runbox.eu",
+        "runbox.us",
+        "rbox.me"
+      ],
+      "caldav": {
+        "url": "https://dav.runbox.com/"
+      },
+      "auth": {
+        "method": "password",
+        "username": "address"
+      },
+      "note": {
+        "de": "Mit Zwei-Faktor-Anmeldung gilt dein normales Passwort hier nicht: Lege dann ein App-Passwort an.",
+        "en": "With two-factor sign-in your regular password does not work here: create an app password."
+      },
+      "links": {
+        "docs": "https://help.runbox.com/using-a-calendar-client-with-caldav/"
+      },
+      "tested": false
+    },
+    {
+      "id": "disroot",
+      "name": "Disroot",
+      "domains": [
+        "disroot.org"
+      ],
+      "caldav": {
+        "url": "https://cloud.disroot.org/remote.php/dav/"
+      },
+      "auth": {
+        "method": "password",
+        "username": "local-part"
+      },
+      "note": {
+        "de": "Benutzername ist der Teil vor @disroot.org.",
+        "en": "The user name is the part before @disroot.org."
+      },
+      "links": {
+        "docs": "https://howto.disroot.org/en/tutorials/cloud/clients/onmobile/android/davx5"
+      },
+      "tested": false
+    },
+    {
+      "id": "kolab-now",
+      "name": "Kolab Now",
+      "domains": [
+        "kolabnow.com"
+      ],
+      "caldav": {
+        "url": "https://apps.kolabnow.com/"
+      },
+      "auth": {
+        "method": "password",
+        "username": "address"
+      },
+      "note": {
+        "de": "Kalender und Adressbuch gibt es mit einem Groupware-Tarif. Mit Zwei-Faktor-Anmeldung sperrt Kolab Now CalDAV und CardDAV.",
+        "en": "Calendar and address book need a groupware plan. With two-factor sign-in Kolab Now blocks CalDAV and CardDAV."
+      },
+      "links": {
+        "docs": "https://kb.kolabnow.com/documentation/android-carddav-caldav-setup"
+      },
+      "tested": false
     }
   ]
 }
