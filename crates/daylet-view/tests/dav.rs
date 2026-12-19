@@ -4,7 +4,7 @@
 use chrono::NaiveDate;
 use daylet_dav::testing::{PASSWORD, USER, radicale};
 use daylet_dav::{Client, Error, Kind, Precondition, Url};
-use daylet_view::dav::{Account, find, read, read_places};
+use daylet_view::dav::{Account, check, find, read, read_places};
 
 fn put(client: &Client, collection: &Url, name: &str, kind: Kind, body: &str) {
     let url = client.entry_url(collection, name).unwrap();
@@ -115,6 +115,16 @@ fn an_account_is_found_and_a_wrong_password_said() {
     assert_eq!(account.address, server.url);
     assert_eq!(data.calendars.len(), 1);
     assert!(!format!("{account:?}").contains(PASSWORD));
+
+    // the quick sign-in of the setup: the calendars, no events yet
+    let (checked, listed) = check(&server.url, None, USER, PASSWORD).unwrap();
+    assert_eq!(checked.address, server.url);
+    assert_eq!(listed.calendars.len(), 1);
+    assert!(listed.events.is_empty());
+    assert!(matches!(
+        check(&server.url, None, USER, "falsch"),
+        Err(Error::Unauthorized)
+    ));
 
     let wrong = find(&server.url, None, USER, "falsch", day, day).unwrap_err();
     assert!(matches!(wrong, Error::Unauthorized), "{wrong}");

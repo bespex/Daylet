@@ -77,6 +77,27 @@ pub fn find(
     from: NaiveDate,
     to: NaiveDate,
 ) -> Result<(Account, SourceData), Error> {
+    locate(typed, provider, user, password, |a| read(a, from, to))
+}
+
+/// Like [`find`], but only signs in and lists the calendars, without their events and the
+/// contacts: quick, for the setup. The events follow with [`read`].
+pub fn check(
+    typed: &str,
+    provider: Option<&Provider>,
+    user: &str,
+    password: &str,
+) -> Result<(Account, SourceData), Error> {
+    locate(typed, provider, user, password, calendars)
+}
+
+fn locate<T>(
+    typed: &str,
+    provider: Option<&Provider>,
+    user: &str,
+    password: &str,
+    attempt: impl Fn(&Account) -> Result<T, Error>,
+) -> Result<(Account, T), Error> {
     let (addresses, contacts) = match provider {
         Some(p) => (vec![p.caldav.url.clone()], p.contacts().map(String::from)),
         None => (addresses(typed), None),
@@ -89,8 +110,8 @@ pub fn find(
             user: user.into(),
             password: password.into(),
         };
-        match read(&account, from, to) {
-            Ok(data) => return Ok((account, data)),
+        match attempt(&account) {
+            Ok(found) => return Ok((account, found)),
             // the right server, the wrong password
             Err(Error::Unauthorized) => return Err(Error::Unauthorized),
             // a host that does not exist says less than one that answered
@@ -102,6 +123,36 @@ pub fn find(
         }
     }
     Err(failed.unwrap_or_else(|| Error::Address(typed.into())))
+}
+
+/// The calendars of the account, without events.
+fn calendars(account: &Account) -> Result<SourceData, Error> {
+    let Opened {
+        client, calendars, ..
+    } = open(account)?;
+    let mut data = SourceData::default();
+    if let Some(home) = &calendars {
+        for c in client.collections(home)? {
+            if c.kind != Kind::Calendar || !c.accepts("VEVENT") {
+                continue;
+            }
+            data.calendars.push(source_calendar(&c, account));
+            if !c.writable {
+                data.read_only.push(c.url.to_string());
+            }
+        }
+    }
+    Ok(data)
+}
+
+fn source_calendar(c: &daylet_dav::Collection, account: &Account) -> SourceCalendar {
+    let address = c.url.to_string();
+    SourceCalendar {
+        name: c.name.clone().unwrap_or_else(|| last_segment(&address)),
+        address,
+        account: account.user.clone(),
+        color: c.color.as_deref().and_then(argb),
+    }
 }
 
 /// The account's servers: its calendars, and its address books where they are.
@@ -167,14 +218,9 @@ pub fn read(account: &Account, from: NaiveDate, to: NaiveDate) -> Result<SourceD
                 data.events.extend(events);
             }
             if !c.writable {
-                data.read_only.push(address.clone());
+                data.read_only.push(address);
             }
-            data.calendars.push(SourceCalendar {
-                name: c.name.clone().unwrap_or_else(|| last_segment(&address)),
-                address,
-                account: account.user.clone(),
-                color: c.color.as_deref().and_then(argb),
-            });
+            data.calendars.push(source_calendar(&c, account));
         }
     }
     if let Some((client, home)) = &books {

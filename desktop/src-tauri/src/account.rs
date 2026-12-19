@@ -352,7 +352,7 @@ pub fn connection(app: AppHandle) -> Connection {
     }
 }
 
-/// Look for the account, read it once, and only if that works keep it (also a new password for the
+/// Look for the account, sign in and list its calendars, and only if that works keep it (also a new password for the
 /// one there is). `address` is an e-mail address, a domain or the server's address; `provider` the
 /// one chosen in the form, else the one of the address's domain is used. Without a user name the
 /// provider's rule makes one from the e-mail address.
@@ -370,7 +370,6 @@ pub async fn connect(
         if state.lock().from_env {
             return Err(storage("the account comes from the environment".into()));
         }
-        let (from, to) = range(None, None);
         let chosen = match provider.as_deref() {
             Some(id) => list.by_id(id),
             None => list.find(&address),
@@ -381,7 +380,8 @@ pub async fn connect(
                 .unwrap_or_else(|| address.trim().to_string()),
             u => u.to_string(),
         };
-        let (account, source) = dav::find(&address, chosen, &user, &password, from, to)?;
+        // signing in and listing the calendars is quick; the events follow in the background
+        let (account, source) = dav::check(&address, chosen, &user, &password)?;
         let login = Login {
             address: account.address.clone(),
             user: account.user.clone(),
@@ -400,7 +400,7 @@ pub async fn connect(
         let before = st.login.replace(login.clone());
         st.access = Some(account);
         st.problem = None;
-        st.read_at = read_now_stamp();
+        st.read_at = None;
         st.version += 1;
         drop(st);
         if let Some(old) = before.filter(|l| *l != login) {

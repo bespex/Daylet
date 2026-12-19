@@ -169,6 +169,12 @@ pub enum Changes {
     Unchanged,
 }
 
+/// How long one answer may take. Some servers (Open-Xchange at mailbox.org) need well over a minute
+/// for the events of a large calendar when their cache is cold.
+const ANSWER: Duration = Duration::from_secs(180);
+/// Answers slower than this are written to the log.
+const SLOW: Duration = Duration::from_secs(5);
+
 /// A plain https client with the built-in roots, as the DAV client has it.
 fn http(timeout: Duration) -> Result<Http> {
     let roots = webpki_root_certs::TLS_SERVER_ROOT_CERTS
@@ -229,7 +235,7 @@ impl Client {
         if base.scheme() != "https" && !(base.scheme() == "http" && local) {
             return Err(Error::Address(format!("{address}: only https")));
         }
-        let http = http(Duration::from_secs(60))?;
+        let http = http(ANSWER)?;
         Ok(Self {
             http,
             base,
@@ -777,7 +783,24 @@ impl Client {
             if let Some(body) = &body {
                 request = request.body(body.clone());
             }
-            let response = request.send().map_err(|e| Error::Network(e.to_string()))?;
+            let asked = std::time::Instant::now();
+            let response = request.send().map_err(|e| {
+                if e.is_timeout() {
+                    eprintln!(
+                        "daylet-dav: {method} {} took longer than allowed",
+                        url.path()
+                    );
+                }
+                Error::Network(e.to_string())
+            })?;
+            if asked.elapsed() > SLOW {
+                // which answers keep the user waiting, for whoever looks at the log
+                eprintln!(
+                    "daylet-dav: {method} {} answered after {:.1} s",
+                    url.path(),
+                    asked.elapsed().as_secs_f32()
+                );
+            }
             let status = response.status();
             if status == StatusCode::UNAUTHORIZED {
                 return Err(Error::Unauthorized);
