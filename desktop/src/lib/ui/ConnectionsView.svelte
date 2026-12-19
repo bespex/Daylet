@@ -213,7 +213,7 @@
             <div class="links">
               {#if provider.appPasswordLink}
                 <button type="button" class="link" onclick={() => openProviderLink(provider.id, "appPassword")}>
-                  Anwendungspasswort anlegen ↗
+                  Anleitung zum Anwendungspasswort ↗
                 </button>
               {/if}
               {#if provider.docsLink}
