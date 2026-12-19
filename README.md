@@ -1,0 +1,27 @@
+# Daylet
+
+Less on your mind, more sunshine in your day: Daylet reads your events and birthdays from your
+calendar and address book (CalDAV/CardDAV) and shows what each coming event still needs. Open
+preparations are the event's shadow; tick them off and it shrinks. The time left free is sunshine.
+
+**Preview Alpha:** an early build for the Linux desktop. Things will change, and some views are
+still placeholders. The Android app is not released yet.
+
+## Install
+
+Ubuntu 24.04+, Linux Mint 22+, Debian 13+. From the [be spex APT repository](https://bespex.run/apt/)
+(set it up once, updates then come with `apt upgrade`):
+
+```sh
+sudo apt install daylet
+```
+
+Or take the `.deb` or the AppImage from the [releases](https://github.com/bespex/Daylet/releases).
+Start **Daylet** from the application menu: it lives in the tray. Set up your CalDAV account under
+*Connections* in its menu; without one Daylet shows sample data.
+
+## Build
+
+See [`desktop/CLAUDE.md`](desktop/CLAUDE.md) (desktop) and [`android/CLAUDE.md`](android/CLAUDE.md)
+(Android). A tag `v<version>` matching the version in `Cargo.toml`, `desktop/package.json` and
+`desktop/src-tauri/tauri.conf.json` builds the release and publishes it to the APT repository.
