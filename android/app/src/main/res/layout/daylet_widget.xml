@@ -260,30 +260,6 @@
             android:text="HEUTE · Do, 22. Okt."
             android:textSize="17sp"
             android:textStyle="bold" />
-        <ScrollView
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:fillViewport="true"
-            android:scrollbars="vertical">
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical">
-        <TextView
-            android:id="@+id/widget_tall_today"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="5dp"
-            android:text="09:30 · Zahnarzt"
-            android:textSize="16sp" />
-        <TextView
-            android:id="@+id/widget_tall_today_preparations"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="3dp"
-            android:text="— Unterlagen mitnehmen"
-            android:textSize="12sp" />
         <LinearLayout
             android:id="@+id/widget_tall_sun_group"
             android:layout_width="match_parent"
@@ -312,86 +288,21 @@
                 android:text="Freier Nachmittag ab 16 Uhr"
                 android:textSize="12sp" />
         </LinearLayout>
-        <ImageView
-            android:id="@+id/widget_tall_separator_one"
+        <ListView
+            android:id="@+id/widget_tall_list"
             android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:layout_marginTop="8dp"
-            android:contentDescription="@null"
-            android:background="@android:color/transparent" />
-        <LinearLayout
-            android:id="@+id/widget_tall_tomorrow_block"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:orientation="vertical">
-            <TextView
-                android:id="@+id/widget_tall_tomorrow_label"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="MORGEN · Fr., 23. Okt."
-                android:textSize="12sp"
-                android:textStyle="bold" />
-            <TextView
-                android:id="@+id/widget_tall_tomorrow_title"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="Geburtstag von Oma"
-                android:textSize="15sp"
-                android:textStyle="bold" />
-            <TextView
-                android:id="@+id/widget_tall_tomorrow_detail"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Geschenk besorgen"
-                android:textSize="12sp" />
-        </LinearLayout>
-        <ImageView
-            android:id="@+id/widget_tall_separator_two"
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:layout_marginTop="8dp"
-            android:contentDescription="@null"
-            android:background="@android:color/transparent" />
-        <LinearLayout
-            android:id="@+id/widget_tall_later_block"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:divider="@android:color/transparent"
+            android:dividerHeight="0dp"
+            android:scrollbars="vertical"
+            android:fastScrollEnabled="false" />
+        <TextView
+            android:id="@+id/widget_tall_today"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:orientation="vertical">
-            <TextView
-                android:id="@+id/widget_tall_later_label"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="ALS NÄCHSTES · Do., 29. Okt."
-                android:textSize="12sp"
-                android:textStyle="bold" />
-            <TextView
-                android:id="@+id/widget_tall_later_title"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="Großer Zelturlaub"
-                android:textSize="15sp"
-                android:textStyle="bold" />
-            <TextView
-                android:id="@+id/widget_tall_later_detail"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="✓ Zeltplatz gebucht · Packliste erstellen"
-                android:textSize="12sp" />
-        </LinearLayout>
-        </LinearLayout>
-        </ScrollView>
+            android:visibility="gone"
+            android:textSize="14sp" />
         </LinearLayout>
         <TextView
             android:id="@+id/widget_plus_tall"

@@ -81,7 +81,10 @@ class DayletWidgetProvider : AppWidgetProvider() {
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
-        appWidgetIds.forEach { WidgetPreferences.delete(context, it) }
+        appWidgetIds.forEach {
+            WidgetPreferences.delete(context, it)
+            WidgetTallRows.delete(context, it)
+        }
     }
 }
 
@@ -120,6 +123,7 @@ internal object DayletWidget {
                 for (id in ids) {
                     val options = manager.getAppWidgetOptions(id)
                     manager.updateAppWidget(id, views(context, id, options, snapshot))
+                    manager.notifyAppWidgetViewDataChanged(id, R.id.widget_tall_list)
                 }
             } catch (e: Exception) {
                 Log.w(LOG, "Could not update widget", e)
@@ -185,20 +189,12 @@ internal object DayletWidget {
         views.setTextColor(R.id.widget_wide_title, palette.ink.toArgb())
         views.setTextColor(R.id.widget_wide_detail, palette.ink2.toArgb())
         views.setTextColor(R.id.widget_tall_today_label, palette.accentInk.toArgb())
-        views.setTextColor(R.id.widget_tall_today, palette.ink.toArgb())
-        views.setTextColor(R.id.widget_tall_tomorrow_label, palette.ink2.toArgb())
-        views.setTextColor(R.id.widget_tall_tomorrow_title, palette.ink.toArgb())
-        views.setTextColor(R.id.widget_tall_tomorrow_detail, palette.ink2.toArgb())
-        views.setTextColor(R.id.widget_tall_later_label, palette.ink2.toArgb())
-        views.setTextColor(R.id.widget_tall_later_title, palette.ink.toArgb())
-        views.setTextColor(R.id.widget_tall_later_detail, palette.ink2.toArgb())
+        views.setTextColor(R.id.widget_tall_sun_phrase, palette.ink2.toArgb())
         views.setTextColor(R.id.widget_plus, palette.accentInk.toArgb())
         views.setTextColor(R.id.widget_plus_compact, palette.accentInk.toArgb())
         views.setTextColor(R.id.widget_plus_wide, palette.accentInk.toArgb())
         views.setTextColor(R.id.widget_plus_tall, palette.accentInk.toArgb())
         views.setInt(R.id.widget_wide_separator, "setBackgroundColor", palette.lineStrong.toArgb())
-        views.setInt(R.id.widget_tall_separator_one, "setBackgroundColor", palette.line.toArgb())
-        views.setInt(R.id.widget_tall_separator_two, "setBackgroundColor", palette.line.toArgb())
         val wideDateStyle = wideDateStyle(settings, width)
         views.setTextViewTextSize(R.id.widget_wide_weekday, TypedValue.COMPLEX_UNIT_SP, if (wideDateStyle == WidgetDateStyle.Long) 18f else 20f)
         views.setTextViewTextSize(R.id.widget_wide_date, TypedValue.COMPLEX_UNIT_SP, if (wideDateStyle == WidgetDateStyle.Long) 20f else 22f)
@@ -256,7 +252,10 @@ internal object DayletWidget {
         }
 
         views.setTextViewText(R.id.widget_one_title, if (nextEvent != null) time ?: heading else heading)
-        views.setTextViewText(R.id.widget_one_detail, if (nextEvent != null) heading else subline)
+        val oneDetail = if (nextEvent != null && openPreparationCount > 0) {
+            "$heading · $openPreparationCount offen"
+        } else if (nextEvent != null) heading else subline
+        views.setTextViewText(R.id.widget_one_detail, oneDetail)
         views.setTextViewText(R.id.widget_compact_title, heading)
         views.setTextViewText(R.id.widget_compact_detail, subline)
         views.setTextViewText(R.id.widget_compact_time, time.orEmpty())
@@ -294,43 +293,28 @@ internal object DayletWidget {
         palette: Palette,
         width: Int,
     ) {
-        val todayText = SpannableStringBuilder()
-        val todayPreparations = SpannableStringBuilder()
-        fun appendEvent(event: AgendaEntry) {
-            if (todayText.isNotEmpty()) todayText.append('\n')
-            event.slot?.start?.let {
-                val start = todayText.length
-                todayText.append(widgetClock(it))
-                todayText.setSpan(ForegroundColorSpan(palette.accentInk.toArgb()), start, todayText.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                todayText.setSpan(StyleSpan(Typeface.BOLD), start, todayText.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                todayText.setSpan(RelativeSizeSpan(1.18f), start, todayText.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                todayText.append(" · ")
-            }
-            todayText.append(event.title)
-            day.due.filter { it.uid == event.uid && it.eventDate == day.date }.forEach { preparation ->
-                if (todayPreparations.isNotEmpty()) todayPreparations.append('\n')
-                val start = todayPreparations.length
-                todayPreparations.append("—  ").append(preparation.title)
-                if (preparation.done) todayPreparations.setSpan(
-                    StrikethroughSpan(), start, todayPreparations.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-                )
+        val items = mutableListOf<WidgetTallItem>()
+        val todayEvents = day.agenda.filter { !it.past && !it.paused }
+        todayEvents.forEach { event ->
+            val time = event.slot?.start?.let(::widgetClock)?.let { "$it · " }.orEmpty()
+            items += WidgetTallItem("event", time + event.title)
+            day.due.filter { it.uid == event.uid && it.eventDate == day.date }.forEach {
+                items += WidgetTallItem("preparation", it.title, it.done)
             }
         }
-        day.agenda.filter { !it.past && !it.paused }.take(2).forEach(::appendEvent)
         day.due.filter { it.eventDate == day.date && day.agenda.none { event -> event.uid == it.uid } }.forEach {
-            if (todayText.isNotEmpty()) todayText.append('\n')
-            todayText.append(it.event)
-            if (todayPreparations.isNotEmpty()) todayPreparations.append('\n')
-            val start = todayPreparations.length
-            todayPreparations.append("—  ").append(it.title)
-            if (it.done) todayPreparations.setSpan(StrikethroughSpan(), start, todayPreparations.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            items += WidgetTallItem("event", it.event)
+            items += WidgetTallItem("preparation", it.title, it.done)
         }
-        if (todayText.isEmpty()) todayText.append(Words.phrase(day.sun.phrase, true).ifBlank { "Heute bleibt Zeit" })
-
+        if (items.isEmpty()) items += WidgetTallItem("event", Words.phrase(day.sun.phrase, true).ifBlank { "Heute bleibt Zeit" })
         val tomorrow = LocalDate.parse(day.date).plusDays(1).toString()
-        val preparationGroups = future.filter { it.preparations.isNotEmpty() }
-        val tomorrowGroup = preparationGroups.firstOrNull { it.date == tomorrow }
-        val laterGroup = preparationGroups.firstOrNull { it.date != tomorrow }
+        future.filter { it.preparations.isNotEmpty() }.forEach { group ->
+            val prefix = if (group.date == tomorrow) "MORGEN" else Words.weekdayLong(group.date)
+            val dateBits = dateParts(group.date, settings)
+            val away = if (group.away) " · UNTERWEGS" else ""
+            items += WidgetTallItem("date", listOf(prefix + away, dateBits.joinToString(", ").takeIf { it.isNotBlank() }).filterNotNull().joinToString(" · "))
+            group.preparations.forEach { items += WidgetTallItem("preparation", it.title, it.done) }
+        }
         val todayDate = listOfNotNull(
             Words.weekdayLong(day.date).takeIf { settings.showWeekday },
             calendarDay(day.date, settings.dateStyle).takeIf { settings.showCalendarDay },
@@ -343,9 +327,14 @@ internal object DayletWidget {
             todayLabel.setSpan(RelativeSizeSpan(1.08f), dateStart, todayLabel.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         views.setTextViewText(R.id.widget_tall_today_label, todayLabel)
-        views.setTextViewText(R.id.widget_tall_today, todayText)
-        views.setTextViewText(R.id.widget_tall_today_preparations, todayPreparations)
-        views.setViewVisibility(R.id.widget_tall_today_preparations, if (todayPreparations.isNotEmpty()) android.view.View.VISIBLE else android.view.View.GONE)
+        val rowsJson = org.json.JSONArray().apply {
+            items.forEach { item -> put(org.json.JSONObject().put("kind", item.kind).put("text", item.text).put("done", item.done)) }
+        }.toString()
+        WidgetTallRows.write(context, id, rowsJson)
+        val adapterIntent = Intent(context, DayletWidgetListService::class.java)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+            .setData(Uri.parse("daylet-widget://$id"))
+        views.setRemoteAdapter(R.id.widget_tall_list, adapterIntent)
         if (settings.showSunBand) {
             views.setViewVisibility(R.id.widget_tall_sun_group, android.view.View.VISIBLE)
             renderSunBand(
@@ -355,12 +344,6 @@ internal object DayletWidget {
                 R.id.widget_tall_sun_veil, R.id.widget_tall_sun_now, R.id.widget_tall_sun_phrase,
             )
         }
-        fillFuture(views, settings, tomorrowGroup, R.id.widget_tall_tomorrow_label, R.id.widget_tall_tomorrow_title, R.id.widget_tall_tomorrow_detail, "MORGEN")
-        fillFuture(views, settings, laterGroup, R.id.widget_tall_later_label, R.id.widget_tall_later_title, R.id.widget_tall_later_detail, "ALS NÄCHSTES")
-        views.setViewVisibility(R.id.widget_tall_tomorrow_block, if (tomorrowGroup == null) android.view.View.GONE else android.view.View.VISIBLE)
-        views.setViewVisibility(R.id.widget_tall_later_block, if (laterGroup == null) android.view.View.GONE else android.view.View.VISIBLE)
-        tomorrowGroup?.let { views.setOnClickPendingIntent(R.id.widget_tall_tomorrow_block, openDay(context, id, it.date, it.uid)) }
-        laterGroup?.let { views.setOnClickPendingIntent(R.id.widget_tall_later_block, openDay(context, id, it.date, it.uid)) }
     }
 
     private fun renderSunBand(
@@ -417,34 +400,6 @@ internal object DayletWidget {
         is Phrase.FreeBetween -> "Frei ${Words.clock(phrase.from)}–${Words.clock(phrase.until)}"
         Phrase.Busy -> "Heute gut gefüllt"
         Phrase.DayOver -> "Tag fast vorbei"
-    }
-
-    private fun fillFuture(
-        views: RemoteViews,
-        settings: WidgetSettings,
-        group: WidgetFuture?,
-        labelId: Int,
-        titleId: Int,
-        detailId: Int,
-        fallbackLabel: String,
-    ) {
-        if (group == null) return
-        val parts = dateParts(group.date, settings)
-        val label = listOfNotNull(
-            fallbackLabel,
-            "UNTERWEGS".takeIf { group.away },
-            parts.takeIf { it.isNotEmpty() }?.joinToString(", "),
-        ).joinToString(" · ")
-        views.setTextViewText(labelId, label)
-        views.setViewVisibility(titleId, android.view.View.GONE)
-        val details = SpannableStringBuilder()
-        group.preparations.forEach { preparation ->
-            if (details.isNotEmpty()) details.append('\n')
-            val start = details.length
-            details.append("—  ").append(preparation.title)
-            if (preparation.done) details.setSpan(StrikethroughSpan(), start, details.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
-        views.setTextViewText(detailId, details)
     }
 
     private fun dateParts(date: String, settings: WidgetSettings): List<String> = listOfNotNull(
@@ -542,8 +497,8 @@ internal object DayletWidget {
         views.setTextViewText(titleId, "Daylet")
         views.setTextViewText(detailId, message)
         if (size == WidgetSize.Tall) {
-            views.setViewVisibility(R.id.widget_tall_tomorrow_block, android.view.View.GONE)
-            views.setViewVisibility(R.id.widget_tall_later_block, android.view.View.GONE)
+            views.setViewVisibility(R.id.widget_tall_list, android.view.View.GONE)
+            views.setViewVisibility(R.id.widget_tall_today, android.view.View.VISIBLE)
         }
     }
 
