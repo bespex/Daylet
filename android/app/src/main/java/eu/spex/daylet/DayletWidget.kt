@@ -9,6 +9,7 @@ import android.content.Intent
 import android.net.Uri
 import android.content.res.Configuration
 import android.graphics.Typeface
+import android.text.TextPaint
 import android.util.SizeF
 import android.util.TypedValue
 import android.util.Log
@@ -199,11 +200,6 @@ internal object DayletWidget {
         views.setInt(R.id.widget_tall_separator_one, "setBackgroundColor", palette.line.toArgb())
         views.setInt(R.id.widget_tall_separator_two, "setBackgroundColor", palette.line.toArgb())
         val wideDateStyle = wideDateStyle(settings, width)
-        views.setViewLayoutWidth(
-            R.id.widget_wide_date_group,
-            if (wideDateStyle == WidgetDateStyle.Long) 136f else 110f,
-            TypedValue.COMPLEX_UNIT_DIP,
-        )
         views.setTextViewTextSize(R.id.widget_wide_weekday, TypedValue.COMPLEX_UNIT_SP, if (wideDateStyle == WidgetDateStyle.Long) 18f else 20f)
         views.setTextViewTextSize(R.id.widget_wide_date, TypedValue.COMPLEX_UNIT_SP, if (wideDateStyle == WidgetDateStyle.Long) 20f else 22f)
         views.setViewVisibility(R.id.widget_wide_sun_group, android.view.View.GONE)
@@ -273,7 +269,7 @@ internal object DayletWidget {
         views.setViewVisibility(R.id.widget_wide_time, if (time == null) android.view.View.GONE else android.view.View.VISIBLE)
         if (settings.showSunBand && size == WidgetSize.Wide) {
             views.setViewVisibility(R.id.widget_wide_sun_group, android.view.View.VISIBLE)
-            val dateWidth = if (wideDateStyle(settings, width) == WidgetDateStyle.Long) 136 else 110
+            val dateWidth = dateColumnWidth(context, day.date, settings, wideDateStyle(settings, width)).toInt()
             renderSunBand(
                 views, day, palette, (width - 16 - 12 - 23 - 44 - dateWidth).coerceAtLeast(80),
                 R.id.widget_wide_sun_bar, R.id.widget_wide_sun_base,
@@ -324,7 +320,10 @@ internal object DayletWidget {
         val tomorrow = LocalDate.parse(day.date).plusDays(1).toString()
         val tomorrowGroup = future.firstOrNull { it.date == tomorrow }
         val laterGroup = future.firstOrNull { it.date != tomorrow }
-        val todayDate = dateParts(day.date, settings).joinToString(", ")
+        val todayDate = listOfNotNull(
+            Words.weekdayLong(day.date).takeIf { settings.showWeekday },
+            calendarDay(day.date, settings.dateStyle).takeIf { settings.showCalendarDay },
+        ).joinToString(", ")
         val todayLabel = SpannableStringBuilder("HEUTE")
         if (todayDate.isNotBlank()) {
             todayLabel.append(" · ")
@@ -454,6 +453,26 @@ internal object DayletWidget {
 
     private fun wideDateStyle(settings: WidgetSettings, width: Int) =
         if (settings.dateStyle == WidgetDateStyle.Long && width < 420) WidgetDateStyle.Short else settings.dateStyle
+
+    private fun dateColumnWidth(context: Context, date: String, settings: WidgetSettings, style: WidgetDateStyle): Float {
+        val density = context.resources.displayMetrics.density
+        val scaledDensity = density * context.resources.configuration.fontScale
+        val weekday = weekday(date, style).takeIf { settings.showWeekday }
+        val calendarDay = calendarDay(date, style).takeIf { settings.showCalendarDay }
+        val weekdayPaint = TextPaint().apply {
+            textSize = (if (style == WidgetDateStyle.Long) 18f else 20f) * scaledDensity
+            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        }
+        val datePaint = TextPaint().apply {
+            textSize = (if (style == WidgetDateStyle.Long) 20f else 22f) * scaledDensity
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        }
+        val textWidth = maxOf(
+            weekday?.let(weekdayPaint::measureText) ?: 0f,
+            calendarDay?.let(datePaint::measureText) ?: 0f,
+        )
+        return (textWidth / density + 5f).coerceAtLeast(1f)
+    }
 
     private fun weekday(date: String, style: WidgetDateStyle) =
         if (style == WidgetDateStyle.Short) "${Words.weekday(date)}." else Words.weekdayLong(date)

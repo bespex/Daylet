@@ -126,37 +126,43 @@
         android:paddingBottom="10dp"
         android:visibility="gone">
         <LinearLayout
-            android:id="@+id/widget_wide_date_group"
-            android:layout_width="110dp"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:orientation="vertical">
-            <TextView
-                android:id="@+id/widget_wide_weekday"
-                android:layout_width="match_parent"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+            <LinearLayout
+                android:id="@+id/widget_wide_date_group"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="Do."
-                android:textSize="20sp"
-                android:textStyle="normal" />
-            <TextView
-                android:id="@+id/widget_wide_date"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="22. Okt."
-                android:textSize="22sp"
-                android:textStyle="bold" />
+                android:orientation="vertical">
+                <TextView
+                    android:id="@+id/widget_wide_weekday"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="Do."
+                    android:textSize="20sp"
+                    android:textStyle="normal" />
+                <TextView
+                    android:id="@+id/widget_wide_date"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="22. Okt."
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+            <ImageView
+                android:id="@+id/widget_wide_separator"
+                android:layout_width="2dp"
+                android:layout_height="match_parent"
+                android:layout_marginStart="9dp"
+                android:layout_marginEnd="12dp"
+                android:contentDescription="@null"
+                android:background="@android:color/transparent" />
         </LinearLayout>
-        <ImageView
-            android:id="@+id/widget_wide_separator"
-            android:layout_width="2dp"
-            android:layout_height="44dp"
-            android:layout_marginStart="9dp"
-            android:layout_marginEnd="12dp"
-            android:contentDescription="@null"
-            android:background="@android:color/transparent" />
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
