@@ -17,6 +17,7 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
+import android.text.style.StrikethroughSpan
 import android.text.style.StyleSpan
 import android.widget.RemoteViews
 import androidx.compose.ui.graphics.toArgb
@@ -197,16 +198,17 @@ internal object DayletWidget {
         views.setInt(R.id.widget_wide_separator, "setBackgroundColor", palette.lineStrong.toArgb())
         views.setInt(R.id.widget_tall_separator_one, "setBackgroundColor", palette.line.toArgb())
         views.setInt(R.id.widget_tall_separator_two, "setBackgroundColor", palette.line.toArgb())
+        val wideDateStyle = wideDateStyle(settings, width)
         views.setViewLayoutWidth(
             R.id.widget_wide_date_group,
-            if (settings.dateStyle == WidgetDateStyle.Long) 124f else 92f,
+            if (wideDateStyle == WidgetDateStyle.Long) 136f else 110f,
             TypedValue.COMPLEX_UNIT_DIP,
         )
-        views.setTextViewTextSize(R.id.widget_wide_weekday, TypedValue.COMPLEX_UNIT_SP, if (settings.dateStyle == WidgetDateStyle.Long) 18f else 20f)
-        views.setTextViewTextSize(R.id.widget_wide_date, TypedValue.COMPLEX_UNIT_SP, if (settings.dateStyle == WidgetDateStyle.Long) 20f else 23f)
+        views.setTextViewTextSize(R.id.widget_wide_weekday, TypedValue.COMPLEX_UNIT_SP, if (wideDateStyle == WidgetDateStyle.Long) 18f else 20f)
+        views.setTextViewTextSize(R.id.widget_wide_date, TypedValue.COMPLEX_UNIT_SP, if (wideDateStyle == WidgetDateStyle.Long) 20f else 22f)
         views.setViewVisibility(R.id.widget_wide_sun_group, android.view.View.GONE)
         views.setViewVisibility(R.id.widget_tall_sun_group, android.view.View.GONE)
-        if (size == WidgetSize.Wide) setWideDate(views, LocalDate.now().toString(), settings)
+        if (size == WidgetSize.Wide) setWideDate(views, LocalDate.now().toString(), settings, wideDateStyle)
 
         when (snapshot) {
             is WidgetSnapshot.Unavailable -> unavailable(views, size, snapshot.message)
@@ -264,14 +266,14 @@ internal object DayletWidget {
         views.setTextViewText(R.id.widget_compact_time, time.orEmpty())
         views.setViewVisibility(R.id.widget_compact_time, if (time == null) android.view.View.GONE else android.view.View.VISIBLE)
 
-        setWideDate(views, day.date, settings)
+        setWideDate(views, day.date, settings, wideDateStyle(settings, width))
         views.setTextViewText(R.id.widget_wide_title, heading)
         views.setTextViewText(R.id.widget_wide_detail, subline)
         views.setTextViewText(R.id.widget_wide_time, time.orEmpty())
         views.setViewVisibility(R.id.widget_wide_time, if (time == null) android.view.View.GONE else android.view.View.VISIBLE)
         if (settings.showSunBand && size == WidgetSize.Wide) {
             views.setViewVisibility(R.id.widget_wide_sun_group, android.view.View.VISIBLE)
-            val dateWidth = if (settings.dateStyle == WidgetDateStyle.Long) 124 else 92
+            val dateWidth = if (wideDateStyle(settings, width) == WidgetDateStyle.Long) 136 else 110
             renderSunBand(
                 views, day, palette, (width - 16 - 12 - 23 - 44 - dateWidth).coerceAtLeast(80),
                 R.id.widget_wide_sun_bar, R.id.widget_wide_sun_base,
@@ -389,10 +391,20 @@ internal object DayletWidget {
         } else {
             views.setViewVisibility(nowId, android.view.View.GONE)
         }
-        val phrase = Words.phrase(sun.phrase, true)
-        val shadow = if (day.open > 0) " · ${Words.shadowCount(day.open)}" else ""
+        val phrase = shortSunPhrase(sun.phrase)
+        val shadow = if (day.open > 0) " · ${Words.shadowShort(day.open)}" else ""
         views.setTextViewText(phraseId, phrase + shadow)
         views.setTextColor(phraseId, palette.ink2.toArgb())
+    }
+
+    private fun shortSunPhrase(phrase: Phrase): String = when (phrase) {
+        Phrase.WholeDay -> "Ganzer Tag frei"
+        Phrase.MostlyFree -> "Viel freie Zeit"
+        is Phrase.FreeFrom -> "Frei ab ${Words.clock(phrase.from)} Uhr"
+        is Phrase.FreeUntil -> "Frei bis ${Words.clock(phrase.until)} Uhr"
+        is Phrase.FreeBetween -> "Frei ${Words.clock(phrase.from)}–${Words.clock(phrase.until)}"
+        Phrase.Busy -> "Heute gut gefüllt"
+        Phrase.DayOver -> "Tag fast vorbei"
     }
 
     private fun fillFuture(
@@ -413,8 +425,14 @@ internal object DayletWidget {
         ).joinToString(" · ")
         views.setTextViewText(labelId, label)
         views.setTextViewText(titleId, group.title)
-        val details = group.preparations.take(2).map { if (it.done) "✓ ${it.title}" else it.title }
-        views.setTextViewText(detailId, details.joinToString(" · ").ifBlank { "Termin in Daylet ansehen" })
+        val details = SpannableStringBuilder()
+        group.preparations.take(2).forEach { preparation ->
+            if (details.isNotEmpty()) details.append(" · ")
+            val start = details.length
+            details.append(preparation.title)
+            if (preparation.done) details.setSpan(StrikethroughSpan(), start, details.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        views.setTextViewText(detailId, details.ifEmpty { SpannableStringBuilder("Termin in Daylet ansehen") })
     }
 
     private fun dateParts(date: String, settings: WidgetSettings): List<String> = listOfNotNull(
@@ -422,9 +440,9 @@ internal object DayletWidget {
         calendarDay(date, settings.dateStyle).takeIf { settings.showCalendarDay },
     )
 
-    private fun setWideDate(views: RemoteViews, date: String, settings: WidgetSettings) {
-        val weekday = weekday(date, settings.dateStyle).takeIf { settings.showWeekday }
-        val calendarDay = calendarDay(date, settings.dateStyle).takeIf { settings.showCalendarDay }
+    private fun setWideDate(views: RemoteViews, date: String, settings: WidgetSettings, style: WidgetDateStyle) {
+        val weekday = weekday(date, style).takeIf { settings.showWeekday }
+        val calendarDay = calendarDay(date, style).takeIf { settings.showCalendarDay }
         views.setTextViewText(R.id.widget_wide_weekday, weekday.orEmpty())
         views.setTextViewText(R.id.widget_wide_date, calendarDay.orEmpty())
         views.setViewVisibility(R.id.widget_wide_weekday, if (weekday == null) android.view.View.GONE else android.view.View.VISIBLE)
@@ -433,6 +451,9 @@ internal object DayletWidget {
         views.setViewVisibility(R.id.widget_wide_date_group, if (hasDate) android.view.View.VISIBLE else android.view.View.GONE)
         views.setViewVisibility(R.id.widget_wide_separator, if (hasDate) android.view.View.VISIBLE else android.view.View.GONE)
     }
+
+    private fun wideDateStyle(settings: WidgetSettings, width: Int) =
+        if (settings.dateStyle == WidgetDateStyle.Long && width < 420) WidgetDateStyle.Short else settings.dateStyle
 
     private fun weekday(date: String, style: WidgetDateStyle) =
         if (style == WidgetDateStyle.Short) "${Words.weekday(date)}." else Words.weekdayLong(date)
