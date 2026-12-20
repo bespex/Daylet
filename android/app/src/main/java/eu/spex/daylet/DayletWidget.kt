@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.content.res.Configuration
+import android.util.SizeF
 import android.util.TypedValue
 import android.util.Log
 import android.widget.RemoteViews
@@ -120,7 +121,31 @@ internal object DayletWidget {
     }
 
     private fun views(context: Context, id: Int, options: android.os.Bundle, snapshot: WidgetSnapshot): RemoteViews {
-        val size = size(options)
+        val sizes = options.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF::class.java)
+        if (!sizes.isNullOrEmpty()) {
+            return RemoteViews(sizes.distinct().associateWith { available ->
+                viewForSize(context, id, available.width.toInt(), available.height.toInt(), snapshot)
+            })
+        }
+
+        val portrait = context.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        val width = options.getInt(
+            if (portrait) AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH else AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH,
+        )
+        val height = options.getInt(
+            if (portrait) AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,
+        )
+        return viewForSize(context, id, width, height, snapshot)
+    }
+
+    private fun viewForSize(
+        context: Context,
+        id: Int,
+        width: Int,
+        height: Int,
+        snapshot: WidgetSnapshot,
+    ): RemoteViews {
+        val size = size(width, height)
         val settings = WidgetPreferences.read(context, id)
         val views = RemoteViews(context.packageName, R.layout.daylet_widget)
         listOf(R.id.widget_one, R.id.widget_compact, R.id.widget_wide, R.id.widget_tall).forEach {
@@ -183,11 +208,9 @@ internal object DayletWidget {
         return views
     }
 
-    private fun size(options: android.os.Bundle): WidgetSize {
-        val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
-        val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
+    private fun size(width: Int, height: Int): WidgetSize {
         return when {
-            height >= 140 -> WidgetSize.Tall
+            height >= 300 -> WidgetSize.Tall
             width >= 140 && height >= 90 -> WidgetSize.Wide
             width >= 100 -> WidgetSize.Compact
             else -> WidgetSize.One
