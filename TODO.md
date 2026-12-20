@@ -1,6 +1,6 @@
 # TODO
 
-<!-- Nächste Kennungen: T37, I10. -->
+<!-- Nächste Kennungen: T41, I10. -->
 
 ## Offene Punkte
 <!-- Fragestellungen, offene Entscheidungen, notwendige Abklärungen -->
@@ -51,6 +51,27 @@
   - [ ] Tipp auf einen Tag zeigt seine Termine, mit *Tag öffnen* und *Termin hier*.
   - [ ] Umschalten auf einen kompakten Monat: Punkte je Termin, darunter der gewählte Tag.
   - Siehe: app-beschreibung.md#android (zu klären: ob das Datum oben dann auch dorthin führt)
+- [ ] T38 Android: Widget-Layouts von 1×1 bis 4×4
+  - Warum: Das Widget soll bei knappem Platz den nächsten sinnvollen Schritt zeigen und auf großen Flächen den Tag samt kommender Ereignisse und Vorbereitungen verständlich machen.
+  - Fertig, wenn: 1×1 und 2×1 ohne Datum auskommen; 4×2 das gut lesbare zweizeilige Kurzdatum (z. B. „Do.“ / „22. Okt.“) mit mehr Platz für den Termin zeigt; und 4×4 heutige Termine, den Geburtstagsgeschenk-Hinweis für morgen sowie den Zelturlaub mit erledigter Buchung und offener Packliste untereinander gruppiert. Leere Tage wirken positiv, Freizeit und Reise wie Tagesinformationen statt TODO-Zeilen.
+  - [ ] Layouts und Kürzung nach der verfügbaren Widget-Fläche festlegen, einschließlich Verhalten zwischen den Zielgrößen.
+  - [ ] Ereignisse, Vorbereitungen, freie Tage und Abwesenheiten mit Daylets Farben und Typografie darstellen.
+  - [ ] Plus-Aktion zum Anlegen eines Termins und Öffnen des passenden Tages beziehungsweise Ereignisses verdrahten.
+  - Siehe: .scratch/android-widget-konzept/Konzept.md#großes-widget-4×4, .scratch/android-widget-konzept/index.html
+- [ ] T39 Android: Einstellungen je Widget-Instanz
+  - Warum: Unterschiedliche Launcher-Hintergründe und Nutzerwünsche brauchen konfigurierbare Darstellung, ohne dass mehrere Widgets einander ihre Auswahl überschreiben.
+  - Fertig, wenn: jede Widget-Instanz Transparenz von 0 bis 100 Prozent, *System/Hell/Dunkel*, Wochentag ein/aus, Kalendertag ein/aus und Datumsform *Lang/Kurz* separat speichern kann; Jahr wird nie gerendert; und eine Änderung sofort die Vorschau und genau diese Instanz aktualisiert.
+  - [ ] Konfiguration mit verständlicher Live-Vorschau und gut lesbaren Beschriftungen erstellen.
+  - [ ] Einstellungen dauerhaft der Widget-Instanz zuordnen und beim Aktualisieren wieder anwenden.
+  - [ ] Transparenz-Endpunkte, Theme-Auswahl, beide Datumsschalter und Kurz-/Langform prüfen.
+  - Siehe: .scratch/android-widget-konzept/Konzept.md#einstellungen-je-widget, .scratch/android-widget-konzept/index.html
+- [ ] T40 Android: Widget-Interaktion und Lebenszyklus absichern
+  - Warum: Ein Widget ist ein dauerhafter Einstiegspunkt; seine Aktionen und Inhalte müssen auch nach Prozessende, Größenänderung und Berechtigungswechsel sinnvoll bleiben.
+  - Fertig, wenn: Plus direkt „Neuer Termin“ öffnet, Termin-/Vorbereitungsziele in den passenden Daylet-Kontext führen, Größenänderungen ohne abgeschnittene Inhalte neu rendern und fehlende Kalenderberechtigung beziehungsweise leere Daten verständliche Zustände zeigen.
+  - [ ] Deep Links und eindeutige PendingIntents pro Widget-Instanz implementieren.
+  - [ ] Größenwechsel, mehrere Widget-Instanzen, Neustart und Prozess-Neustart durchspielen.
+  - [ ] Aktualität und Darstellbarkeit an hellen/dunklen Launchern sowie bei maximaler Transparenz prüfen.
+  - Siehe: .scratch/android-widget-konzept/Konzept.md#interaktion
 ## Ideen
 <!-- Entwürfe. Nicht ohne ausdrückliche Freigabe umsetzen. -->
 - I2 Termin aus einer Frei-Zeile anlegen

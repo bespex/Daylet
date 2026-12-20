@@ -132,3 +132,45 @@ Ergebnis: Ein Klick auf einen Termin (Tag, *Voraus*, Woche) zeigt sein Blatt wie
 Status: erledigt
 
 Ergebnis: Termine werden am Desktop wie am Handy angelegt, verschoben, bearbeitet und gelöscht, über CalDAV geschrieben, mit Ortsvorschlag.
+
+## E13: Android: Widget-Daten und Aktualisierung
+
+Status: erledigt
+
+Ergebnis: Das Android-Widget liest Daylets heutige Termine und Vorbereitungen aus dem Kern und aktualisiert nach App- sowie Kalenderänderungen.
+
+## E14: Android: Widget-Layouts von 1×1 bis 4×4
+
+Status: offen
+
+Ziel: Das Widget ordnet Termine, freie Zeit, Reisen und zukünftige Vorbereitungen passend zur verfügbaren Fläche an.
+
+Voraussetzung: E13
+
+- [ ] T38 Android: Widget-Layouts von 1×1 bis 4×4
+
+Prüfung: 1×1 und 2×1 zeigen kein Datum, 4×2 bietet ein gut lesbares zweizeiliges Kurzdatum und 4×4 zeigt Heute, morgen und nächste wichtige Ereignisse untereinander ohne abgeschnittene Inhalte.
+
+## E15: Android: Widget-Einstellungen je Instanz
+
+Status: offen
+
+Ziel: Transparenz, Erscheinungsbild und Datum lassen sich je Widget einstellen.
+
+Voraussetzung: E14
+
+- [ ] T39 Android: Einstellungen je Widget-Instanz
+
+Prüfung: Jede Instanz behält ihre eigene Auswahl für Transparenz, System/Hell/Dunkel, Wochentag, Kalendertag und Lang-/Kurzform; das Jahr wird nie angezeigt.
+
+## E16: Android: Widget-Interaktion und Lebenszyklus
+
+Status: offen
+
+Ziel: Das Widget öffnet passende Daylet-Aktionen und bleibt nach Größenwechseln, Neustarts und Datenänderungen verlässlich.
+
+Voraussetzung: E13, E14, E15
+
+- [ ] T40 Android: Widget-Interaktion und Lebenszyklus absichern
+
+Prüfung: Plus öffnet „Neuer Termin“, Ereignisse führen in ihren Daylet-Kontext, mehrere Widget-Instanzen bleiben unabhängig und Zustände ohne Datenzugriff sind verständlich.

@@ -68,7 +68,10 @@ class DayletApp : Application() {
 
     /** Bring the reminders up to date in the background. */
     fun remind() {
-        scope.launch { Reminders.update(this@DayletApp) }
+        scope.launch {
+            Reminders.update(this@DayletApp)
+            DayletWidget.updateAll(this@DayletApp)
+        }
     }
 
     private companion object {
