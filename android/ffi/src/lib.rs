@@ -11,7 +11,7 @@ use std::sync::Arc;
 use chrono::{Local, NaiveDateTime};
 use daylet_view::edit::{DraftDto, repeat_name, stand_in};
 use daylet_view::place::KnownPlaces;
-use daylet_view::{Data, Events, TypeEdit, key, parse_date};
+use daylet_view::{Absence, Data, Events, TypeEdit, key, parse_date};
 
 /// Something the app asked for could not be done (unknown id, empty title, a bad date).
 #[derive(Debug, thiserror::Error, uniffi::Error)]
@@ -189,6 +189,36 @@ impl Daylet {
     /// Ignore the suggestion for an event, or take that back (`dismissed: false`).
     pub fn dismiss_suggestion(&self, uid: String, date: String, dismissed: bool) -> Result<()> {
         Ok(self.data.dismiss(key(uid, &date)?, dismissed)?)
+    }
+
+    /// What was said about an entry (free, away), as JSON; `null` if it is no whole day or longer.
+    pub fn absence(&self, uid: String, date: String) -> Result<String> {
+        json(&self.data.absence(&key(uid, &date)?))
+    }
+
+    /// Say whether the user is free and away during an entry. `last` is its last day, for an event
+    /// just written.
+    pub fn answer_absence(
+        &self,
+        uid: String,
+        date: String,
+        free: bool,
+        away: bool,
+        last: Option<String>,
+    ) -> Result<()> {
+        let last = last.as_deref().map(parse_date).transpose()?;
+        let absence = Absence { free, away };
+        Ok(self.data.answer(&key(uid, &date)?, Some(absence), last)?)
+    }
+
+    /// Take the answer back: Daylet asks again.
+    pub fn forget_absence(&self, uid: String, date: String) -> Result<()> {
+        Ok(self.data.answer(&key(uid, &date)?, None, None)?)
+    }
+
+    /// Let a calendar rest while the user is free, or not.
+    pub fn pause_calendar(&self, address: String, paused: bool) -> Result<()> {
+        Ok(self.data.pause_calendar(&address, paused)?)
     }
 
     /// A freely typed preparation for an event.

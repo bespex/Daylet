@@ -130,7 +130,7 @@ impl SourceEvent {
         let when = match (self.all_day, time(self.start.as_deref())) {
             (false, Some(start)) => {
                 let last = NaiveTime::from_hms_opt(23, 59, 0).unwrap_or(start);
-                // events running into a later day end at midnight here (several days: later)
+                // the first day of an event that runs into a later one ends at midnight
                 let end = match self.end_date {
                     Some(d) if d > self.date => last,
                     _ => time(self.end.as_deref()).unwrap_or(start),
@@ -154,6 +154,12 @@ impl SourceEvent {
             title: self.title.clone(),
             when,
             origin: Origin::Calendar(self.calendar.clone()),
+            ends: self
+                .end_date
+                .filter(|d| *d > self.date)
+                .map(|d| (d, time(self.end.as_deref()).unwrap_or(NaiveTime::MIN))),
+            absence: Default::default(),
+            paused: false,
         }
     }
 }
@@ -169,10 +175,6 @@ impl SourceData {
                     reminders: e.reminders.clone(),
                     place: e.place.clone(),
                     declined: e.declined,
-                    ends: e
-                        .end_date
-                        .filter(|d| *d > e.date)
-                        .map(|d| (d, time(e.end.as_deref()).unwrap_or(NaiveTime::MIN))),
                 };
                 ((o.key, o.when), details)
             })

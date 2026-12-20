@@ -44,7 +44,10 @@
       class:today={d.date === day.today}
       class:past={d.date < day.today}
       class:weekend={weekend(d.date)}
-      title={longDay(d.date, day.today)}
+      class:free={d.free}
+      class:free-begins={d.freeBegins}
+      class:free-ends={d.freeEnds}
+      title={longDay(d.date, day.today) + (d.free ? ", frei" : "")}
       aria-current={d.date === day.date ? "date" : undefined}
       onclick={() => onselect(d.date)}
     >
@@ -92,13 +95,14 @@
     stroke-linejoin: round;
   }
   .cell {
+    position: relative;
     flex: 1;
     min-width: 0;
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 1px;
-    padding: 6px 0 5px;
+    padding: 6px 0 9px;
     border: 0;
     background: none;
     color: var(--sx-ink);
@@ -109,6 +113,28 @@
   .weekend .wd {
     color: var(--sx-accent-ink);
     text-transform: uppercase;
+  }
+  /* days off: a bracket under them, open upwards, across the gaps between the days */
+  .free::after {
+    content: "";
+    position: absolute;
+    left: -1px;
+    right: -1px;
+    bottom: 1px;
+    height: 7px;
+    border: 0 solid var(--dl-free);
+    border-bottom-width: 2px;
+    pointer-events: none;
+  }
+  .free-begins::after {
+    left: 12%;
+    border-left-width: 2px;
+    border-bottom-left-radius: 7px;
+  }
+  .free-ends::after {
+    right: 12%;
+    border-right-width: 2px;
+    border-bottom-right-radius: 7px;
   }
   .cell:hover {
     background: color-mix(in srgb, var(--sx-bg) 55%, transparent);
@@ -165,6 +191,7 @@
   .dot.on {
     background: var(--dl-shadow);
   }
+  /* the week is no day: a small outlined button on one line, set apart from the seven columns */
   .kw {
     flex: none;
     align-self: center;
@@ -172,6 +199,12 @@
     padding: 4px 9px;
     border: 1px solid var(--sx-line-strong);
     border-radius: 999px;
+    background: none;
+    color: var(--sx-ink-2);
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
   }
   .kw:hover {
     background: color-mix(in srgb, var(--sx-bg) 55%, transparent);

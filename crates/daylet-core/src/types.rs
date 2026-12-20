@@ -110,7 +110,12 @@ pub fn suggestions(
     let prepared: HashSet<&OccurrenceKey> = preparations.iter().map(|p| &p.occurrence).collect();
     let mut found: Vec<(&Occurrence, Suggestion)> = occurrences
         .iter()
-        .filter(|o| o.day() >= today && !prepared.contains(&o.key) && !dismissed.contains(&o.key))
+        .filter(|o| {
+            o.day() >= today
+                && !o.paused
+                && !prepared.contains(&o.key)
+                && !dismissed.contains(&o.key)
+        })
         .filter_map(|o| {
             let (t, reason) = recognise(o, types)?;
             // offered once the longest lead of the type has begun, not months ahead
@@ -212,6 +217,9 @@ mod tests {
             title: title.into(),
             when: When::AllDay,
             origin,
+            ends: None,
+            absence: Default::default(),
+            paused: false,
         }
     }
 

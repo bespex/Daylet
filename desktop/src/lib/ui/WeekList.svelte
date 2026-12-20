@@ -28,13 +28,20 @@
           {#if e.kind === "event"}
             <button
               class="event"
-              class:gone={e.past}
+              class:gone={e.past || e.paused}
+              class:paused={e.paused}
               style:--stroke={e.birthday ? "var(--sx-accent)" : (e.color ?? "var(--sx-line-strong)")}
               title="Termin ansehen"
               onclick={(ev) => {
                 if (!onopen) return;
                 ev.stopPropagation();
-                onopen({ uid: e.uid, date: d.date, title: e.title, calendar: e.calendar ?? null, slot: e.slot });
+                onopen({
+                  uid: e.uid,
+                  date: e.date ?? d.date,
+                  title: e.title,
+                  calendar: e.calendar ?? null,
+                  slot: e.own === undefined ? e.slot : e.own,
+                });
               }}
             >
               <span class="tm">{e.slot ? `${e.slot.start}–${e.slot.end}` : "ganztägig"}</span>
@@ -142,6 +149,9 @@
   }
   .gone {
     opacity: 0.5;
+  }
+  .paused .title {
+    text-decoration: line-through;
   }
   .tm {
     width: 86px;

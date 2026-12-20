@@ -927,6 +927,7 @@ dependencies = [
  "daylet-store",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

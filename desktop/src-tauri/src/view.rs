@@ -2,8 +2,9 @@
 //! gets). Changes that touch *Heute* refresh the tray dot.
 
 use chrono::{Local, NaiveDateTime};
+use daylet_view::absence::SpanDto;
 use daylet_view::edit::DayChoiceDto;
-use daylet_view::{Data, DayDto, TypeEdit, TypesDto, key, parse_date};
+use daylet_view::{Absence, Data, DayDto, TypeEdit, TypesDto, key, parse_date};
 use tauri::{AppHandle, Manager};
 
 fn now() -> NaiveDateTime {
@@ -71,6 +72,37 @@ pub fn dismiss_suggestion(
     dismissed: bool,
 ) -> Result<(), String> {
     app.state::<Data>().dismiss(key(uid, &date)?, dismissed)
+}
+
+/// What was said about an entry; nothing if it is no whole day or longer.
+#[tauri::command]
+pub fn absence(app: AppHandle, uid: String, date: String) -> Result<Option<SpanDto>, String> {
+    Ok(app.state::<Data>().absence(&key(uid, &date)?))
+}
+
+/// Say whether the user is free and away during an entry, or (`answered: false`) take that back.
+#[tauri::command]
+pub fn answer_absence(
+    app: AppHandle,
+    uid: String,
+    date: String,
+    answered: bool,
+    free: bool,
+    away: bool,
+) -> Result<(), String> {
+    let absence = answered.then_some(Absence { free, away });
+    app.state::<Data>()
+        .answer(&key(uid, &date)?, absence, None)?;
+    crate::account::tell(&app);
+    Ok(())
+}
+
+/// Let a calendar rest while the user is free, or not.
+#[tauri::command]
+pub fn pause_calendar(app: AppHandle, address: String, paused: bool) -> Result<(), String> {
+    app.state::<Data>().pause_calendar(&address, paused)?;
+    crate::account::tell(&app);
+    Ok(())
 }
 
 /// A freely typed preparation for an event.

@@ -206,6 +206,9 @@ impl Data {
             title: title.into(),
             when: daylet_core::When::AllDay,
             origin: Default::default(),
+            ends: None,
+            absence: Default::default(),
+            paused: false,
         };
         let st = self.state();
         let (t, reason) = recognise(&occ, &st.types)?;
@@ -244,7 +247,8 @@ impl Data {
         Ok(())
     }
 
-    /// An occurrence was moved by Daylet: its preparations and an ignored suggestion go along.
+    /// An occurrence was moved by Daylet: its preparations, an ignored suggestion and what was said
+    /// about it go along.
     /// A resolution for a day (*↑*) stays; it never counts beyond the event.
     pub fn move_event(&self, from: &OccurrenceKey, to: &OccurrenceKey) -> Result<(), String> {
         if from == to {
@@ -279,6 +283,11 @@ impl Data {
             st.forget(Kind::Dismissed, &dismissed_id(from))?;
             st.dismissed.remove(from);
             st.dismissed.insert(to.clone());
+        }
+        if let Some(absence) = st.answers.remove(from) {
+            st.forget(Kind::Absence, &dismissed_id(from))?;
+            drop(st);
+            self.answer(to, Some(absence), None)?;
         }
         Ok(())
     }

@@ -7,8 +7,8 @@
 
 use chrono::{NaiveDate, NaiveTime};
 use daylet_core::{
-    Cue, DayFrame, DayRule, EventType, Lead, NoticeDay, NotifySettings, OccurrenceKey, Preparation,
-    TypePreparation,
+    Absence, Cue, DayFrame, DayRule, EventType, Lead, NoticeDay, NotifySettings, OccurrenceKey,
+    Preparation, TypePreparation,
 };
 use serde::{Deserialize, Serialize};
 
@@ -24,14 +24,16 @@ pub enum Kind {
     Preparation,
     Type,
     Dismissed,
+    Absence,
     Settings,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 4] = [
+    pub const ALL: [Kind; 5] = [
         Kind::Preparation,
         Kind::Type,
         Kind::Dismissed,
+        Kind::Absence,
         Kind::Settings,
     ];
 
@@ -40,6 +42,7 @@ impl Kind {
             Kind::Preparation => "prep",
             Kind::Type => "type",
             Kind::Dismissed => "dismissed",
+            Kind::Absence => "absence",
             Kind::Settings => "settings",
         }
     }
@@ -58,6 +61,8 @@ pub struct Settings {
     pub calendars: Vec<String>,
     /// Leave out the birthdays of the contacts.
     pub hide_birthdays: bool,
+    /// Addresses of the calendars that rest while the user is free.
+    pub paused: Vec<String>,
     pub notify: NotifySettings,
 }
 
@@ -68,6 +73,12 @@ pub enum Record {
     Type(EventType),
     /// The suggestion for this occurrence was ignored.
     Dismissed(OccurrenceKey),
+    /// Whether the user is free or away during this occurrence; `until` is its last day.
+    Absence {
+        occurrence: OccurrenceKey,
+        until: NaiveDate,
+        absence: Absence,
+    },
     Settings(Settings),
 }
 
@@ -77,6 +88,7 @@ impl Record {
             Record::Preparation(_) => Kind::Preparation,
             Record::Type(_) => Kind::Type,
             Record::Dismissed(_) => Kind::Dismissed,
+            Record::Absence { .. } => Kind::Absence,
             Record::Settings(_) => Kind::Settings,
         }
     }
@@ -87,15 +99,18 @@ impl Record {
             Record::Preparation(p) => p.id.clone(),
             Record::Type(t) => t.id.clone(),
             Record::Dismissed(k) => dismissed_id(k),
+            Record::Absence { occurrence, .. } => dismissed_id(occurrence),
             Record::Settings(_) => SETTINGS_ID.into(),
         }
     }
 
-    /// The day after which the record is no longer needed: the day of its occurrence.
+    /// The day after which the record is no longer needed: the last day of its
+    /// occurrence.
     pub fn occurrence_day(&self) -> Option<NaiveDate> {
         match self {
             Record::Preparation(p) => Some(p.occurrence.day),
             Record::Dismissed(k) => Some(k.day),
+            Record::Absence { until, .. } => Some(*until),
             Record::Type(_) | Record::Settings(_) => None,
         }
     }
@@ -111,7 +126,7 @@ impl Record {
     }
 }
 
-/// The id of an ignored suggestion: event UID and day.
+/// The id of an ignored suggestion or of an absence: event UID and day.
 pub fn dismissed_id(key: &OccurrenceKey) -> String {
     format!("{}@{}", key.uid, key.day)
 }
@@ -153,6 +168,15 @@ enum Body {
         event: String,
         occ: NaiveDate,
     },
+    Absence {
+        event: String,
+        occ: NaiveDate,
+        until: NaiveDate,
+        #[serde(default)]
+        free: bool,
+        #[serde(default)]
+        away: bool,
+    },
     Settings {
         #[serde(default = "default_start")]
         start: NaiveTime,
@@ -162,6 +186,8 @@ enum Body {
         calendars: Vec<String>,
         #[serde(default, rename = "hideBirthdays")]
         hide_birthdays: bool,
+        #[serde(default)]
+        paused: Vec<String>,
         #[serde(default)]
         notify: WireNotify,
     },
@@ -334,11 +360,23 @@ impl Wire {
                 event: k.uid.clone(),
                 occ: k.day,
             },
+            Record::Absence {
+                occurrence,
+                until,
+                absence,
+            } => Body::Absence {
+                event: occurrence.uid.clone(),
+                occ: occurrence.day,
+                until: *until,
+                free: absence.free,
+                away: absence.away,
+            },
             Record::Settings(s) => Body::Settings {
                 start: s.frame.start,
                 end: s.frame.end,
                 calendars: s.calendars.clone(),
                 hide_birthdays: s.hide_birthdays,
+                paused: s.paused.clone(),
                 notify: s.notify.clone().into(),
             },
         };
@@ -388,16 +426,29 @@ impl Wire {
                     .collect(),
             }),
             Body::Dismissed { event, occ } => Record::Dismissed(OccurrenceKey::new(event, occ)),
+            Body::Absence {
+                event,
+                occ,
+                until,
+                free,
+                away,
+            } => Record::Absence {
+                occurrence: OccurrenceKey::new(event, occ),
+                until,
+                absence: Absence { free, away },
+            },
             Body::Settings {
                 start,
                 end,
                 calendars,
                 hide_birthdays,
+                paused,
                 notify,
             } => Record::Settings(Settings {
                 frame: DayFrame { start, end },
                 calendars,
                 hide_birthdays,
+                paused,
                 notify: notify.into(),
             }),
         })
@@ -436,6 +487,14 @@ mod tests {
             Record::Preparation(prep),
             Record::Type(ty),
             Record::Dismissed(OccurrenceKey::new("lea", day(19))),
+            Record::Absence {
+                occurrence: OccurrenceKey::new("tirol", day(21)),
+                until: day(27),
+                absence: Absence {
+                    free: true,
+                    away: false,
+                },
+            },
             Record::Settings(Settings {
                 frame: DayFrame {
                     start: NaiveTime::from_hms_opt(6, 30, 0).unwrap(),
@@ -443,6 +502,7 @@ mod tests {
                 },
                 calendars: vec!["/cal/privat/".into()],
                 hide_birthdays: true,
+                paused: vec!["/cal/arbeit/".into()],
                 notify: NotifySettings {
                     timed: None,
                     birthday: DayRule {

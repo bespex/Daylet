@@ -31,13 +31,29 @@ export interface Sun {
   phrase: Phrase;
 }
 
+/** An entry the user can place: are they free, are they away (daylet_view::absence::SpanDto)? */
+export interface AbsenceSpan {
+  uid: string;
+  /** Its first and its last day. */
+  date: string;
+  until: string;
+  title: string;
+  answered: boolean;
+  free: boolean;
+  away: boolean;
+}
+
 /** One line of a day in the week list. */
 export type SheetEntry =
   | {
       kind: "event";
       uid: string;
+      /** The day it begins, if that is an earlier one. */
+      date?: string;
       title: string;
       slot: Slot;
+      /** Its times on the day it begins, if it runs over several. */
+      own?: Slot;
       /** Address of its calendar; null for a birthday from the contacts. */
       calendar?: string | null;
       /** `#rrggbb` of its calendar, if known. */
@@ -45,6 +61,8 @@ export type SheetEntry =
       birthday: boolean;
       open: number;
       past: boolean;
+      /** Its calendar rests because the user is free. */
+      paused?: boolean;
     }
   | { kind: "free"; from: string; until: string }
   | { kind: "now"; time: string };
@@ -57,6 +75,10 @@ export interface Day {
   weekNumber: number;
   week: {
     date: string;
+    /** A day off; the bracket under such days begins and ends here. */
+    free?: boolean;
+    freeBegins?: boolean;
+    freeEnds?: boolean;
     sun: Sun;
     open: number;
     agenda: string[];
@@ -65,6 +87,11 @@ export interface Day {
   }[];
   agenda: {
     uid?: string;
+    /** The day it begins and its times there: they name the occurrence. */
+    date?: string;
+    own?: Slot;
+    /** Its calendar rests because the user is free. */
+    paused?: boolean;
     calendar?: string | null;
     title: string;
     slot: Slot;
@@ -87,6 +114,8 @@ export interface Day {
     calendar?: string | null;
     /** Ask in passing whether to remember this event as a type. */
     learn: boolean;
+    /** The user is away then. */
+    away?: boolean;
     title: string;
     date: string;
     slot: Slot;
@@ -95,6 +124,10 @@ export interface Day {
   }[];
   open: number;
   sun: Sun;
+  /** The entry to ask about; it comes before the suggestion. */
+  question?: AbsenceSpan | null;
+  /** The entries of this day that can be placed. */
+  spans?: AbsenceSpan[];
   suggestion: Suggestion | null;
 }
 
@@ -202,7 +235,7 @@ export interface Provider {
 export interface Calendars {
   source: Day["source"];
   /** `color` is ARGB as a signed number, as Android gives it. */
-  calendars: { address: string; name: string; color: number | null; chosen: boolean }[];
+  calendars: { address: string; name: string; color: number | null; chosen: boolean; paused: boolean }[];
   birthdays: number;
   showBirthdays: boolean;
 }

@@ -37,7 +37,7 @@ impl Record {
     pub fn list(&self) -> List {
         match self.kind() {
             Kind::Preparation => List::Preparations,
-            Kind::Type | Kind::Dismissed | Kind::Settings => List::Types,
+            Kind::Type | Kind::Dismissed | Kind::Absence | Kind::Settings => List::Types,
         }
     }
 
@@ -163,6 +163,19 @@ impl Record {
             Record::Preparation(p) => p.title.clone(),
             Record::Type(t) => format!("Typ: {}", t.name),
             Record::Dismissed(k) => format!("Vorschlag ignoriert: {} am {}", k.uid, k.day),
+            Record::Absence {
+                occurrence: k,
+                until,
+                absence,
+            } => {
+                let said = match (absence.free, absence.away) {
+                    (true, true) => "frei und weg",
+                    (true, false) => "frei",
+                    (false, true) => "weg",
+                    (false, false) => "weder frei noch weg",
+                };
+                format!("Einordnung: {} bis {until}, {said}", k.day)
+            }
             Record::Settings(_) => "Einstellungen".into(),
         }
     }

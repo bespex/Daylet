@@ -4,10 +4,14 @@
 
 use std::collections::HashMap;
 
-use chrono::{NaiveDate, NaiveDateTime};
+use chrono::{Days, NaiveDate, NaiveDateTime, NaiveTime};
 
+use crate::absence::away_since;
 use crate::schedule::{casts_shadow_on, due_day, is_possible_on};
 use crate::{Lead, Occurrence, OccurrenceKey, Origin, Preparation, When};
+
+/// How many days before a journey *Voraus* shows what falls into it.
+const BEFORE_LEAVING: u64 = 3;
 
 /// Everything the main view shows for one day.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,8 +36,15 @@ impl DayView {
 pub struct AgendaEntry {
     pub occurrence: OccurrenceKey,
     pub title: String,
+    /// The part of it on this day.
     pub when: When,
+    /// As it begins on its first day.
+    pub own: When,
+    /// When it ends, if that is on a later day than it begins.
+    pub ends: Option<(NaiveDate, NaiveTime)>,
     pub origin: Origin,
+    /// Its calendar rests because the user is free.
+    pub paused: bool,
     /// Already over (shown paler).
     pub past: bool,
 }
@@ -56,6 +67,8 @@ pub struct AheadGroup {
     pub occurrence: OccurrenceKey,
     pub title: String,
     pub when: When,
+    /// The user is away then (a journey that begins earlier).
+    pub away: bool,
     pub preparations: Vec<AheadEntry>,
 }
 
@@ -107,17 +120,23 @@ pub fn day_view(
     let mut sorted: Vec<&Occurrence> = occurrences.iter().collect();
     sorted.sort_by(|a, b| a.sort_key().cmp(&b.sort_key()));
 
-    let agenda = sorted
+    let mut agenda: Vec<AgendaEntry> = sorted
         .iter()
-        .filter(|o| o.day() == day)
-        .map(|o| AgendaEntry {
-            occurrence: o.key.clone(),
-            title: o.title.clone(),
-            when: o.when,
-            origin: o.origin.clone(),
-            past: o.is_past(now),
+        .filter_map(|o| {
+            Some(AgendaEntry {
+                occurrence: o.key.clone(),
+                title: o.title.clone(),
+                when: o.when_on(day)?,
+                own: o.when,
+                ends: o.ends,
+                origin: o.origin.clone(),
+                paused: o.paused,
+                past: o.is_past(now),
+            })
         })
         .collect();
+    // what began on an earlier day stands where it lies on this one, as in the week list
+    agenda.sort_by(|a, b| (a.when, &a.title).cmp(&(b.when, &b.title)));
 
     // Order of the occurrences, so that *Heute* lists by event, then in input order.
     let rank: HashMap<&OccurrenceKey, usize> = sorted
@@ -151,13 +170,25 @@ pub fn day_view(
         .iter()
         .filter(|o| o.day() > day)
         .filter_map(|o| {
-            let shadow = preparations
+            let its: Vec<&Preparation> = preparations
                 .iter()
                 .filter(|p| p.occurrence == o.key)
-                .any(|p| casts_shadow_on(p, o.day(), day));
-            let preparations: Vec<AheadEntry> = preparations
+                .collect();
+            if its.is_empty() {
+                return None;
+            }
+            let left = away_since(o, occurrences);
+            // what falls into a journey has to be thought of before leaving
+            let leaving = left.is_some_and(|l| {
+                day < l
+                    && l.checked_sub_days(Days::new(BEFORE_LEAVING))
+                        .is_none_or(|d| d <= day)
+            });
+            let shadow = its
                 .iter()
-                .filter(|p| p.occurrence == o.key)
+                .any(|p| casts_shadow_on(p, o.day(), day) || (leaving && !p.done));
+            let preparations = its
+                .iter()
                 .map(|p| AheadEntry {
                     id: p.id.clone(),
                     title: p.title.clone(),
@@ -165,10 +196,11 @@ pub fn day_view(
                     hint: hint(p, o.day(), today, day),
                 })
                 .collect();
-            (shadow && !preparations.is_empty()).then(|| AheadGroup {
+            shadow.then(|| AheadGroup {
                 occurrence: o.key.clone(),
                 title: o.title.clone(),
                 when: o.when,
+                away: left.is_some(),
                 preparations,
             })
         })

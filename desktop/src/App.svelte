@@ -7,6 +7,7 @@
   import {
     acceptSuggestion,
     addPreparation,
+    answerAbsence,
     dismissSuggestion,
     getConnection,
     getDay,
@@ -21,8 +22,8 @@
     reach,
     togglePreparation,
   } from "./lib/backend";
-  import type { Connection, Day } from "./lib/types";
-  import { connectionShort, headDate, shift, weekRange, weekdayLong } from "./lib/words";
+  import type { AbsenceSpan, Connection, Day } from "./lib/types";
+  import { absenceWords, connectionShort, headDate, shift, weekRange, weekdayLong } from "./lib/words";
   import Logo from "./lib/ui/Logo.svelte";
   import MonthPicker from "./lib/ui/MonthPicker.svelte";
   import SunBand from "./lib/ui/SunBand.svelte";
@@ -185,6 +186,17 @@
     });
   }
 
+  /** Free, away? Kept for this one entry; the answer before can be had back. */
+  async function answer(s: AbsenceSpan, free: boolean, away: boolean): Promise<void> {
+    await answerAbsence(s.uid, s.date, { free, away });
+    await load();
+    show(`${s.title}: ${absenceWords(free, away)}.`, async () => {
+      await answerAbsence(s.uid, s.date, s.answered ? { free: s.free, away: s.away } : null);
+      toast = null;
+      await load();
+    });
+  }
+
   async function add(uid: string, date: string, title: string): Promise<void> {
     await addPreparation(uid, date, title);
     await load();
@@ -242,6 +254,11 @@
     act();
   }
 
+  /** A press anywhere but on the menu or its button closes it. */
+  function closeMenu(e: PointerEvent): void {
+    if (menuOpen && !(e.target as Element).closest("[data-menu]")) menuOpen = false;
+  }
+
   onMount(() => {
     void load();
     void onEventsChanged(() => void load());
@@ -254,11 +271,6 @@
       selected = date;
       await load();
       const row = document.querySelector<HTMLElement>(`[data-uid="${CSS.escape(uid)}"]`);
-  /** A press anywhere but on the menu or its button closes it. */
-  function closeMenu(e: PointerEvent): void {
-    if (menuOpen && !(e.target as Element).closest("[data-menu]")) menuOpen = false;
-  }
-
       row?.scrollIntoView({ block: "center" });
       row?.classList.add("flash");
       setTimeout(() => row?.classList.remove("flash"), 1600);
@@ -328,6 +340,7 @@
     <button
       class="menu-btn"
       class:on={menuOpen}
+      data-menu
       aria-label="Menü"
       aria-expanded={menuOpen}
       onclick={() => (menuOpen = !menuOpen)}
@@ -340,7 +353,6 @@
       aria-pressed={pinned}
       aria-label="Anheften"
       title={pinned ? "Angeheftet: bleibt, wenn du woanders klickst" : "Anheften: bleibt, wenn du woanders klickst"}
-      data-menu
       onclick={pin}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -398,12 +410,13 @@
       </p>
     </main>
   {:else if day}
-    <SunBand {day} {nowMinutes} onselect={select} onstep={step} onweek={() => (view = "week")} />
+    <SunBand {day} {nowMinutes} onselect={select} onstep={step} onweek={() => (view = "week")} onanswer={answer} />
     <main class="scroll flush">
       <DayList
         {day}
         onaccept={accept}
         ondismiss={dismiss}
+        onanswer={answer}
         ontoggle={toggle}
         onintend={intend}
         onadd={add}

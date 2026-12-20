@@ -17,12 +17,17 @@ pub enum SheetEntry {
     Event {
         key: OccurrenceKey,
         title: String,
+        /// The part of it on this day.
         when: When,
+        /// As it begins on its first day.
+        own: When,
         origin: Origin,
         /// Preparations not yet done.
         open: usize,
         /// Over at the moment of looking.
         past: bool,
+        /// Its calendar rests because the user is free.
+        paused: bool,
     },
     Free {
         from: NaiveTime,
@@ -42,24 +47,29 @@ pub fn day_sheet(
     preparations: &[Preparation],
 ) -> Vec<SheetEntry> {
     let today = now.date();
-    let mut of_day: Vec<&Occurrence> = occurrences.iter().filter(|o| o.day() == day).collect();
-    of_day.sort_by(|a, b| a.sort_key().cmp(&b.sort_key()));
-    let event = |o: &Occurrence| SheetEntry::Event {
+    let mut of_day: Vec<(When, &Occurrence)> = occurrences
+        .iter()
+        .filter_map(|o| Some((o.when_on(day)?, o)))
+        .collect();
+    of_day.sort_by(|a, b| (a.0, &a.1.title).cmp(&(b.0, &b.1.title)));
+    let event = |when: When, o: &Occurrence| SheetEntry::Event {
         key: o.key.clone(),
         title: o.title.clone(),
-        when: o.when,
+        when,
+        own: o.when,
         origin: o.origin.clone(),
         open: preparations
             .iter()
             .filter(|p| p.occurrence == o.key && !p.done)
             .count(),
         past: o.is_past(now),
+        paused: o.paused,
     };
 
     let mut entries: Vec<SheetEntry> = of_day
         .iter()
-        .filter(|o| o.when == When::AllDay)
-        .map(|o| event(o))
+        .filter(|(when, _)| *when == When::AllDay)
+        .map(|(when, o)| event(*when, o))
         .collect();
 
     // Free time counts from the frame's start, today from now; a past day has none.
@@ -81,17 +91,19 @@ pub fn day_sheet(
         }
     };
 
-    for o in of_day.iter().filter(|o| o.when != When::AllDay) {
-        let When::Timed { start, end } = o.when else {
+    for (when, o) in of_day {
+        let When::Timed { start, end } = when else {
             continue;
         };
         if !now_shown && start > now.time() {
             entries.push(SheetEntry::Now(now.time()));
             now_shown = true;
         }
-        free(&mut entries, cursor, start);
-        entries.push(event(o));
-        cursor = cursor.max(end);
+        if o.takes_time() {
+            free(&mut entries, cursor, start);
+            cursor = cursor.max(end);
+        }
+        entries.push(event(when, o));
     }
     if !now_shown {
         entries.push(SheetEntry::Now(now.time()));
@@ -122,6 +134,9 @@ mod tests {
                 end: to,
             },
             origin: Origin::Calendar("/cal/".into()),
+            ends: None,
+            absence: Default::default(),
+            paused: false,
         }
     }
 
@@ -149,6 +164,9 @@ mod tests {
                 title: "muell".into(),
                 when: When::AllDay,
                 origin: Origin::Calendar("/cal/".into()),
+                ends: None,
+                absence: Default::default(),
+                paused: false,
             },
             timed("markt", 19, t(11, 0), t(12, 30)),
             timed("kurz", 19, t(13, 0), t(13, 30)),

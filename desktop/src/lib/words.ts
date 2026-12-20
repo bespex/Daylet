@@ -306,7 +306,19 @@ export function below(a: Day["agenda"][number], today: string): string {
   else if (a.slot.start === a.slot.end) time = null;
   else time = `bis ${a.slot.end}`;
   const place = (a.place ?? "").split("\n")[0].trim();
-  return [time, place || null].filter(Boolean).join(" · ");
+  return [time, place || null, a.paused ? "pausiert, du hast frei" : null].filter(Boolean).join(" · ");
+}
+
+/** The days of an entry: "Mo 21. Dez – So 3. Jan", or the one day. */
+export function spanDays(s: { date: string; until: string }, today: string): string {
+  const first = dayAndMonth(s.date, today);
+  return s.until === s.date ? first : `${first} – ${dayAndMonth(s.until, today)}`;
+}
+
+/** What was said about an entry: "frei und weg", "frei", "weg", "weder frei noch weg". */
+export function absenceWords(free: boolean, away: boolean): string {
+  if (free && away) return "frei und weg";
+  return free ? "frei" : away ? "weg" : "weder frei noch weg";
 }
 
 // ---- the sheet of an event ----------------------------------------------------------------------

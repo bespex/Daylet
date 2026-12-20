@@ -1,7 +1,5 @@
 package eu.spex.daylet
 
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -9,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -18,17 +18,21 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
-import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -40,24 +44,27 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.layout.FirstBaseline
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
 import kotlin.math.roundToInt
 
 // ---- logo ---------------------------------------------------------------------------------------
@@ -301,6 +308,9 @@ object Icons {
     const val Horizon = "M3 17h18M12 5.500v2.500M5 9l1.700 1.700M19 9l-1.700 1.700M7.500 20.500h9"
     const val HorizonSun = "M7.500 17a4.500 4.500 0 0 1 9 0"
 
+    /** Away. */
+    const val Train = "M8 3h8a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-8a3 3 0 0 1-3-3v-8a3 3 0 0 1 3-3zM5 11h14M9 14h.010M15 14h.010M8 17l-2 4M16 17l2 4"
+
     /** The day that lives on the [Calendar]. */
     const val CalendarDay = "M13.800 14.600h1.400v1.400h-1.400z"
     const val Link = "M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"
@@ -398,6 +408,73 @@ fun SuggestionCard(s: Suggestion, onAccept: (List<Int>) -> Unit, onDismiss: () -
             Quiet("Ignorieren", "Vorschlag ignorieren", onDismiss)
             Spacer(Modifier.width(6.dp))
             Fill("Übernehmen", { onAccept(chosen.sorted()) }, enabled = chosen.isNotEmpty())
+        }
+    }
+}
+
+// ---- free and away ------------------------------------------------------------------------------
+
+/** The two questions about an entry, independent of each other; none chosen beforehand. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AbsenceToggles(free: Boolean, away: Boolean, modifier: Modifier = Modifier, onChange: (Boolean, Boolean) -> Unit) {
+    FlowRow(
+        modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        AbsenceToggle("Ich habe frei", free, { Text(SUN, fontSize = 15.sp, color = dl.ink) }) { onChange(it, away) }
+        AbsenceToggle("Ich bin weg", away, { LineIcon(Icons.Train, size = 17.dp, color = dl.ink) }) { onChange(free, it) }
+    }
+}
+
+/** A sun as a letter, not as an emoji. */
+const val SUN = "\u2600\uFE0E"
+
+@Composable
+private fun AbsenceToggle(text: String, on: Boolean, icon: @Composable () -> Unit, onToggle: (Boolean) -> Unit) {
+    val p = dl
+    Row(
+        Modifier
+            .heightIn(min = 40.dp)
+            .clip(CircleShape)
+            .background(if (on) lerp(p.bg, p.free, 0.16f) else p.bg)
+            .border(if (on) 1.5.dp else 1.dp, if (on) p.free else p.lineStrong, CircleShape)
+            .toggleable(on, role = Role.Checkbox, onValueChange = onToggle)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        icon()
+        Text(text, fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = p.ink, maxLines = 1)
+    }
+}
+
+/**
+ * Asks about one entry whether the user is free and whether they are away, also to change the answer
+ * later (app-beschreibung.md §2, *Frei und weg*). Choosing nothing is an answer as well.
+ */
+@Composable
+fun AbsenceCard(s: AbsenceSpan, today: String, onAnswer: (Boolean, Boolean) -> Unit) {
+    val p = dl
+    var free by remember(s) { mutableStateOf(s.free) }
+    var away by remember(s) { mutableStateOf(s.away) }
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(lerp(p.bg, p.free, 0.07f))
+            .border(1.dp, p.free.copy(alpha = 0.45f), shape)
+            .padding(start = 14.dp, end = 10.dp, top = 12.dp, bottom = 8.dp),
+    ) {
+        if (!s.answered) Text("Kurz gefragt", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = p.free)
+        Text(s.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = p.ink)
+        Text(Words.spanDays(s, today), fontSize = 14.sp, color = p.ink2)
+        AbsenceToggles(free, away, Modifier.padding(top = 8.dp)) { f, a -> free = f; away = a }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            val done = if (free || away) "Fertig" else "Nichts davon"
+            Quiet(done, done, { onAnswer(free, away) }, color = p.accentInk)
         }
     }
 }

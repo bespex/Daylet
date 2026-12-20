@@ -14,6 +14,7 @@
     rule: string | null;
     target: string | null;
     offerTaken: boolean;
+    said: { free: boolean; away: boolean };
   }
 </script>
 
@@ -30,9 +31,11 @@
   import { onMount, tick } from "svelte";
   import {
     addPreparation,
+    answerAbsence,
     changeTime,
     createEvent,
     deleteEvent,
+    getAbsence,
     getEvent,
     getEventPreparations,
     getNotifySettings,
@@ -80,6 +83,7 @@
     whichDay,
   } from "../words";
   import type { EventRef } from "./DayList.svelte";
+  import AbsenceToggles from "./AbsenceToggles.svelte";
   import MonthPicker from "./MonthPicker.svelte";
   import PlaceBar from "./PlaceBar.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
@@ -154,6 +158,21 @@
   let offer = $state<Offer | null>(null);
   let offerTaken = $state(false);
 
+  /** Free, away? For a whole day or longer: what was said, or for a new one what is chosen. */
+  let said = $state({ free: false, away: false });
+  let placeable = $state(false);
+
+  async function say(free: boolean, away: boolean): Promise<void> {
+    if (!ref) return;
+    try {
+      await answerAbsence(ref.uid, ref.date, { free, away });
+      said = { free, away };
+      onchanged();
+    } catch (e) {
+      problem = String(e);
+    }
+  }
+
   let card: HTMLElement;
 
   function empty(date: string): EventContent {
@@ -178,6 +197,8 @@
   const mayTime = $derived(mayDay || (own && !!detail?.seriesTimeFree));
   const t = $derived(next.time);
   const start = $derived(ref?.slot?.start ?? null);
+  /** A new event long enough to ask whether one is free or away. */
+  const asks = $derived(fresh && (t.allDay || t.minutes >= 24 * 60));
 
   onMount(() => {
     void open();
@@ -189,6 +210,9 @@
         detail = ref.calendar ? await getEvent(ref.calendar, ref.uid, ref.date, start) : null;
         content = detail ? detail.content : lite(ref);
         void loadPreps();
+        const a = await getAbsence(ref.uid, ref.date);
+        placeable = !!a;
+        if (a) said = { free: a.free, away: a.away };
       } else {
         const time = await newTime(newOn ?? today);
         content = { ...empty(time.first), time };
@@ -207,6 +231,7 @@
       rule = resume.rule;
       target = resume.target;
       offerTaken = resume.offerTaken;
+      if (fresh) said = resume.said;
       way = resume.step === "view" || resume.step === "new" ? [resume.step] : [way[0], resume.step];
     }
     loaded = true;
@@ -257,7 +282,7 @@
       lost
         ? {
             text: fresh ? "Termin nicht angelegt." : "Änderungen nicht gesichert.",
-            resume: { next: $state.snapshot(next), step, rule, target, offerTaken },
+            resume: { next: $state.snapshot(next), step, rule, target, offerTaken, said: $state.snapshot(said) },
           }
         : null,
     );
@@ -449,10 +474,14 @@
       if (!into) return go("where");
       const content = $state.snapshot(next);
       content.title = content.title.trim();
-      await createEvent(into.address, content, rule, offerTaken);
+      const uid = await createEvent(into.address, content, rule, offerTaken);
+      // the event exists by now: a failure here must not keep the sheet open, or it is made twice
+      let kept = true;
+      if (asks && (said.free || said.away))
+        await answerAbsence(uid, content.time.first, $state.snapshot(said)).catch(() => (kept = false));
       localStorage.setItem(LAST_TARGET, into.address);
       onshow(content.time.first);
-      ondone(`${content.title} angelegt`, undoEvent);
+      ondone(`${content.title} angelegt${kept ? "" : ", „frei“ und „weg“ nicht gesichert"}`, undoEvent);
     });
   }
 
@@ -582,7 +611,11 @@
   <div class="placing">
     {@render dayButton("first", t.first, "Tag")}
     {#if t.allDay}
-      {#if t.last !== t.first}<span class="dash">–</span>{@render dayButton("last", t.last, "Letzter Tag")}{/if}
+      {#if fresh || t.last !== t.first}<span class="dash">–</span>{@render dayButton(
+          "last",
+          t.last,
+          "Letzter Tag",
+        )}{/if}
       <span class="quiet-text">ganztägig</span>
     {:else}
       <span class="clock">
@@ -785,6 +818,11 @@
             <div>{detail.guests === 1 ? "1 Gast" : `${detail.guests} Gäste`}</div>
           </div>
         {/if}
+        {#if placeable}
+          <div class="marked absence">
+            <AbsenceToggles free={said.free} away={said.away} onchange={(f, a) => void say(f, a)} />
+          </div>
+        {/if}
         <hr />
         {#each preps as p (p.id)}
           <PrepRow title={p.title} done={p.done} box={34} ontoggle={() => toggle(p.id)} />
@@ -880,6 +918,11 @@
             Ganztägig
           </button>
         </div>
+        {#if asks}
+          <div class="marked absence">
+            <AbsenceToggles free={said.free} away={said.away} onchange={(free, away) => (said = { free, away })} />
+          </div>
+        {/if}
         {#if problem}<p class="problem">{problem}</p>{/if}
       </div>
       <div class="foot">

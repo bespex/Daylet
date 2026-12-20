@@ -111,7 +111,8 @@ pub struct SunDay {
 }
 
 /// Sunshine of `day`. All-day occurrences take no sunshine; occurrences of other days are
-/// ignored, so the caller may pass a whole week. When `day` is today and has appointments, the
+/// ignored, so the caller may pass a whole week. Neither does what the user has free or
+/// what rests meanwhile ([`Occurrence::takes_time`]). When `day` is today and has appointments, the
 /// sentence looks only at what is left of the frame, from the next quarter hour after `now`; the
 /// bar still shows the whole day.
 pub fn sun_day(
@@ -160,8 +161,8 @@ pub fn sun_day(
 fn busy_spans(day: NaiveDate, frame: DayFrame, occurrences: &[Occurrence]) -> Vec<Span> {
     let mut spans: Vec<Span> = occurrences
         .iter()
-        .filter(|o| o.day() == day)
-        .filter_map(|o| match o.when {
+        .filter(|o| o.takes_time())
+        .filter_map(|o| match o.when_on(day)? {
             When::AllDay => None,
             When::Timed { start, end } => {
                 // an end before the start runs past midnight
@@ -276,6 +277,9 @@ mod tests {
                 end: t(to.0, to.1),
             },
             origin: Default::default(),
+            ends: None,
+            absence: Default::default(),
+            paused: false,
         }
     }
 

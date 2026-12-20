@@ -57,8 +57,6 @@ pub struct Details {
     pub place: String,
     /// The user has declined the invitation: no reminder.
     pub declined: bool,
-    /// When it ends, if that is on a later day: the occurrence itself stops at midnight.
-    pub ends: Option<(NaiveDate, NaiveTime)>,
 }
 
 /// The details by occurrence; the time is part of the key, a series may come twice a day.
@@ -143,7 +141,7 @@ pub fn notices(
 ) -> Vec<Notice> {
     let none = Details::default();
     let mut all: BTreeMap<String, Notice> = BTreeMap::new();
-    for o in occurrences {
+    for o in occurrences.iter().filter(|o| !o.paused) {
         let Some(until) = end(o).filter(|&until| until > now) else {
             continue;
         };
@@ -282,6 +280,9 @@ mod tests {
                 end: at(day, to.0, to.1).time(),
             },
             origin: Origin::Calendar("c".into()),
+            ends: None,
+            absence: Default::default(),
+            paused: false,
         }
     }
 

@@ -281,5 +281,18 @@ object Words {
             else -> "bis ${a.slot.end}"
         },
         a.place.lineSequence().first().trim().ifEmpty { null },
+        if (a.paused) "pausiert, du hast frei" else null,
     ).joinToString(" · ")
+
+    /** The days of an entry: "Mo 21. Dez – So 3. Jan", or the one day. */
+    fun spanDays(s: AbsenceSpan, today: String): String =
+        if (s.until == s.date) dayAndMonth(s.date, today) else "${dayAndMonth(s.date, today)} – ${dayAndMonth(s.until, today)}"
+
+    /** What was said about an entry. */
+    fun absence(free: Boolean, away: Boolean): String = when {
+        free && away -> "frei und weg"
+        free -> "frei"
+        away -> "weg"
+        else -> "weder frei noch weg"
+    }
 }

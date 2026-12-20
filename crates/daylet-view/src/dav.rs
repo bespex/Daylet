@@ -589,15 +589,16 @@ pub fn events_from_ics(
             TimeOrDelta::Delta(d) => start + d,
         };
         let date = start.date();
-        if date < from || date > to {
-            continue;
-        }
         // all-day ends are exclusive: an event of one day ends the next morning
         let last = if all_day {
             end.date().pred_opt().unwrap_or(date).max(date)
         } else {
             end.date()
         };
+        // one that began earlier still counts while it lasts
+        if last < from || date > to {
+            continue;
+        }
         let text = |p: &ICalendarProperty| {
             comp.property(p)
                 .and_then(|s| s.values.first())

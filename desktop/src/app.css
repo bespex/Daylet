@@ -14,6 +14,8 @@
   --dl-glow: color-mix(in srgb, var(--sx-accent) 45%, transparent);
   --dl-band: color-mix(in srgb, #ffcf4a 22%, var(--sx-bg));
   --dl-veil: 0.12;
+  /* days off: the bracket in the week, apart from the gold of the sunshine */
+  --dl-free: #2f8079;
 }
 
 /* The sun on a dark ground ("auto" shows Venus there): busy blocks sink into the ground, the band
@@ -25,6 +27,7 @@
     --dl-glow: color-mix(in srgb, var(--sx-accent) 30%, transparent);
     --dl-band: color-mix(in srgb, var(--sx-accent) 11%, var(--sx-bg));
     --dl-veil: 0.2;
+    --dl-free: #6cc0b7;
   }
 }
 

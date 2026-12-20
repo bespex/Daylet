@@ -60,6 +60,9 @@ data class Palette(
     /** A sheet over the page: in the dark a little lighter, or its edge would be lost. */
     val sheet: Color get() = if (dark) panel else bg
 
+    /** Days off: the bracket in the week, apart from the gold of the sunshine (`--dl-free`). */
+    val free: Color get() = if (dark) Color(0xFF6CC0B7) else Color(0xFF2F8079)
+
     /** How much the grey of open shadow dims the bar. */
     val veil: Float get() = if (dark) 0.2f else 0.12f
 

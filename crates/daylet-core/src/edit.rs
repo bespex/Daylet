@@ -141,8 +141,8 @@ fn taken(
 ) -> Vec<(u32, u32, String)> {
     let mut list: Vec<_> = occurrences
         .iter()
-        .filter(|o| o.day() == day && Some(&o.key) != except)
-        .filter_map(|o| match o.when {
+        .filter(|o| o.takes_time() && Some(&o.key) != except)
+        .filter_map(|o| match o.when_on(day)? {
             When::AllDay => None,
             When::Timed { start, end } => {
                 let (s, e) = (minute(start), minute(end));
@@ -265,6 +265,9 @@ mod tests {
                 end: t(until.0, until.1),
             },
             origin: Default::default(),
+            ends: None,
+            absence: Default::default(),
+            paused: false,
         }
     }
 

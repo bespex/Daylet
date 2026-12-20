@@ -137,15 +137,29 @@ fun ConnectionsPage(model: DayletModel) {
         items(calendars, key = { it.address }) { c ->
             CalendarRow(c) { model.choose(c.address, !c.chosen) }
         }
+        if (calendars.isNotEmpty()) {
+            item {
+                Section("Pausieren, wenn ich frei habe", shared = true) {
+                    Body(
+                        "Termine mit Uhrzeit aus diesen Kalendern nehmen dann keine Sonne und erinnern nicht. " +
+                            "Sie bleiben blass stehen.",
+                        quiet = true,
+                    )
+                }
+            }
+            items(calendars.filter { it.chosen }, key = { "p" + it.address }) { c ->
+                CalendarRow(c, on = c.paused) { model.pause(c.address, !c.paused) }
+            }
+        }
     }
 }
 
-/** One calendar with its colour, name and account, and whether it counts. */
+/** One calendar with its colour, name and account, and whether it is chosen: to count, or to rest. */
 @Composable
-private fun CalendarRow(c: PhoneCalendar, onToggle: () -> Unit) {
+private fun CalendarRow(c: PhoneCalendar, on: Boolean = c.chosen, onToggle: () -> Unit) {
     val p = dl
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Check(c.chosen, c.name, onToggle = onToggle)
+        Check(on, c.name, onToggle = onToggle)
         Box(
             Modifier
                 .padding(end = 10.dp)

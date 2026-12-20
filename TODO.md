@@ -6,7 +6,7 @@
 <!-- Fragestellungen, offene Entscheidungen, notwendige Abklärungen -->
 - [ ] T14 Was fehlt Daylet, um die Kalender-App zu ersetzen?
   - Warum: Das ist seit 2026-12-18 das Ziel. Termine anlegen, ändern und löschen geht am Handy. Zu klären:
-    zu- und absagen, „dieser und alle folgenden“, Termine über mehrere Tage an jedem ihrer Tage.
+    zu- und absagen, „dieser und alle folgenden“.
   - Siehe: I2, benutzerfuehrung.md, termine-bearbeiten.md, app-beschreibung.md §1, umsetzung.md#33-daylets-eigene-daten-im-kalender
 
 - [ ] T34 Zeigen andere Kalender-Apps die Termine des Desktops zur richtigen Zeit?

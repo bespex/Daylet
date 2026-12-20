@@ -24,6 +24,9 @@ fn occ(uid: &str, day: u32, title: &str, when: When) -> Occurrence {
         title: title.into(),
         when,
         origin: Default::default(),
+        ends: None,
+        absence: Default::default(),
+        paused: false,
     }
 }
 

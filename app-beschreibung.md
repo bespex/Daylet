@@ -59,9 +59,33 @@ Monat, um einen beliebigen Tag zu wählen ([benutzerfuehrung.md](benutzerfuehrun
   Sonne wird als Gefühl beschrieben, nicht in Stunden gemessen, und nicht als Lücke, die gefüllt
   werden soll.
 
+### Frei und weg
+
+Urlaub, Reise oder Schulferien stehen als ganztägige oder mehrtägige Einträge im Kalender. „Urlaub“
+sagt dabei weder, ob man frei hat, noch, ob man weg ist. Daylet rät nicht, es fragt beides getrennt:
+**Ich habe frei** und **Ich bin weg**. Beides, eins oder keins davon kann stimmen (Urlaubsreise, Urlaub
+zu Hause, Dienstreise, Schulferien).
+
+- Die Frage kommt als Karte oben in der Liste, ab zwei Wochen vor dem Beginn, ohne Vorauswahl; sie geht
+  dem Vorschlag vor. Gefragt wird bei Einträgen über mehrere Tage (mit Uhrzeit: ab 24 Stunden) und bei
+  einzelnen ganzen Tagen, deren Titel nach Urlaub klingt. Der Titel entscheidet nur, ob Daylet fragt,
+  nie die Antwort.
+- Die Antwort gilt **nur für diesen einen Eintrag**, nicht für andere mit demselben Titel. Solange sie
+  fehlt, bleibt alles wie ohne sie.
+- **Frei:** Unter den freien Tagen liegt in der Wochenleiste eine Klammer in Petrol (`--dl-free`), über
+  das Wochenende und den Wochenwechsel hinweg. Der Eintrag nimmt keine Sonne, auch wenn er Uhrzeiten hat.
+- **Weg:** Was in eine Reise fällt und Vorbereitungen hat, steht ab drei Tagen vor der Abfahrt unter
+  *Voraus*, mit dem Hinweis „während du weg bist“. Daylet formuliert die Vorbereitung nicht um.
+- Ändern lässt sich die Antwort an der Marke unter dem Sonnenbalken („Verreist · Frei“) und im Blatt des
+  Termins. Beim Anlegen erscheinen die beiden Fragen nur bei ganztägigen und langen Terminen.
+- **Kalender pausieren:** Welche Termine Arbeit sind, weiß Daylet nicht. Je Kalender gibt es den Schalter
+  *Pausieren, wenn ich frei habe*. Termine mit Uhrzeit aus diesen Kalendern sind dann blass und
+  durchgestrichen, nehmen keine Sonne und erinnern nicht.
+
 ### Heute
 
-- Die Termine des Tages als ruhige Liste (Uhrzeit, Titel); vergangene sind blasser.
+- Die Termine des Tages als ruhige Liste (Uhrzeit, Titel); vergangene sind blasser. Mehrtägige stehen an
+  jedem ihrer Tage.
 - Darunter die Vorbereitungen, die heute dran sind: je eine Zeile mit Haken, dahinter klein, zu
   welchem Ereignis sie gehört.
 - Ohne Vorbereitungen: *„Keine Vorbereitungen für heute.“* Mehr nicht.
@@ -233,6 +257,7 @@ hier**.
 |---|---|---|---|
 | **Verbindungen** | Konto | Desktop: CalDAV/CardDAV-Konto (Adresse oder Anbieter, Anmeldung). Android: Hinweis, dass Kalender und Kontakte vom Handy kommen (DAVx⁵), dazu die eigene Verbindung zur Daylet-Liste. Zugangsdaten liegen im Schlüsselbund bzw. Keystore. | nur hier |
 | | Kalender, die zählen | Ein Schalter je Kalender, dazu „Geburtstage aus Kontakten“. Was zählt, bekommt Vorschläge und nimmt Sonne. Ganztägige Termine nehmen nie Sonne. | alle Geräte |
+| | Pausieren, wenn ich frei habe | Ein Schalter je Kalender, ab Werk aus (§2, *Frei und weg*). | alle Geräte |
 | **Einstellungen** | Darstellung und Start | Hell oder Dunkel; am Desktop *Beim Anmelden starten*. | nur hier |
 | | Benachrichtigungen | An oder aus, Ton und Sperrbildschirm (Systemeinstellung), Testmeldung. | nur hier |
 | | Erinnerungen | Wann Daylet an Termine, ganztägige Termine und Geburtstage erinnert. | alle Geräte |

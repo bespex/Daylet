@@ -2,6 +2,7 @@
 // browser preview (`npm run dev`) the mock answers, so the view runs without Tauri.
 
 import type {
+  AbsenceSpan,
   Calendars,
   Connection,
   Provider,
@@ -188,6 +189,27 @@ export function getEvent(
   return inTauri
     ? call<EventDetail | null>("event", { calendar, uid, date, start })
     : Promise.resolve(mock.event(calendar, uid, date, start));
+}
+
+/** What was said about an entry (free, away); null if it is no whole day or longer. */
+export function getAbsence(uid: string, date: string): Promise<AbsenceSpan | null> {
+  return inTauri ? call<AbsenceSpan | null>("absence", { uid, date }) : Promise.resolve(mock.absence(uid));
+}
+
+/** Say whether the user is free and away during an entry; null takes the answer back. */
+export function answerAbsence(
+  uid: string,
+  date: string,
+  answer: { free: boolean; away: boolean } | null,
+): Promise<void> {
+  return inTauri
+    ? call("answer_absence", { uid, date, answered: !!answer, free: !!answer?.free, away: !!answer?.away })
+    : Promise.resolve(mock.answerAbsence(uid, answer));
+}
+
+/** Let a calendar rest while the user is free, or not. */
+export function pauseCalendar(address: string, paused: boolean): Promise<void> {
+  return inTauri ? call("pause_calendar", { address, paused }) : Promise.resolve(mock.pauseCalendar(address, paused));
 }
 
 /** The preparations of an occurrence, open and done. */

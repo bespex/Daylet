@@ -1,11 +1,5 @@
 package eu.spex.daylet
 
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.animation.animateColorAsState
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
@@ -15,17 +9,18 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.border
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -35,22 +30,22 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.isImeVisible
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -58,6 +53,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -68,45 +64,55 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
-import kotlinx.coroutines.delay
 import java.time.LocalTime
+import kotlinx.coroutines.delay
 
 private val TITLES = mapOf(
     Page.Outlook to "Ausblick",
@@ -465,9 +471,51 @@ private fun SunBand(model: DayletModel, day: Day, week: Boolean, nowMinutes: Int
                     }
                 }
             }
+            AbsenceMark(model, day)
         }
         Handle(week) { model.page = if (it) Page.Week else Page.Day }
         HorizontalDivider(color = p.line)
+    }
+}
+
+/**
+ * What was said about the entries of the day, or that nothing was said yet (unless the card in the
+ * list asks just that). A tap opens the cards to change it.
+ */
+@Composable
+private fun AbsenceMark(model: DayletModel, day: Day) {
+    val p = dl
+    val away = day.spans.any { it.away }
+    val free = day.spans.any { it.free }
+    val open = day.spans.any { !it.answered && !(it.uid == day.question?.uid && it.date == day.question.date) }
+    if (!away && !free && !open) return
+    var placing by remember(day.date) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier
+                .heightIn(min = 32.dp)
+                .clip(CircleShape)
+                .background(p.bg)
+                .border(1.dp, if (away || free) p.free else p.lineStrong, CircleShape)
+                .clickable(role = Role.Button, onClickLabel = "Frei oder weg ändern") { placing = !placing }
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            if (away) {
+                LineIcon(Icons.Train, size = 15.dp, color = p.ink)
+                Text("Verreist", fontSize = 13.sp, color = p.ink)
+            }
+            if (away && free) Text("·", fontSize = 13.sp, color = p.ink)
+            if (free) Text("$SUN Frei", fontSize = 13.sp, color = p.ink)
+            if (!away && !free) Text("Einordnen", fontSize = 13.sp, color = p.ink2)
+        }
+        if (placing) {
+            for (s in day.spans) AbsenceCard(s, day.today) { f, a ->
+                placing = false
+                model.answer(s, f, a)
+            }
+        }
     }
 }
 
@@ -492,6 +540,24 @@ private fun WeekSlide(day: Day, modifier: Modifier = Modifier, content: @Composa
     ) { shown -> content(shown) }
 }
 
+/** The bracket under days off, open upwards; it runs on into the neighbouring days. */
+private fun DrawScope.bracket(color: Color, begins: Boolean, ends: Boolean) {
+    val r = 6.dp.toPx()
+    val y = size.height - 2.dp.toPx()
+    val left = if (begins) size.width * 0.12f else 0f
+    val right = if (ends) size.width * 0.88f else size.width
+    val path = Path()
+    if (begins) {
+        path.moveTo(left, y - r)
+        path.quadraticTo(left, y, left + r, y)
+    } else path.moveTo(left, y)
+    if (ends) {
+        path.lineTo(right - r, y)
+        path.quadraticTo(right, y, right, y - r)
+    } else path.lineTo(right, y)
+    drawPath(path, color, style = Stroke(2.dp.toPx()))
+}
+
 /** One day in the strip: weekday, number, a sun line as long as the free time, a dot for shadow. */
 @Composable
 private fun WeekStripDay(d: WeekDay, day: Day, modifier: Modifier, onClick: () -> Unit) {
@@ -501,10 +567,14 @@ private fun WeekStripDay(d: WeekDay, day: Day, modifier: Modifier, onClick: () -
     val isToday = d.date == day.today
     Column(
         modifier
+            .drawWithContent {
+                drawContent()
+                if (d.free) bracket(p.free, d.freeBegins, d.freeEnds)
+            }
             .clip(RoundedCornerShape(10.dp))
             .background(if (selected) p.bg else androidx.compose.ui.graphics.Color.Transparent)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(top = 6.dp, bottom = 6.dp),
+            .padding(top = 6.dp, bottom = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(Words.weekdayMarked(d.date), fontSize = 12.sp, color = if (isToday || Dates.weekend(d.date)) p.accentInk else if (past) p.ink3 else p.ink2)
@@ -636,7 +706,7 @@ private fun SheetEvent(e: SheetEntry.Event) {
         else -> p.lineStrong
     }
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 2.dp).height(IntrinsicSize.Min).alpha(if (e.past) 0.5f else 1f),
+        Modifier.fillMaxWidth().padding(vertical = 2.dp).height(IntrinsicSize.Min).alpha(if (e.past || e.paused) 0.5f else 1f),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(3.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(stroke))
@@ -649,6 +719,7 @@ private fun SheetEvent(e: SheetEntry.Event) {
         Text(
             e.title,
             fontSize = 14.sp,
+            textDecoration = if (e.paused) TextDecoration.LineThrough else null,
             color = p.ink,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -690,7 +761,7 @@ private fun DayList(model: DayletModel, day: Day) {
     LaunchedEffect(model.focus, day.date, focused >= 0) {
         if (focused < 0) return@LaunchedEffect
         // before it: the cards, if any
-        val row = listOf(noAccess, day.suggestion != null).count { it } + focused
+        val row = listOf(noAccess, day.question != null || day.suggestion != null).count { it } + focused
         val seen = list.layoutInfo.let { l -> l.visibleItemsInfo.any { it.index == row && it.offset + it.size <= l.viewportEndOffset } }
         if (!seen) list.animateScrollToItem(row)
         delay(4_000)
@@ -709,7 +780,15 @@ private fun DayList(model: DayletModel, day: Day) {
                 Box(Modifier.padding(end = 10.dp, bottom = 12.dp)) { AccessCard() }
             }
         }
-        day.suggestion?.let { s ->
+        val question = day.question
+        if (question != null) {
+            item(key = "question") {
+                Box(Modifier.padding(end = 10.dp, bottom = 8.dp)) {
+                    AbsenceCard(question, day.today) { free, away -> model.answer(question, free, away) }
+                }
+            }
+        }
+        day.suggestion?.takeIf { question == null }?.let { s ->
             item(key = "suggestion") {
                 Box(Modifier.padding(end = 10.dp, bottom = 8.dp)) {
                     SuggestionCard(s, onAccept = { model.accept(s, it) }, onDismiss = { model.dismiss(s) })
@@ -779,15 +858,18 @@ private fun AgendaRow(model: DayletModel, day: Day, a: AgendaEntry) {
                 drawRoundRect(mark, Offset(-r, 0f), Size(size.width + r, size.height), CornerRadius(r, r))
             }
             .clickable(enabled = model.usesPhone, role = Role.Button, onClickLabel = "Termin ansehen") {
-                model.openEvent(a.calendar, a.uid, day.date, a.slot, a.title)
+                model.openEvent(a.calendar, a.uid, a.date, a.own, a.title)
             }
             .heightIn(min = 44.dp)
             .padding(vertical = 9.dp)
-            .alpha(if (a.past) 0.5f else 1f),
+            .alpha(if (a.past || a.paused) 0.5f else 1f),
     ) {
         Text(a.slot?.start.orEmpty(), fontSize = 16.sp, color = p.ink, maxLines = 1, softWrap = false, modifier = Modifier.width(TIME).alignByBaseline())
         Column(Modifier.weight(1f).alignByBaseline()) {
-            Text(a.title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = p.ink)
+            Text(
+                a.title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = p.ink,
+                textDecoration = if (a.paused) TextDecoration.LineThrough else null,
+            )
             val below = Words.below(a, day.today)
             if (below.isNotEmpty()) Text(below, fontSize = 13.sp, lineHeight = 18.sp, color = p.ink3, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
@@ -812,7 +894,10 @@ private fun AheadCard(model: DayletModel, day: Day, g: AheadGroup, viewedName: S
                 "${Words.weekday(g.date)} ${Words.dayOfMonth(g.date)}.",
                 fontSize = 16.sp, color = p.ink, maxLines = 1, softWrap = false, modifier = Modifier.width(TIME).alignByBaseline(),
             )
-            Text(g.title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = p.ink, modifier = Modifier.weight(1f).alignByBaseline())
+            Column(Modifier.weight(1f).alignByBaseline()) {
+                Text(g.title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = p.ink)
+                if (g.away) Text("während du weg bist", fontSize = 13.sp, color = p.ink3)
+            }
         }
         Column(Modifier.padding(start = TIME)) {
             for (prep in g.preparations) {

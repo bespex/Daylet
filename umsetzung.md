@@ -165,6 +165,7 @@ anlegt, ändert oder löscht (am Handy, [benutzerfuehrung.md](benutzerfuehrung.m
 | Eigene Typen (mit Vorlauf je Vorbereitung) | beide Geräte | je Typ eine `VTODO` in der Liste „Daylet · Typen“, Inhalt im Daylet-Block (`"kind":"type"`) |
 | Gemeinsame Einstellungen (welche Kalender zählen, Tagesrahmen für die Sonne, allgemeine Erinnerungen) | beide Geräte | eine `VTODO` „Einstellungen“ in „Daylet · Typen“ (`"kind":"settings"`) |
 | Ignorierte Vorschläge | beide Geräte | je Vorschlag eine kleine `VTODO` in „Daylet · Typen“ (`"kind":"dismissed"`), räumt sich nach dem Ereignis weg |
+| Frei und weg | beide Geräte | je beantwortetem Eintrag eine kleine `VTODO` in „Daylet · Typen“ (`"kind":"absence"`, `until` ist der letzte Tag), räumt sich nach diesem Tag weg. Pausierende Kalender stehen in den Einstellungen (`paused`) |
 | Erinnern an oder aus, schon Gemeldetes | nur dieses Gerät | lokaler Speicher (`meta`) |
 | Aussehen, Popover-Position, Autostart, Typ-Katalog aktuell halten | nur dieses Gerät | lokale Datei wie bei Tasqlet (`settings.json`) |
 

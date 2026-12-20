@@ -67,6 +67,9 @@ pub fn with_birthdays(
         title: format!("{} hat Geburtstag", b.name.trim()),
         when: When::AllDay,
         origin: Origin::Contacts,
+        ends: None,
+        absence: Default::default(),
+        paused: false,
     }));
     all.sort_by(|a, b| a.sort_key().cmp(&b.sort_key()));
     all
@@ -95,6 +98,9 @@ mod tests {
             title: title.into(),
             when: When::AllDay,
             origin: Origin::Calendar("/cal/geburtstage/".into()),
+            ends: None,
+            absence: Default::default(),
+            paused: false,
         }
     }
 

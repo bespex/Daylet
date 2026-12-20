@@ -9,11 +9,12 @@
 //! ([`Data::example`], the browser preview and tests). The rules are in `daylet-core`; this crate
 //! only assembles and translates.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Mutex;
 
 use chrono::{Days, NaiveDate, NaiveDateTime, NaiveTime, Timelike};
+use daylet_core::absence::is_free;
 use daylet_core::{
     AheadHint, Cue, EventType, Lead, Occurrence, OccurrenceKey, Origin, PartOfDay, Phrase,
     Preparation, Reason, SheetEntry, TypePreparation, When, accept, day_sheet, day_view,
@@ -22,6 +23,7 @@ use daylet_core::{
 use daylet_store::{Kind, Record, Settings, Store, dismissed_id};
 use serde::{Deserialize, Serialize};
 
+pub mod absence;
 pub mod dav;
 pub mod edit;
 pub mod ics;
@@ -30,6 +32,9 @@ pub mod place;
 pub mod providers;
 pub mod server;
 pub mod source;
+
+use absence::SpanDto;
+pub use daylet_core::Absence;
 
 use source::{SourceCalendar, SourceData};
 
@@ -71,6 +76,8 @@ struct State {
     types: Vec<EventType>,
     catalog: Vec<EventType>,
     dismissed: HashSet<OccurrenceKey>,
+    /// What the user said about entries: free, away.
+    answers: HashMap<OccurrenceKey, Absence>,
     /// Where changes go at once; `None` keeps them in memory only.
     store: Option<Store>,
 }
@@ -92,6 +99,8 @@ impl State {
         self.occurrences = self
             .source
             .occurrences(&self.settings.calendars, self.settings.hide_birthdays);
+        self.mark();
+        self.prolong_answers();
     }
 
     fn save(&self, record: Record) -> Result<(), String> {
@@ -151,6 +160,9 @@ impl Data {
             } else {
                 Origin::Calendar("example/privat".into())
             },
+            ends: None,
+            absence: Default::default(),
+            paused: false,
         };
         let timed = |h, m, eh, em| When::Timed {
             start: t(h, m),
@@ -289,6 +301,7 @@ impl Data {
                 types,
                 catalog,
                 dismissed: HashSet::new(),
+                answers: HashMap::new(),
                 store: None,
             }),
         }
@@ -330,6 +343,13 @@ impl Data {
                 Record::Type(t) => st.types.push(t),
                 Record::Dismissed(k) => {
                     st.dismissed.insert(k);
+                }
+                Record::Absence {
+                    occurrence,
+                    absence,
+                    ..
+                } => {
+                    st.answers.insert(occurrence, absence);
                 }
                 Record::Settings(s) => st.settings = s,
             }
@@ -461,6 +481,7 @@ impl Data {
                 .iter()
                 .map(|c| CalendarDto {
                     chosen: chosen.is_empty() || chosen.contains(&c.address),
+                    paused: st.settings.paused.contains(&c.address),
                     calendar: c.clone(),
                 })
                 .collect(),
@@ -691,10 +712,14 @@ impl Data {
             .filter_map(|i| week_start.checked_add_days(Days::new(i)))
             .map(|d| {
                 let v = day_view(d, now, occurrences, preps);
+                let free = |d: Option<NaiveDate>| d.is_some_and(|d| is_free(d, occurrences));
                 WeekDayDto {
+                    free: free(Some(d)),
+                    free_begins: free(Some(d)) && !free(d.pred_opt()),
+                    free_ends: free(Some(d)) && !free(d.succ_opt()),
                     entries: day_sheet(d, now, frame, occurrences, preps)
                         .into_iter()
-                        .map(|e| SheetDto::of(e, &st.source.calendars))
+                        .map(|e| SheetDto::of(e, d, &st.source.calendars))
                         .collect(),
                     date: d.to_string(),
                     sun: SunDto::of(&sun_day(d, frame, now, occurrences)),
@@ -704,6 +729,7 @@ impl Data {
                         .iter()
                         .map(|a| match a.when {
                             When::AllDay => a.title.clone(),
+                            When::Timed { .. } if a.occurrence.day < d => a.title.clone(),
                             When::Timed { start, .. } => format!("{} {}", hhmm(start), a.title),
                         })
                         .collect(),
@@ -721,16 +747,19 @@ impl Data {
                 .iter()
                 .map(|a| AgendaDto {
                     uid: a.occurrence.uid.clone(),
+                    date: a.occurrence.day.to_string(),
+                    own: SlotDto::of(a.own),
+                    paused: a.paused,
                     calendar: calendar_of(&a.origin),
                     title: a.title.clone(),
-                    slot: SlotDto::of(a.when),
+                    slot: SlotDto::on(day, a.occurrence.day, a.when),
                     place: details
-                        .get(&(a.occurrence.clone(), a.when))
+                        .get(&(a.occurrence.clone(), a.own))
                         .map(|d| d.place.clone())
                         .unwrap_or_default(),
-                    later: details
-                        .get(&(a.occurrence.clone(), a.when))
-                        .and_then(|d| d.ends)
+                    later: a
+                        .ends
+                        .filter(|(last, _)| *last > day)
                         .map(|(date, at)| LaterDto {
                             date: date.to_string(),
                             time: hhmm(at),
@@ -764,6 +793,7 @@ impl Data {
                         .iter()
                         .find(|o| o.key == g.occurrence)
                         .is_some_and(|o| offers_type(o, preps, &st.types)),
+                    away: g.away,
                     title: g.title.clone(),
                     date: g.occurrence.day.to_string(),
                     slot: SlotDto::of(g.when),
@@ -782,6 +812,8 @@ impl Data {
                 .collect(),
             open: view.open_count(),
             sun: SunDto::of(&sun),
+            question: st.question(now, &details),
+            spans: st.spans(day, now.date()),
             suggestion,
         }
     }
@@ -823,6 +855,10 @@ pub struct DayDto {
     /// Open preparations under *Heute*.
     pub open: usize,
     pub sun: SunDto,
+    /// The entry to ask about (free, away?), if any; it comes before the suggestion.
+    pub question: Option<SpanDto>,
+    /// The entries of this day that can be placed, with what was said about them.
+    pub spans: Vec<SpanDto>,
     /// The one suggestion card, if any (from today on).
     pub suggestion: Option<SuggestionDto>,
 }
@@ -831,6 +867,10 @@ pub struct DayDto {
 #[serde(rename_all = "camelCase")]
 pub struct WeekDayDto {
     pub date: String,
+    /// The user has this day off; the bracket under such days begins and ends here.
+    pub free: bool,
+    pub free_begins: bool,
+    pub free_ends: bool,
     pub sun: SunDto,
     pub open: usize,
     /// The day's appointments as one line each (`10:00 Projekt-Sync`), for the tooltip.
@@ -845,8 +885,12 @@ pub struct WeekDayDto {
 pub enum SheetDto {
     Event {
         uid: String,
+        /// The day it begins.
+        date: String,
         title: String,
         slot: Option<SlotDto>,
+        /// Its times on the day it begins: they name the occurrence.
+        own: Option<SlotDto>,
         /// Address of its calendar; `null` for a birthday from the contacts.
         calendar: Option<String>,
         /// The colour of its calendar as `#rrggbb`, if known.
@@ -854,6 +898,8 @@ pub enum SheetDto {
         birthday: bool,
         open: usize,
         past: bool,
+        /// Its calendar rests because the user is free.
+        paused: bool,
     },
     /// `HH:MM` to `HH:MM`.
     Free {
@@ -866,19 +912,23 @@ pub enum SheetDto {
 }
 
 impl SheetDto {
-    fn of(entry: SheetEntry, calendars: &[SourceCalendar]) -> Self {
+    fn of(entry: SheetEntry, day: NaiveDate, calendars: &[SourceCalendar]) -> Self {
         match entry {
             SheetEntry::Event {
                 key,
                 title,
                 when,
+                own,
                 origin,
                 open,
                 past,
+                paused,
             } => Self::Event {
+                date: key.day.to_string(),
                 uid: key.uid,
                 title,
-                slot: SlotDto::of(when),
+                slot: SlotDto::on(day, key.day, when),
+                own: SlotDto::of(own),
                 calendar: match &origin {
                     Origin::Calendar(address) => Some(address.clone()),
                     Origin::Contacts => None,
@@ -894,6 +944,7 @@ impl SheetDto {
                 birthday: origin == Origin::Contacts,
                 open,
                 past,
+                paused,
             },
             SheetEntry::Free { from, until } => Self::Free {
                 from: hhmm(from),
@@ -921,11 +972,21 @@ impl SlotDto {
             }),
         }
     }
+
+    /// The part on `day` of an event that begins on `first`; a whole day in its middle is all day.
+    fn on(day: NaiveDate, first: NaiveDate, part: When) -> Option<Self> {
+        Self::of(part).filter(|s| day == first || s.start != "00:00" || s.end != "23:59")
+    }
 }
 
 #[derive(Serialize)]
 pub struct AgendaDto {
     pub uid: String,
+    /// The day it begins, and its times there: they name the occurrence.
+    pub date: String,
+    pub own: Option<SlotDto>,
+    /// Its calendar rests because the user is free.
+    pub paused: bool,
     /// Address of its calendar; `null` for a birthday from the contacts.
     pub calendar: Option<String>,
     pub title: String,
@@ -963,6 +1024,8 @@ pub struct AheadDto {
     pub calendar: Option<String>,
     /// Ask in passing whether to remember this event as a type.
     pub learn: bool,
+    /// The user is away then.
+    pub away: bool,
     pub title: String,
     pub date: String,
     pub slot: Option<SlotDto>,
@@ -1036,6 +1099,8 @@ pub struct CalendarDto {
     #[serde(flatten)]
     pub calendar: SourceCalendar,
     pub chosen: bool,
+    /// It rests while the user is free.
+    pub paused: bool,
 }
 
 fn lead_name(lead: Lead) -> &'static str {

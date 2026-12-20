@@ -1,5 +1,7 @@
 use chrono::{Days, NaiveDate, NaiveDateTime, NaiveTime};
 
+use crate::Absence;
+
 /// How long before its event a preparation becomes due (`app-beschreibung.md` §2).
 ///
 /// Deliberately only four steps; there is no free choice of days.
@@ -102,25 +104,111 @@ impl Default for Origin {
 
 /// One concrete occurrence of an event, recurrences already resolved by the event source.
 ///
-/// Events spanning several days are not modelled yet.
+/// One that runs over several days has the day it begins as its day.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Occurrence {
     pub key: OccurrenceKey,
     pub title: String,
+    /// On its first day.
     pub when: When,
     pub origin: Origin,
+    /// When it ends, if that is on a later day; on the first day it then runs until midnight.
+    pub ends: Option<(NaiveDate, NaiveTime)>,
+    /// What the user said about it ([`crate::absence`]).
+    pub absence: Absence,
+    /// Its calendar rests because the user is free.
+    pub paused: bool,
+}
+
+/// The last minute of a day.
+fn day_end() -> NaiveTime {
+    NaiveTime::from_hms_opt(23, 59, 0).unwrap_or(NaiveTime::MIN)
 }
 
 impl Occurrence {
+    /// An occurrence of one day, as a calendar gives it.
+    pub fn new(key: OccurrenceKey, title: impl Into<String>, when: When, origin: Origin) -> Self {
+        Self {
+            key,
+            title: title.into(),
+            when,
+            origin,
+            ends: None,
+            absence: Absence::default(),
+            paused: false,
+        }
+    }
+
     pub fn day(&self) -> NaiveDate {
         self.key.day
+    }
+
+    /// The last day it touches; one that ends at midnight does not touch the next day.
+    pub fn last_day(&self) -> NaiveDate {
+        match (self.ends, self.when) {
+            (Some((day, at)), When::Timed { .. }) if at == NaiveTime::MIN => {
+                day.pred_opt().unwrap_or(day).max(self.day())
+            }
+            (Some((day, _)), _) => day.max(self.day()),
+            (None, _) => self.day(),
+        }
+    }
+
+    pub fn covers(&self, day: NaiveDate) -> bool {
+        (self.day()..=self.last_day()).contains(&day)
+    }
+
+    /// The part of it that lies on `day`, if any.
+    pub fn when_on(&self, day: NaiveDate) -> Option<When> {
+        if !self.covers(day) {
+            return None;
+        }
+        Some(match (self.when, self.ends) {
+            (When::Timed { .. }, Some((last, at))) if day > self.day() => When::Timed {
+                start: NaiveTime::MIN,
+                end: if day == last { at } else { day_end() },
+            },
+            (when, _) => when,
+        })
+    }
+
+    pub fn starts_at(&self) -> NaiveDateTime {
+        self.day().and_time(match self.when {
+            When::AllDay => NaiveTime::MIN,
+            When::Timed { start, .. } => start,
+        })
+    }
+
+    /// The end, for all-day occurrences the midnight after the last day.
+    pub fn ends_at(&self) -> NaiveDateTime {
+        match (self.when, self.ends) {
+            (When::AllDay, _) => {
+                let last = self.last_day();
+                last.succ_opt().unwrap_or(last).and_time(NaiveTime::MIN)
+            }
+            (When::Timed { .. }, Some((day, at))) => day.and_time(at),
+            (When::Timed { end, .. }, None) => self.day().and_time(end),
+        }
+    }
+
+    /// Several whole days, or with times a day and night or more: a stay, not a late evening.
+    pub fn is_long(&self) -> bool {
+        match self.when {
+            When::AllDay => self.last_day() > self.day(),
+            When::Timed { .. } => (self.ends_at() - self.starts_at()).num_hours() >= 24,
+        }
+    }
+
+    /// Whether it takes sunshine at its times.
+    pub fn takes_time(&self) -> bool {
+        !self.paused && !self.absence.free
     }
 
     /// Whether the occurrence is over at `now`. All-day entries are over once their day is.
     pub fn is_past(&self, now: NaiveDateTime) -> bool {
         match self.when {
-            When::AllDay => self.day() < now.date(),
-            When::Timed { end, .. } => self.day().and_time(end) <= now,
+            When::AllDay => self.last_day() < now.date(),
+            When::Timed { .. } => self.ends_at() <= now,
         }
     }
 

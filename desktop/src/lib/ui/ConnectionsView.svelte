@@ -10,6 +10,7 @@
     disconnect,
     findProvider,
     getCalendars,
+    pauseCalendar,
     getProviders,
     openProviderLink,
     onEventsChanged,
@@ -122,6 +123,11 @@
       return;
     }
     await chooseCalendar(address, chosen);
+    await load();
+  }
+
+  async function pause(address: string, paused: boolean): Promise<void> {
+    await pauseCalendar(address, paused);
     await load();
   }
 
@@ -290,6 +296,21 @@
       </label>
     {/if}
   </section>
+  {#if calendars.calendars.length}
+    <section>
+      <h2 class="zone"><span>Pausieren, wenn ich frei habe</span><span class="scope shared">alle Geräte</span></h2>
+      <p class="quiet">
+        Termine mit Uhrzeit aus diesen Kalendern nehmen dann keine Sonne und erinnern nicht. Sie bleiben blass stehen.
+      </p>
+      {#each calendars.calendars.filter((c) => c.chosen) as c (c.address)}
+        <label class="choice">
+          <input type="checkbox" checked={c.paused} onchange={(e) => void pause(c.address, e.currentTarget.checked)} />
+          <i style:background={argb(c.color) ?? "var(--sx-ink-3)"}></i>
+          <span>{c.name}</span>
+        </label>
+      {/each}
+    </section>
+  {/if}
 {/if}
 
 <style>

@@ -7,6 +7,7 @@
 //! ([`sheet`]), what the event sources deliver ([`sources`]) the reminders ([`notify`])
 //! and editing an event's time ([`edit`]). Search follows.
 
+pub mod absence;
 pub mod day;
 pub mod edit;
 mod model;
@@ -18,6 +19,7 @@ pub mod sources;
 pub mod sun;
 pub mod types;
 
+pub use absence::{Absence, question, spans};
 pub use day::{AgendaEntry, AheadEntry, AheadGroup, AheadHint, DayView, DueEntry, day_view};
 pub use edit::{Change, Draft, Repeat, Room, Taken, new_draft, repeat, room};
 pub use model::{Lead, Occurrence, OccurrenceKey, Origin, Preparation, When};

@@ -71,6 +71,10 @@ data class WeekDay(
     val sun: Sun,
     val open: Int,
     val agenda: List<String>,
+    /** A day off; the bracket under such days begins and ends here. */
+    val free: Boolean = false,
+    val freeBegins: Boolean = false,
+    val freeEnds: Boolean = false,
     /** The day in the week list: appointments, free stretches, today the line for now. */
     val entries: List<SheetEntry> = emptyList(),
 )
@@ -87,6 +91,8 @@ sealed interface SheetEntry {
         val birthday: Boolean = false,
         val open: Int = 0,
         val past: Boolean = false,
+        /** Its calendar rests because the user is free. */
+        val paused: Boolean = false,
     ) : SheetEntry
 
     @Serializable @SerialName("free") data class Free(val from: String, val until: String) : SheetEntry
@@ -94,7 +100,33 @@ sealed interface SheetEntry {
 }
 
 @Serializable
-data class AgendaEntry(val uid: String = "", val calendar: String? = null, val title: String, val slot: Slot? = null, val place: String = "", val later: Later? = null, val past: Boolean)
+data class AgendaEntry(
+    val uid: String = "",
+    /** The day it begins and its times there: they name the occurrence. */
+    val date: String,
+    val own: Slot? = null,
+    val calendar: String? = null,
+    val title: String,
+    /** The part of it on this day. */
+    val slot: Slot? = null,
+    val place: String = "",
+    val later: Later? = null,
+    val past: Boolean,
+    /** Its calendar rests because the user is free. */
+    val paused: Boolean = false,
+)
+
+/** An entry the user can place: are they free, are they away (`SpanDto`)? [until] is its last day. */
+@Serializable
+data class AbsenceSpan(
+    val uid: String,
+    val date: String,
+    val until: String,
+    val title: String,
+    val answered: Boolean,
+    val free: Boolean,
+    val away: Boolean,
+)
 
 /** When an event ends that runs into a later day. */
 @Serializable
@@ -121,6 +153,8 @@ data class AheadGroup(
     val calendar: String? = null,
     /** Ask in passing whether to remember this event as a type. */
     val learn: Boolean,
+    /** The user is away then. */
+    val away: Boolean = false,
     val title: String,
     val date: String,
     val slot: Slot? = null,
@@ -161,6 +195,10 @@ data class Day(
     val ahead: List<AheadGroup>,
     val open: Int,
     val sun: Sun,
+    /** The entry to ask about; it comes before the suggestion. */
+    val question: AbsenceSpan? = null,
+    /** The entries of this day that can be placed. */
+    val spans: List<AbsenceSpan> = emptyList(),
     val suggestion: Suggestion? = null,
 )
 
@@ -178,6 +216,8 @@ data class PhoneCalendar(
     val account: String = "",
     val color: Long? = null,
     val chosen: Boolean,
+    /** It rests while the user is free. */
+    val paused: Boolean = false,
 )
 
 @Serializable
@@ -319,6 +359,33 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
         loadCalendars()
         load()
         daylet.remind()
+    }
+
+    /** Let a calendar rest while the user is free, or not. */
+    fun pause(address: String, paused: Boolean) = attempt {
+        core.pauseCalendar(address, paused)
+        loadCalendars()
+        load()
+        daylet.remind()
+    }
+
+    /** What was said about the event on the sheet; `null` if it is no whole day or longer. */
+    fun absence(e: EventEdit): AbsenceSpan? =
+        e.key?.let { (uid, date) -> quietly { json.decodeFromString<AbsenceSpan?>(core.absence(uid, date)) } }
+
+    /** Free, away? Kept for this one entry; [quiet] on its own sheet, else with a way back. */
+    fun answer(s: AbsenceSpan, free: Boolean, away: Boolean, quiet: Boolean = false) = attempt {
+        core.answerAbsence(s.uid, s.date, free, away, s.until)
+        load()
+        daylet.remind()
+        if (quiet) return@attempt
+        notice = Notice("${s.title}: ${Words.absence(free, away)}.") {
+            attempt {
+                if (s.answered) core.answerAbsence(s.uid, s.date, s.free, s.away, s.until) else core.forgetAbsence(s.uid, s.date)
+                load()
+                daylet.remind()
+            }
+        }
     }
 
     fun loadNotify() = attempt {
@@ -515,6 +582,7 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
             val date = e.new.time.first
             daylet.readPhone()
             if (e.offerTaken) quietly { core.takeOffer(uid, date, e.new.title) }
+            if (e.asks && (e.free || e.away)) quietly { core.answerAbsence(uid, date, e.free, e.away, e.new.time.last) }
             open(date, uid)
             daylet.remind()
             notice = Notice("${e.new.title.trim()} angelegt") {

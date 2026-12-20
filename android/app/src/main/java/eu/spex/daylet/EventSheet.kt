@@ -120,6 +120,11 @@ class EventEdit(val event: PhoneEvent?, val key: Pair<String, String>?, val cont
     var rule by mutableStateOf<String?>(null)
     var offerTaken by mutableStateOf(false)
 
+    // a new one of a whole day or longer: is the user free, are they away
+    var free by mutableStateOf(false)
+    var away by mutableStateOf(false)
+    val asks get() = fresh && (new.time.allDay || new.time.minutes >= 24 * 60)
+
     private val way = mutableStateListOf(first)
     val step get() = way.last()
     val deeper get() = way.size > 1
@@ -253,6 +258,9 @@ private fun ColumnScope.ViewStep(model: DayletModel, edit: EventEdit) {
         if (c.notes.isNotBlank()) {
             Marked(Icons.Note) { Text(c.notes.trim(), fontSize = 16.sp, color = p.ink, maxLines = 6, overflow = TextOverflow.Ellipsis) }
         }
+        remember(edit, model.version) { model.absence(edit) }?.let { s ->
+            AbsenceToggles(s.free, s.away, Modifier.padding(vertical = 6.dp)) { free, away -> model.answer(s, free, away, quiet = true) }
+        }
         Line()
         val preparations = remember(edit, model.version) { model.preparations(edit) }
         for (prep in preparations) {
@@ -307,11 +315,17 @@ private fun Placing(model: DayletModel, edit: EventEdit, short: Boolean = false)
     val p = dl
     val t = edit.new.time
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
-        Value("${Words.dayAndMonth(t.first, today())}${if (t.allDay && t.last != t.first) " – ${Words.dayAndMonth(t.last, today())}" else ""}", "Tag", edit.mayDay, arrow = true) {
+        // a new one: its last day can be chosen right here
+        val both = edit.fresh && t.allDay
+        Value("${Words.dayAndMonth(t.first, today())}${if (t.allDay && !both && t.last != t.first) " – ${Words.dayAndMonth(t.last, today())}" else ""}", "Tag", edit.mayDay, arrow = true) {
             edit.lastDay = false
             edit.go(Step.Day)
         }
-        if (t.allDay) Text("ganztägig", fontSize = 16.sp, color = p.ink2)
+        if (both) Value("– ${Words.dayAndMonth(t.last, today())}", "Letzter Tag", true, arrow = true) {
+            edit.lastDay = true
+            edit.go(Step.Day)
+        }
+        else if (t.allDay) Text("ganztägig", fontSize = 16.sp, color = p.ink2)
         else Row(verticalAlignment = Alignment.CenterVertically) {
             Clock(t.from, "Beginn", edit.mayTime) { model.change("from", "time" to it) }
             Text(" – ", fontSize = 18.sp, color = p.ink3)
@@ -403,6 +417,7 @@ private fun ColumnScope.NewStep(model: DayletModel, edit: EventEdit) {
                 }
                 Chip("Ganztägig", t.allDay) { model.change("allDay", "on" to !t.allDay) }
             }
+            if (edit.asks) AbsenceToggles(edit.free, edit.away, Modifier.padding(top = 10.dp)) { f, a -> edit.free = f; edit.away = a }
         }
         Problem(edit)
     }

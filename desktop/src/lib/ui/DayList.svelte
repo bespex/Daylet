@@ -15,9 +15,10 @@
   // its own, then *Voraus* with the day in the column of the times. A click on an appointment shows
   // it. The desktop adds what a mouse offers: actions on hover (+ for a preparation, ↑/↓) and the same
   // and more in the menu of the right mouse button.
-  import type { Day } from "../types";
+  import type { AbsenceSpan, Day } from "../types";
   import type { SheetStart } from "./EventSheet.svelte";
   import { below, dayAndMonth, dayName, dayOfMonth, hint, shift, weekday } from "../words";
+  import AbsenceCard from "./AbsenceCard.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
   import PrepRow from "./PrepRow.svelte";
   import SuggestionCard from "./SuggestionCard.svelte";
@@ -26,6 +27,7 @@
     day,
     onaccept,
     ondismiss,
+    onanswer,
     ontoggle,
     onintend,
     onadd,
@@ -37,6 +39,8 @@
     day: Day;
     onaccept: (chosen: number[]) => void;
     ondismiss: () => void;
+    /** Free, away? The answer to the question card. */
+    onanswer: (span: AbsenceSpan, free: boolean, away: boolean) => void;
     ontoggle: (id: string) => void;
     onintend: (id: string, date: string | null) => void;
     onadd: (uid: string, date: string, title: string) => Promise<void>;
@@ -99,7 +103,7 @@
           null,
         );
     }
-    items.push({ label: "Vorbereitung hinzufügen", act: () => startAdding(ev.uid, ev.date) });
+    if (mayPrepare(ev)) items.push({ label: "Vorbereitung hinzufügen", act: () => startAdding(ev.uid, ev.date) });
     if (ev.date !== day.date)
       items.push({ label: `Zum ${dayAndMonth(ev.date, day.today)}`, act: () => onselect(ev.date) });
     if (learn)
@@ -123,6 +127,11 @@
         act: () => onselect(event.date),
       });
     openMenu(e, items);
+  }
+
+  /** Not for an event already under way for days: what is to be done before it is over. */
+  function mayPrepare(ev: EventRef): boolean {
+    return ev.date >= day.date || ev.date >= day.today;
   }
 
   function open(ev: EventRef): void {
@@ -153,14 +162,25 @@
 {/snippet}
 
 <div class="list">
-  {#if day.suggestion}
+  {#if day.question}
+    {@const q = day.question}
+    {#key `${q.uid} ${q.date}`}
+      <div class="card"><AbsenceCard span={q} today={day.today} onanswer={(f, a) => onanswer(q, f, a)} /></div>
+    {/key}
+  {:else if day.suggestion}
     <div class="card"><SuggestionCard suggestion={day.suggestion} {onaccept} {ondismiss} /></div>
   {/if}
 
   {#each day.agenda as a, i (i)}
-    {@const ev = { uid: a.uid ?? "", date: day.date, title: a.title, calendar: a.calendar ?? null, slot: a.slot }}
+    {@const ev = {
+      uid: a.uid ?? "",
+      date: a.date ?? day.date,
+      title: a.title,
+      calendar: a.calendar ?? null,
+      slot: a.own === undefined ? a.slot : a.own,
+    }}
     {@const text = below(a, day.today)}
-    <div class="event" class:past={a.past} data-uid={a.uid}>
+    <div class="event" class:past={a.past || a.paused} class:paused={a.paused} data-uid={a.uid}>
       <button
         class="event-row"
         class:inert={!onopen}
@@ -178,7 +198,7 @@
           {#if text}<span class="below">{text}</span>{/if}
         </span>
       </button>
-      {#if a.uid}
+      {#if a.uid && mayPrepare(ev)}
         <button
           class="plus"
           title="Vorbereitung hinzufügen"
@@ -201,7 +221,7 @@
           />
         </div>
       {/each}
-      {#if a.uid}{@render addRow(a.uid, day.date)}{/if}
+      {#if a.uid}{@render addRow(a.uid, ev.date)}{/if}
     {/if}
   {/each}
 
@@ -239,7 +259,9 @@
           <span class="time day" style:width={`${TIME}px`}>{weekday(g.date)} {dayOfMonth(g.date)}.</span>
           <span class="what">
             <span class="title">{g.title}</span>
-            {#if g.slot}<span class="below">{g.slot.start}</span>{/if}
+            {#if g.slot || g.away}<span class="below">
+                {[g.slot?.start, g.away ? "während du weg bist" : null].filter(Boolean).join(" · ")}
+              </span>{/if}
           </span>
         </button>
         <button
@@ -294,6 +316,9 @@
   }
   .card {
     margin: 0 6px 12px 0;
+  }
+  .paused .title {
+    text-decoration: line-through;
   }
   .event {
     display: flex;

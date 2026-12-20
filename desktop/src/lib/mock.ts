@@ -4,6 +4,7 @@
 // the page reloads.
 
 import type {
+  AbsenceSpan,
   Calendars,
   Connection,
   Provider,
@@ -50,6 +51,74 @@ function ev(
     open: more.open ?? 0,
     past: more.past ?? false,
   };
+}
+
+/** A holiday next week, to ask about; with a work meeting on its first day. */
+const holiday: AbsenceSpan = {
+  uid: "tirol",
+  date: "2026-12-21",
+  until: "2027-01-03",
+  title: "Urlaub Tirol",
+  answered: false,
+  free: false,
+  away: false,
+};
+
+export function absence(uid: string): AbsenceSpan | null {
+  return uid === holiday.uid ? { ...holiday } : null;
+}
+
+export function answerAbsence(uid: string, answer: { free: boolean; away: boolean } | null): void {
+  if (uid !== holiday.uid) return;
+  Object.assign(holiday, { answered: !!answer, free: !!answer?.free, away: !!answer?.away });
+}
+
+const inHoliday = (date: string): boolean => holiday.date <= date && date <= holiday.until;
+
+/** The holiday and the meeting on the days they are on. */
+function withHoliday(d: Day): Day {
+  const paused = holiday.free && !!calendars_.calendars.find((c) => c.address === "/cal/arbeit/")?.paused;
+  for (const w of d.week.filter((w) => inHoliday(w.date))) {
+    w.free = holiday.free;
+    w.freeBegins = holiday.free && w.date === holiday.date;
+    w.freeEnds = holiday.free && w.date === holiday.until;
+    w.agenda = [holiday.title];
+    w.entries = [ev(holiday.uid, holiday.title, null, null), ...w.entries];
+    if (w.date !== holiday.date) continue;
+    w.agenda.push("09:00 Jour fixe");
+    w.entries.splice(1, 0, { ...ev("jour", "Jour fixe", "09:00", "10:00", { color: WORK }), paused } as SheetEntry);
+    if (!paused)
+      w.sun = {
+        ...FREE,
+        busy: [[540, 600]],
+        freePercent: 93,
+        phrase: { kind: "mostlyFree" },
+      };
+  }
+  d.question = holiday.answered ? null : { ...holiday };
+  d.spans = inHoliday(d.date) ? [{ ...holiday }] : [];
+  for (const g of d.ahead) g.away = holiday.away && holiday.date < g.date && inHoliday(g.date);
+  if (inHoliday(d.date)) {
+    const later = { date: holiday.until, time: "00:00" };
+    d.agenda = [
+      {
+        uid: holiday.uid,
+        date: holiday.date,
+        own: null,
+        calendar: "home",
+        title: holiday.title,
+        slot: null,
+        later,
+        past: false,
+      },
+    ];
+    if (d.date === holiday.date) {
+      const slot = { start: "09:00", end: "10:00" };
+      d.agenda.push({ uid: "jour", calendar: "work", title: "Jour fixe", slot, past: false, paused });
+    }
+    d.sun = structuredClone(d.week.find((w) => w.date === d.date)?.sun ?? d.sun);
+  }
+  return d;
 }
 
 const snapshot: Day = {
@@ -331,7 +400,7 @@ export function day(date?: string): Day {
     copy.weekNumber = weekNumber(seen);
   }
   copy.ahead = copy.ahead.filter((g) => (SHADOW_FROM[g.uid] ?? TODAY) <= seen);
-  if (!date || date === TODAY) return copy;
+  if (!date || date === TODAY) return withHoliday(copy);
   const entry = copy.week.find((d) => d.date === date);
   if (entry) {
     copy.sun = structuredClone(entry.sun);
@@ -343,7 +412,7 @@ export function day(date?: string): Day {
   copy.open = 0;
   copy.ahead = copy.ahead.filter((g) => g.date > date);
   if (!entry) copy.sun = { ...copy.sun, busy: [], freePercent: 100, phrase: { kind: "wholeDay" } };
-  return copy;
+  return withHoliday(copy);
 }
 
 export function toggle(id: string): void {
@@ -539,8 +608,8 @@ const account: Connection = {
 const calendars_: Calendars = {
   source: "example",
   calendars: [
-    { address: "/cal/privat/", name: "Privat", color: -13726889, chosen: true },
-    { address: "/cal/arbeit/", name: "Arbeit", color: -12627531, chosen: true },
+    { address: "/cal/privat/", name: "Privat", color: -13726889, chosen: true, paused: false },
+    { address: "/cal/arbeit/", name: "Arbeit", color: -12627531, chosen: true, paused: false },
   ],
   birthdays: 12,
   showBirthdays: true,
@@ -648,6 +717,11 @@ export function calendars(): Calendars {
 export function chooseCalendar(address: string, chosen: boolean): void {
   const c = calendars_.calendars.find((x) => x.address === address);
   if (c) c.chosen = chosen;
+}
+
+export function pauseCalendar(address: string, paused: boolean): void {
+  const c = calendars_.calendars.find((x) => x.address === address);
+  if (c) c.paused = paused;
 }
 
 export function chooseBirthdays(shown: boolean): void {
