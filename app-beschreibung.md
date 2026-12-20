@@ -186,8 +186,9 @@ oder nicht, löscht Daylet am Folgetag; es gibt kein Archiv.
 - Ein Klick öffnet ein **Popover mit einer Spalte** (etwa 600 px breit): Sonnenband, Heute und
   Voraus. *Heute* hat den ganzen Raum.
 - **Umschaltung Tag/Woche:** Ein Klick auf „KW 51“ in der Tagesauswahl schaltet das Popover auf das
-  die Wochenliste um; die KW ist dann sonnenfarben unterstrichen. Ein Klick auf einen Tag (in der
-  Woche oder in der Tagesauswahl) oder Esc führt zurück zum Tag.
+  die Wochenliste um; die KW ist dann sonnenfarben umrandet. Sie ist eine kleine umrandete Schaltfläche
+  in einer Zeile, damit sie nicht wie ein achter Tag aussieht. Ein Klick auf einen Tag (in der Woche
+  oder in der Tagesauswahl) oder Esc führt zurück zum Tag.
 - Wege durch die Tage: nur Tagesauswahl, Wochenumschaltung und *Heute*, wenn ein anderer Tag
   gewählt ist.
 - Unten eine Statusleiste wie bei Maillet: Verbindungsstatus (CalDAV), *+ Vorbereitung*,

@@ -29,15 +29,13 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
   </button>
   <button
-    class="cell kw"
+    class="kw"
     class:on={week}
     aria-pressed={week}
     title={week ? `Zurück zum Tag (W)` : `Ganze Woche ansehen, ${range} (W)`}
     onclick={onweek}
   >
-    <span class="wd">KW</span>
-    <span class="num">{day.weekNumber}</span>
-    <span class="mark"></span>
+    KW {day.weekNumber}
   </button>
   {#each day.week as d (d.date)}
     <button
@@ -168,24 +166,21 @@
     background: var(--dl-shadow);
   }
   .kw {
-    flex: 0 0 46px;
-    color: var(--sx-ink-2);
-  }
-  .kw .num {
-    font-size: 15px;
-    font-weight: 600;
-    color: var(--sx-ink-2);
-  }
-  .kw .mark {
-    width: 22px;
-    height: 3px;
-    margin-top: 4px;
+    flex: none;
+    align-self: center;
+    margin: 0 10px 0 2px;
+    padding: 4px 9px;
+    border: 1px solid var(--sx-line-strong);
     border-radius: 999px;
   }
-  .kw.on .num {
+  .kw:hover {
+    background: color-mix(in srgb, var(--sx-bg) 55%, transparent);
     color: var(--sx-ink);
   }
-  .kw.on .mark {
-    background: var(--sx-accent);
+  .kw.on {
+    background: var(--sx-bg);
+    border-color: var(--sx-accent);
+    color: var(--sx-ink);
+    font-weight: 700;
   }
 </style>
