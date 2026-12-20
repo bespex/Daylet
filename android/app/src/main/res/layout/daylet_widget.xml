@@ -34,7 +34,7 @@
                 android:gravity="center"
                 android:maxLines="1"
                 android:text="09:30"
-                android:textSize="11sp"
+                android:textSize="14sp"
                 android:textStyle="bold" />
             <TextView
                 android:id="@+id/widget_one_detail"
@@ -44,7 +44,7 @@
                 android:gravity="center"
                 android:maxLines="2"
                 android:text="Zahnarzt"
-                android:textSize="9sp" />
+                android:textSize="10sp" />
         </LinearLayout>
         <TextView
             android:id="@+id/widget_plus"
@@ -72,15 +72,30 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:orientation="vertical">
-            <TextView
-                android:id="@+id/widget_compact_title"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="Zahnarzt"
-                android:textSize="15sp"
-                android:textStyle="bold" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView
+                    android:id="@+id/widget_compact_time"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="7dp"
+                    android:text="09:30"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+                <TextView
+                    android:id="@+id/widget_compact_title"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="Zahnarzt"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
             <TextView
                 android:id="@+id/widget_compact_detail"
                 android:layout_width="match_parent"
@@ -88,7 +103,7 @@
                 android:ellipsize="end"
                 android:maxLines="2"
                 android:text="09:30 · Unterlagen mitnehmen"
-                android:textSize="11sp" />
+                android:textSize="12sp" />
         </LinearLayout>
         <TextView
             android:id="@+id/widget_plus_compact"
@@ -122,7 +137,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="Do."
-                android:textSize="16sp"
+                android:textSize="20sp"
                 android:textStyle="normal" />
             <TextView
                 android:id="@+id/widget_wide_date"
@@ -131,7 +146,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="22. Okt."
-                android:textSize="18sp"
+                android:textSize="23sp"
                 android:textStyle="bold" />
         </LinearLayout>
         <ImageView
@@ -147,15 +162,30 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:orientation="vertical">
-            <TextView
-                android:id="@+id/widget_wide_title"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="Zahnarzt"
-                android:textSize="16sp"
-                android:textStyle="bold" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView
+                    android:id="@+id/widget_wide_time"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="8dp"
+                    android:text="09:30"
+                    android:textSize="19sp"
+                    android:textStyle="bold" />
+                <TextView
+                    android:id="@+id/widget_wide_title"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="Zahnarzt"
+                    android:textSize="17sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
             <TextView
                 android:id="@+id/widget_wide_detail"
                 android:layout_width="match_parent"
@@ -164,6 +194,34 @@
                 android:maxLines="2"
                 android:text="09:30 · Unterlagen mitnehmen"
                 android:textSize="12sp" />
+            <LinearLayout
+                android:id="@+id/widget_wide_sun_group"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+                <FrameLayout
+                    android:id="@+id/widget_wide_sun_bar"
+                    android:layout_width="match_parent"
+                    android:layout_height="5dp">
+                    <ImageView android:id="@+id/widget_wide_sun_base" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" />
+                    <ImageView android:id="@+id/widget_wide_sun_busy_1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_gravity="start" android:contentDescription="@null" android:visibility="gone" />
+                    <ImageView android:id="@+id/widget_wide_sun_busy_2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_gravity="start" android:contentDescription="@null" android:visibility="gone" />
+                    <ImageView android:id="@+id/widget_wide_sun_busy_3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_gravity="start" android:contentDescription="@null" android:visibility="gone" />
+                    <ImageView android:id="@+id/widget_wide_sun_busy_4" android:layout_width="0dp" android:layout_height="match_parent" android:layout_gravity="start" android:contentDescription="@null" android:visibility="gone" />
+                    <ImageView android:id="@+id/widget_wide_sun_veil" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:visibility="gone" />
+                    <ImageView android:id="@+id/widget_wide_sun_now" android:layout_width="2dp" android:layout_height="match_parent" android:layout_gravity="start" android:contentDescription="@null" android:visibility="gone" />
+                </FrameLayout>
+                <TextView
+                    android:id="@+id/widget_wide_sun_phrase"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="Freier Nachmittag ab 16 Uhr"
+                    android:textSize="11sp" />
+            </LinearLayout>
         </LinearLayout>
         <TextView
             android:id="@+id/widget_plus_wide"
@@ -196,7 +254,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="HEUTE · Do, 22. Okt."
-            android:textSize="12sp"
+            android:textSize="17sp"
             android:textStyle="bold" />
         <TextView
             android:id="@+id/widget_tall_today"
@@ -206,7 +264,35 @@
             android:ellipsize="end"
             android:maxLines="4"
             android:text="09:30 · Zahnarzt"
-            android:textSize="15sp" />
+            android:textSize="16sp" />
+        <LinearLayout
+            android:id="@+id/widget_tall_sun_group"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="vertical"
+            android:visibility="gone">
+            <FrameLayout
+                android:id="@+id/widget_tall_sun_bar"
+                android:layout_width="match_parent"
+                android:layout_height="6dp">
+                <ImageView android:id="@+id/widget_tall_sun_base" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" />
+                <ImageView android:id="@+id/widget_tall_sun_busy_1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_gravity="start" android:contentDescription="@null" android:visibility="gone" />
+                <ImageView android:id="@+id/widget_tall_sun_busy_2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_gravity="start" android:contentDescription="@null" android:visibility="gone" />
+                <ImageView android:id="@+id/widget_tall_sun_busy_3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_gravity="start" android:contentDescription="@null" android:visibility="gone" />
+                <ImageView android:id="@+id/widget_tall_sun_busy_4" android:layout_width="0dp" android:layout_height="match_parent" android:layout_gravity="start" android:contentDescription="@null" android:visibility="gone" />
+                <ImageView android:id="@+id/widget_tall_sun_veil" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:visibility="gone" />
+                <ImageView android:id="@+id/widget_tall_sun_now" android:layout_width="2dp" android:layout_height="match_parent" android:layout_gravity="start" android:contentDescription="@null" android:visibility="gone" />
+            </FrameLayout>
+            <TextView
+                android:id="@+id/widget_tall_sun_phrase"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Freier Nachmittag ab 16 Uhr"
+                android:textSize="12sp" />
+        </LinearLayout>
         <ImageView
             android:id="@+id/widget_tall_separator_one"
             android:layout_width="match_parent"
@@ -227,7 +313,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="MORGEN · Fr., 23. Okt."
-                android:textSize="10sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
             <TextView
                 android:id="@+id/widget_tall_tomorrow_title"
@@ -237,7 +323,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="Geburtstag von Oma"
-                android:textSize="13sp"
+                android:textSize="15sp"
                 android:textStyle="bold" />
             <TextView
                 android:id="@+id/widget_tall_tomorrow_detail"
@@ -246,7 +332,7 @@
                 android:ellipsize="end"
                 android:maxLines="2"
                 android:text="Geschenk besorgen"
-                android:textSize="11sp" />
+                android:textSize="12sp" />
         </LinearLayout>
         <ImageView
             android:id="@+id/widget_tall_separator_two"
@@ -268,7 +354,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="ALS NÄCHSTES · Do., 29. Okt."
-                android:textSize="10sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
             <TextView
                 android:id="@+id/widget_tall_later_title"
@@ -278,7 +364,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="Großer Zelturlaub"
-                android:textSize="13sp"
+                android:textSize="15sp"
                 android:textStyle="bold" />
             <TextView
                 android:id="@+id/widget_tall_later_detail"
@@ -287,7 +373,7 @@
                 android:ellipsize="end"
                 android:maxLines="2"
                 android:text="✓ Zeltplatz gebucht · Packliste erstellen"
-                android:textSize="11sp" />
+                android:textSize="12sp" />
         </LinearLayout>
         </LinearLayout>
         <TextView

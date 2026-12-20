@@ -11,6 +11,7 @@ data class WidgetSettings(
     val showWeekday: Boolean = true,
     val showCalendarDay: Boolean = true,
     val dateStyle: WidgetDateStyle = WidgetDateStyle.Short,
+    val showSunBand: Boolean = true,
 )
 
 /** Values are keyed by AppWidgetId so each home-screen instance can be configured independently. */
@@ -30,6 +31,7 @@ object WidgetPreferences {
             dateStyle = preferences.getString(prefix + "date_style", null)
                 ?.let { runCatching { WidgetDateStyle.valueOf(it) }.getOrNull() }
                 ?: WidgetDateStyle.Short,
+            showSunBand = preferences.getBoolean(prefix + "sun_band", true),
         )
     }
 
@@ -41,6 +43,7 @@ object WidgetPreferences {
             .putBoolean(prefix + "weekday", settings.showWeekday)
             .putBoolean(prefix + "calendar_day", settings.showCalendarDay)
             .putString(prefix + "date_style", settings.dateStyle.name)
+            .putBoolean(prefix + "sun_band", settings.showSunBand)
             .apply()
     }
 

@@ -93,7 +93,8 @@ private fun WidgetConfiguration(
     var showWeekday by rememberSaveable { mutableStateOf(initial.showWeekday) }
     var showCalendarDay by rememberSaveable { mutableStateOf(initial.showCalendarDay) }
     var dateStyle by rememberSaveable { mutableStateOf(initial.dateStyle) }
-    val settings = WidgetSettings(transparency, appearance, showWeekday, showCalendarDay, dateStyle)
+    var showSunBand by rememberSaveable { mutableStateOf(initial.showSunBand) }
+    val settings = WidgetSettings(transparency, appearance, showWeekday, showCalendarDay, dateStyle, showSunBand)
 
     Surface(color = MaterialTheme.colorScheme.background) {
         Column(
@@ -144,6 +145,10 @@ private fun WidgetConfiguration(
                 Text("Das Jahr wird nie angezeigt.", style = MaterialTheme.typography.bodySmall)
             }
 
+            SettingsGroup("Sonnenband") {
+                ToggleSetting("Tageslicht und Termine anzeigen", showSunBand) { showSunBand = it }
+            }
+
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
                 androidx.compose.material3.TextButton(onClick = onCancel) { Text("Abbrechen") }
                 Button(onClick = { onSave(settings) }) { Text("Übernehmen") }
@@ -181,8 +186,13 @@ private fun WidgetPreview(settings: WidgetSettings) {
         ) {
             if (weekday != null) Text(weekday, color = palette.ink2, style = MaterialTheme.typography.titleMedium)
             if (calendarDay != null) Text(calendarDay, color = palette.accentInk, style = MaterialTheme.typography.titleLarge)
-            Text("09:30 · Zahnarzt", color = palette.ink, style = MaterialTheme.typography.titleMedium)
+            Text("09:30", color = palette.accentInk, style = MaterialTheme.typography.headlineSmall)
+            Text("Zahnarzt", color = palette.ink, style = MaterialTheme.typography.titleMedium)
             Text("Unterlagen mitnehmen", color = palette.ink2, style = MaterialTheme.typography.bodyMedium)
+            if (settings.showSunBand) {
+                Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(5.dp).clip(RoundedCornerShape(50)).background(palette.sunBrush))
+                Text("Noch Platz für Sonne", color = palette.ink2, style = MaterialTheme.typography.bodySmall)
+            }
             Text("+", color = palette.accentInk, style = MaterialTheme.typography.titleLarge, modifier = Modifier.align(Alignment.End))
         }
     }

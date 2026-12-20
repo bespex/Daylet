@@ -8,9 +8,16 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.content.res.Configuration
+import android.graphics.Typeface
 import android.util.SizeF
 import android.util.TypedValue
 import android.util.Log
+import android.view.Gravity
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
 import android.widget.RemoteViews
 import androidx.compose.ui.graphics.toArgb
 import kotlinx.coroutines.Dispatchers
@@ -167,10 +174,12 @@ internal object DayletWidget {
         views.setInt(R.id.widget_surface, "setImageAlpha", ((100 - settings.transparency) * 255 / 100).coerceIn(0, 255))
         views.setTextColor(R.id.widget_one_title, palette.ink.toArgb())
         views.setTextColor(R.id.widget_one_detail, palette.ink2.toArgb())
+        views.setTextColor(R.id.widget_compact_time, palette.accentInk.toArgb())
         views.setTextColor(R.id.widget_compact_title, palette.ink.toArgb())
         views.setTextColor(R.id.widget_compact_detail, palette.ink2.toArgb())
         views.setTextColor(R.id.widget_wide_weekday, palette.ink2.toArgb())
         views.setTextColor(R.id.widget_wide_date, palette.accentInk.toArgb())
+        views.setTextColor(R.id.widget_wide_time, palette.accentInk.toArgb())
         views.setTextColor(R.id.widget_wide_title, palette.ink.toArgb())
         views.setTextColor(R.id.widget_wide_detail, palette.ink2.toArgb())
         views.setTextColor(R.id.widget_tall_today_label, palette.accentInk.toArgb())
@@ -193,11 +202,15 @@ internal object DayletWidget {
             if (settings.dateStyle == WidgetDateStyle.Long) 124f else 92f,
             TypedValue.COMPLEX_UNIT_DIP,
         )
+        views.setTextViewTextSize(R.id.widget_wide_weekday, TypedValue.COMPLEX_UNIT_SP, if (settings.dateStyle == WidgetDateStyle.Long) 18f else 20f)
+        views.setTextViewTextSize(R.id.widget_wide_date, TypedValue.COMPLEX_UNIT_SP, if (settings.dateStyle == WidgetDateStyle.Long) 20f else 23f)
+        views.setViewVisibility(R.id.widget_wide_sun_group, android.view.View.GONE)
+        views.setViewVisibility(R.id.widget_tall_sun_group, android.view.View.GONE)
         if (size == WidgetSize.Wide) setWideDate(views, LocalDate.now().toString(), settings)
 
         when (snapshot) {
             is WidgetSnapshot.Unavailable -> unavailable(views, size, snapshot.message)
-            is WidgetSnapshot.Ready -> render(context, id, views, settings, snapshot.day)
+            is WidgetSnapshot.Ready -> render(context, id, views, settings, snapshot.day, palette, width, size)
         }
 
         views.setOnClickPendingIntent(R.id.widget_root, openDay(context, id, LocalDate.now().toString(), null))
@@ -217,7 +230,16 @@ internal object DayletWidget {
         }
     }
 
-    private fun render(context: Context, id: Int, views: RemoteViews, settings: WidgetSettings, day: Day) {
+    private fun render(
+        context: Context,
+        id: Int,
+        views: RemoteViews,
+        settings: WidgetSettings,
+        day: Day,
+        palette: Palette,
+        width: Int,
+        size: WidgetSize,
+    ) {
         val future = futureGroups(day)
         val nextEvent = day.agenda.firstOrNull { !it.past && !it.paused }
         val due = day.due.firstOrNull { !it.done }
@@ -229,8 +251,9 @@ internal object DayletWidget {
             }
         val time = nextEvent?.slot?.start?.let(::widgetClock)
         val subline = when {
-            nextEvent != null -> listOfNotNull(time, due?.takeIf { it.eventDate == day.date }?.title).joinToString(" · ").ifBlank { "Heute" }
+            nextEvent != null -> due?.takeIf { it.eventDate == day.date }?.title.orEmpty()
             preparation != null -> "${preparation.title} · für ${preparation.event}"
+            settings.showSunBand -> ""
             else -> Words.phrase(day.sun.phrase, true).ifBlank { "Heute bleibt Zeit" }
         }
 
@@ -238,15 +261,29 @@ internal object DayletWidget {
         views.setTextViewText(R.id.widget_one_detail, if (nextEvent != null) heading else subline)
         views.setTextViewText(R.id.widget_compact_title, heading)
         views.setTextViewText(R.id.widget_compact_detail, subline)
+        views.setTextViewText(R.id.widget_compact_time, time.orEmpty())
+        views.setViewVisibility(R.id.widget_compact_time, if (time == null) android.view.View.GONE else android.view.View.VISIBLE)
 
         setWideDate(views, day.date, settings)
         views.setTextViewText(R.id.widget_wide_title, heading)
         views.setTextViewText(R.id.widget_wide_detail, subline)
+        views.setTextViewText(R.id.widget_wide_time, time.orEmpty())
+        views.setViewVisibility(R.id.widget_wide_time, if (time == null) android.view.View.GONE else android.view.View.VISIBLE)
+        if (settings.showSunBand && size == WidgetSize.Wide) {
+            views.setViewVisibility(R.id.widget_wide_sun_group, android.view.View.VISIBLE)
+            val dateWidth = if (settings.dateStyle == WidgetDateStyle.Long) 124 else 92
+            renderSunBand(
+                views, day, palette, (width - 16 - 12 - 23 - 44 - dateWidth).coerceAtLeast(80),
+                R.id.widget_wide_sun_bar, R.id.widget_wide_sun_base,
+                listOf(R.id.widget_wide_sun_busy_1, R.id.widget_wide_sun_busy_2, R.id.widget_wide_sun_busy_3, R.id.widget_wide_sun_busy_4),
+                R.id.widget_wide_sun_veil, R.id.widget_wide_sun_now, R.id.widget_wide_sun_phrase,
+            )
+        }
         if (nextEvent != null) {
             views.setOnClickPendingIntent(R.id.widget_wide_title, openDay(context, id, day.date, nextEvent.uid))
         }
 
-        renderTall(context, id, views, settings, day, future)
+        renderTall(context, id, views, settings, day, future, palette, width)
     }
 
     private fun renderTall(
@@ -256,35 +293,106 @@ internal object DayletWidget {
         settings: WidgetSettings,
         day: Day,
         future: List<WidgetFuture>,
+        palette: Palette,
+        width: Int,
     ) {
-        val todayText = buildString {
-            day.agenda.filter { !it.past && !it.paused }.take(2).forEach { event ->
-                if (isNotEmpty()) append('\n')
-                event.slot?.start?.let { append(widgetClock(it)); append(" · ") }
-                append(event.title)
-                day.due.filter { !it.done && it.uid == event.uid && it.eventDate == day.date }.take(1).forEach {
-                    append("\n   "); append(it.title)
-                }
+        val todayText = SpannableStringBuilder()
+        fun appendEvent(event: AgendaEntry) {
+            if (todayText.isNotEmpty()) todayText.append('\n')
+            event.slot?.start?.let {
+                val start = todayText.length
+                todayText.append(widgetClock(it))
+                todayText.setSpan(ForegroundColorSpan(palette.accentInk.toArgb()), start, todayText.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                todayText.setSpan(StyleSpan(Typeface.BOLD), start, todayText.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                todayText.setSpan(RelativeSizeSpan(1.18f), start, todayText.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                todayText.append(" · ")
             }
-            day.due.filter { !it.done && it.eventDate == day.date && day.agenda.none { event -> event.uid == it.uid } }.take(1).forEach {
-                if (isNotEmpty()) append('\n')
-                append(it.title); append(" · "); append(it.event)
+            todayText.append(event.title)
+            day.due.filter { !it.done && it.uid == event.uid && it.eventDate == day.date }.take(1).forEach {
+                todayText.append("\n   "); todayText.append(it.title)
             }
-            if (isEmpty()) append(Words.phrase(day.sun.phrase, true).ifBlank { "Heute bleibt Zeit" })
         }
+        day.agenda.filter { !it.past && !it.paused }.take(2).forEach(::appendEvent)
+        day.due.filter { !it.done && it.eventDate == day.date && day.agenda.none { event -> event.uid == it.uid } }.take(1).forEach {
+            if (todayText.isNotEmpty()) todayText.append('\n')
+            todayText.append(it.title); todayText.append(" · "); todayText.append(it.event)
+        }
+        if (todayText.isEmpty()) todayText.append(Words.phrase(day.sun.phrase, true).ifBlank { "Heute bleibt Zeit" })
+
         val tomorrow = LocalDate.parse(day.date).plusDays(1).toString()
         val tomorrowGroup = future.firstOrNull { it.date == tomorrow }
         val laterGroup = future.firstOrNull { it.date != tomorrow }
         val todayDate = dateParts(day.date, settings).joinToString(", ")
-        val todayLabel = if (todayDate.isBlank()) "HEUTE" else "HEUTE · $todayDate"
+        val todayLabel = SpannableStringBuilder("HEUTE")
+        if (todayDate.isNotBlank()) {
+            todayLabel.append(" · ")
+            val dateStart = todayLabel.length
+            todayLabel.append(todayDate)
+            todayLabel.setSpan(RelativeSizeSpan(1.08f), dateStart, todayLabel.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
         views.setTextViewText(R.id.widget_tall_today_label, todayLabel)
         views.setTextViewText(R.id.widget_tall_today, todayText)
+        if (settings.showSunBand) {
+            views.setViewVisibility(R.id.widget_tall_sun_group, android.view.View.VISIBLE)
+            renderSunBand(
+                views, day, palette, (width - 28).coerceAtLeast(80),
+                R.id.widget_tall_sun_bar, R.id.widget_tall_sun_base,
+                listOf(R.id.widget_tall_sun_busy_1, R.id.widget_tall_sun_busy_2, R.id.widget_tall_sun_busy_3, R.id.widget_tall_sun_busy_4),
+                R.id.widget_tall_sun_veil, R.id.widget_tall_sun_now, R.id.widget_tall_sun_phrase,
+            )
+        }
         fillFuture(views, settings, tomorrowGroup, R.id.widget_tall_tomorrow_label, R.id.widget_tall_tomorrow_title, R.id.widget_tall_tomorrow_detail, "MORGEN")
         fillFuture(views, settings, laterGroup, R.id.widget_tall_later_label, R.id.widget_tall_later_title, R.id.widget_tall_later_detail, "ALS NÄCHSTES")
         views.setViewVisibility(R.id.widget_tall_tomorrow_block, if (tomorrowGroup == null) android.view.View.GONE else android.view.View.VISIBLE)
         views.setViewVisibility(R.id.widget_tall_later_block, if (laterGroup == null) android.view.View.GONE else android.view.View.VISIBLE)
         tomorrowGroup?.let { views.setOnClickPendingIntent(R.id.widget_tall_tomorrow_title, openDay(context, id, it.date, it.uid)) }
         laterGroup?.let { views.setOnClickPendingIntent(R.id.widget_tall_later_title, openDay(context, id, it.date, it.uid)) }
+    }
+
+    private fun renderSunBand(
+        views: RemoteViews,
+        day: Day,
+        palette: Palette,
+        widthDp: Int,
+        barId: Int,
+        baseId: Int,
+        busyIds: List<Int>,
+        veilId: Int,
+        nowId: Int,
+        phraseId: Int,
+    ) {
+        val sun = day.sun
+        val span = (sun.frameEnd - sun.frameStart).coerceAtLeast(1)
+        views.setViewLayoutWidth(barId, widthDp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
+        views.setInt(baseId, "setBackgroundColor", palette.accent.toArgb())
+        busyIds.forEachIndexed { index, viewId ->
+            val busy = sun.busy.getOrNull(index)
+            if (busy == null || busy.size < 2) {
+                views.setViewVisibility(viewId, android.view.View.GONE)
+            } else {
+                val start = (busy[0] - sun.frameStart).coerceIn(0, span)
+                val end = (busy[1] - sun.frameStart).coerceIn(start, span)
+                views.setViewLayoutWidth(viewId, (widthDp * (end - start).toFloat() / span).coerceAtLeast(2f), TypedValue.COMPLEX_UNIT_DIP)
+                views.setViewLayoutMargin(viewId, Gravity.LEFT, widthDp * start.toFloat() / span, TypedValue.COMPLEX_UNIT_DIP)
+                views.setInt(viewId, "setBackgroundColor", palette.busy.toArgb())
+                views.setViewVisibility(viewId, android.view.View.VISIBLE)
+            }
+        }
+        views.setInt(veilId, "setBackgroundColor", palette.shadow.copy(alpha = palette.veil).toArgb())
+        views.setViewVisibility(veilId, if (day.open > 0) android.view.View.VISIBLE else android.view.View.GONE)
+        val current = java.time.LocalTime.now()
+        val now = current.hour * 60 + current.minute
+        if (now in sun.frameStart until sun.frameEnd) {
+            views.setViewLayoutMargin(nowId, Gravity.LEFT, widthDp * (now - sun.frameStart).toFloat() / span, TypedValue.COMPLEX_UNIT_DIP)
+            views.setInt(nowId, "setBackgroundColor", palette.ink.toArgb())
+            views.setViewVisibility(nowId, android.view.View.VISIBLE)
+        } else {
+            views.setViewVisibility(nowId, android.view.View.GONE)
+        }
+        val phrase = Words.phrase(sun.phrase, true)
+        val shadow = if (day.open > 0) " · ${Words.shadowCount(day.open)}" else ""
+        views.setTextViewText(phraseId, phrase + shadow)
+        views.setTextColor(phraseId, palette.ink2.toArgb())
     }
 
     private fun fillFuture(
