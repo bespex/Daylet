@@ -3,4 +3,5 @@
     <string name="app_name">Daylet</string>
     <string name="widget_name">Daylet</string>
     <string name="widget_description">Termine und Vorbereitungen auf einen Blick</string>
+    <string name="widget_new_event">Neuen Termin anlegen</string>
 </resources>

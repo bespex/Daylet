@@ -32,6 +32,11 @@ class MainActivity : ComponentActivity() {
 
     /** A tap on a reminder leads to the day of the event. */
     private fun show(intent: Intent) {
+        if (intent.getBooleanExtra(DayletWidget.EXTRA_NEW_EVENT, false)) {
+            model.open(java.time.LocalDate.now().toString(), null)
+            model.newEvent()
+            return
+        }
         val date = intent.getStringExtra(Reminders.EXTRA_DATE) ?: return
         model.open(date, intent.getStringExtra(Reminders.EXTRA_UID))
     }

@@ -141,15 +141,9 @@ Ergebnis: Das Android-Widget liest Daylets heutige Termine und Vorbereitungen au
 
 ## E14: Android: Widget-Layouts von 1×1 bis 4×4
 
-Status: offen
+Status: erledigt
 
-Ziel: Das Widget ordnet Termine, freie Zeit, Reisen und zukünftige Vorbereitungen passend zur verfügbaren Fläche an.
-
-Voraussetzung: E13
-
-- [ ] T38 Android: Widget-Layouts von 1×1 bis 4×4
-
-Prüfung: 1×1 und 2×1 zeigen kein Datum, 4×2 bietet ein gut lesbares zweizeiliges Kurzdatum und 4×4 zeigt Heute, morgen und nächste wichtige Ereignisse untereinander ohne abgeschnittene Inhalte.
+Ergebnis: Das Widget zeigt je nach Platz Tagesinhalt, das große zweizeilige Kurzdatum oder den mehrtägigen Ausblick untereinander; Plus öffnet „Neuer Termin“.
 
 ## E15: Android: Widget-Einstellungen je Instanz
 
