@@ -8,6 +8,7 @@ import android.text.SpannableString
 import android.text.style.StrikethroughSpan
 import android.text.Spanned
 import android.text.style.StyleSpan
+import android.text.style.ForegroundColorSpan
 import android.graphics.Typeface
 import org.json.JSONArray
 import androidx.compose.ui.graphics.toArgb
@@ -61,6 +62,13 @@ private class DayletWidgetListFactory(
                 view.setTextViewTextSize(R.id.widget_tall_row_text, android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
                 val heading = SpannableString(item.text)
                 heading.setSpan(StyleSpan(Typeface.BOLD), 0, heading.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                val prefixEnd = item.text.indexOf(" · ").let { if (it < 0) item.text.length else it }
+                if (prefixEnd > 0) heading.setSpan(
+                    ForegroundColorSpan(palette.accentInk.toArgb()),
+                    0,
+                    prefixEnd,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                )
                 view.setTextViewText(R.id.widget_tall_row_text, heading)
             }
             "event" -> {
