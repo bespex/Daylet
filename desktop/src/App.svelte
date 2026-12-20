@@ -254,6 +254,11 @@
       selected = date;
       await load();
       const row = document.querySelector<HTMLElement>(`[data-uid="${CSS.escape(uid)}"]`);
+  /** A press anywhere but on the menu or its button closes it. */
+  function closeMenu(e: PointerEvent): void {
+    if (menuOpen && !(e.target as Element).closest("[data-menu]")) menuOpen = false;
+  }
+
       row?.scrollIntoView({ block: "center" });
       row?.classList.add("flash");
       setTimeout(() => row?.classList.remove("flash"), 1600);
@@ -278,7 +283,7 @@
   const unread = $derived(!!connection?.address && !connection.readAt);
 </script>
 
-<svelte:window onkeydown={onkey} />
+<svelte:window onkeydown={onkey} onpointerdowncapture={closeMenu} onblur={() => (menuOpen = false)} />
 
 <div class="shell">
   <header class="head sx-chrome">
@@ -335,6 +340,7 @@
       aria-pressed={pinned}
       aria-label="Anheften"
       title={pinned ? "Angeheftet: bleibt, wenn du woanders klickst" : "Anheften: bleibt, wenn du woanders klickst"}
+      data-menu
       onclick={pin}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -344,7 +350,7 @@
       </svg>
     </button>
     {#if menuOpen}
-      <div class="menu" role="menu">
+      <div class="menu" role="menu" data-menu>
         <button role="menuitem" onclick={() => open("connections")}>
           Verbindungen<span class="meta">Kalender, Kontakte</span>
         </button>
