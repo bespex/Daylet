@@ -17,7 +17,7 @@
     readAgain,
   } from "../backend";
   import type { Calendars, Connection, Problem, Provider } from "../types";
-  import { argb, connectionState, problem as problemText } from "../words";
+  import { argb, connectionState, problem as problemText, syncState } from "../words";
 
   let {
     connection,
@@ -255,7 +255,8 @@
       </label>
       <p class="quiet">
         Das Passwort liegt im Schlüsselbund deines Systems. Daylet liest Termine und Kontakte und schreibt nur, was du
-        an einem Termin änderst.
+        an einem Termin änderst. Für seine eigenen Daten legt es in deinem Konto zwei Aufgabenlisten an, „Daylet“ und
+        „Daylet · Typen“.
       </p>
       {#if failed}<p class="state bad" role="alert">{failed}</p>{/if}
       <div class="buttons">
@@ -265,6 +266,17 @@
     </form>
   {/if}
 </section>
+
+{#if connection && connected && !changing}
+  <section>
+    <h2 class="zone"><span>Abgleich</span><span class="scope shared">alle Geräte</span></h2>
+    <p class="state" class:bad={!!connection.sync.problem} role="status">{syncState(connection.sync)}</p>
+    <p class="quiet">
+      Vorbereitungen, Typen, deine Antworten zu „frei“ und „weg“ und die gemeinsamen Einstellungen liegen in deinem
+      Konto in den Aufgabenlisten „Daylet“ und „Daylet · Typen“.
+    </p>
+  </section>
+{/if}
 
 {#if connected && calendars && calendars.source === "server"}
   <section>

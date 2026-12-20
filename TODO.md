@@ -26,11 +26,6 @@
     deshalb vorerst auch nur an. Einstellbar bräuchte er eine Einstellung im Kern, für alle Geräte.
 
 ## Aufgaben
-- [ ] T9 Desktop: Daylet-Listen wählen und regelmäßig abgleichen
-  - Warum: Das Konto lässt sich einrichten, gelesen werden aber nur Termine und Geburtstage.
-  - Der Abgleich selbst steht im Kern (`Data::sync`, umsetzung.md#33-daylets-eigene-daten-im-kalender).
-  - Fertig, wenn: „Verbindungen“ die Daylet-Listen anlegt oder wählt und der Abgleich beim Start, nach Änderungen und
-    in Abständen läuft.
 - [ ] T10 Android: Kopplung und Hintergrund-Abgleich (Stufe „Mit Desktop“)
   - Warum: Termine kommen am Handy von DAVx⁵, Daylets eigene Listen schreibt die App aber selbst über
     CalDAV (T7), weil Android die Zugangsdaten von DAVx⁵ nicht herausgibt.

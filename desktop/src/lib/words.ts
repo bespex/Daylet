@@ -2,7 +2,7 @@
 // only says what kind of thing it is (app-beschreibung.md §2). German for now; English comes with
 // the i18n of the settings.
 
-import type { Connection, Day, EventTime, Hint, Lead, Phrase, Problem, Reason } from "./types";
+import type { Connection, Day, EventTime, Hint, Lead, Phrase, Problem, Reason, SyncStatus } from "./types";
 
 const WEEKDAYS = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
 const WEEKDAYS_LONG = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -254,6 +254,8 @@ export function problem(p: Problem): string {
       return "Benutzername oder Passwort stimmt nicht. Viele Anbieter verlangen ein eigenes Anwendungspasswort.";
     case "notFound":
       return "Unter dieser Adresse gibt es keinen Kalender. Dein Anbieter nennt die Adresse für CalDAV.";
+    case "noLists":
+      return "Dein Anbieter lässt Daylet keine Aufgabenlisten anlegen. Lege dort zwei Aufgabenlisten mit den Namen „Daylet“ und „Daylet · Typen“ an, dann findet Daylet sie.";
     case "keyring":
       return "Der Schlüsselbund ist gesperrt oder nicht erreichbar. Entsperre ihn und versuch es noch einmal.";
     case "server":
@@ -274,6 +276,17 @@ export function connectionState(c: Connection): string {
   if (c.missed.length)
     return `Geladen ${read}, bis auf ${listed(c.missed)}: Der Server hat dafür nicht geantwortet, dort siehst du den Stand davor. Daylet versucht es in 15 Minuten wieder.`;
   return `Geladen ${read}. Daylet lädt alle 15 Minuten neu.`;
+}
+
+/** How the sync goes, below the account. */
+export function syncState(s: SyncStatus): string {
+  const last = s.on && s.at ? `${shortDate(s.on)} um ${s.at} Uhr` : "";
+  if (s.problem) {
+    const waiting =
+      s.waiting === 0 ? "" : s.waiting === 1 ? " Eine Änderung wartet." : ` ${s.waiting} Änderungen warten.`;
+    return problem(s.problem) + waiting + (last ? ` Zuletzt abgeglichen ${last}.` : "");
+  }
+  return last ? `Abgeglichen ${last}.` : "Noch nicht abgeglichen.";
 }
 
 /** „Privat, Arbeit und Geburtstage“ */

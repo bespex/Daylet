@@ -1,5 +1,7 @@
 package eu.spex.daylet
 
+import eu.spex.daylet.kit.SHEET_WIDTH
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
@@ -143,6 +145,7 @@ fun DaySheet(model: DayletModel) {
     ModalBottomSheet(
         onDismissRequest = { model.choosingDay = false },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetMaxWidth = SHEET_WIDTH,
         containerColor = dl.sheet,
         contentColor = dl.ink,
         dragHandle = { BottomSheetDefaults.DragHandle(color = dl.lineStrong) },

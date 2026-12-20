@@ -22,6 +22,13 @@ und „Als Typ merken“; Plus für einen neuen Termin; Meldung mit Rückgängig
 Verbindungen, Benachrichtigungen, Darstellung), links *Tag* (immer heute) und *Ausblick* (nur Platzhalter, `OutlookPage`; TODO T25). Daylets eigene Daten liegen über `../crates/daylet-store` in `filesDir/data/daylet.db`
 (`Daylet.open`); geht das nicht, läuft die App auf den Beispieldaten im Speicher und zeigt den Fehler.
 
+Breite Fenster (Handy quer, Tablet ab 600 dp, Regeln in `../../../kit/docs/bedienkonzept/BREITE-FENSTER.md`): statt der
+Leiste unten eine Leiste links (`SideRail` in `BottomBar.kt`, Einstellungen ganz unten), Unterseiten (Suche, Seiten der
+Einstellungen) mit schmaler Leiste aus Zurück-Logo und Titel; der Kopf ohne Logo. Der Tag zeigt ab 680 dp Sonnenband
+(links) und Terminliste (rechts) nebeneinander, die Wochenliste bleibt einspaltig in voller Breite. Seiten mit Formular-
+breite, Blätter höchstens 560 dp breit. `eu/spex/daylet/kit/` ist eine Kopie aus `../../../kit/android/`: nicht hier
+ändern, sondern im Kit, dann `../../../kit/android/sync.sh app/src/main/java eu.spex.daylet.kit` (`--check` prüft).
+
 Erinnerungen (`../benachrichtigungen.md`): Was wann gemeldet wird, rechnet der Kern (`daylet_core::notify`);
 `Reminders.kt` stellt nur den Wecker für die nächste Meldung, zeigt sie und lässt sich vom Kalender
 (`CalendarWatch`), Neustart, Uhr und Zeitzone wecken, auch bei beendeter App. Der Kern besteht einmal je

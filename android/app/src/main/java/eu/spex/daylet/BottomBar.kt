@@ -1,5 +1,8 @@
 package eu.spex.daylet
 
+import eu.spex.daylet.kit.MainRail
+import eu.spex.daylet.kit.RailTab
+
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -84,6 +87,51 @@ fun BottomBar(page: Page, alert: Boolean, onPage: (Page) -> Unit, onNew: () -> U
             Icons.Sliders, Icons.SlidersKnob,
         ) { onPage(Page.Settings) }
     }
+}
+
+/**
+ * The bottom bar turned on its side for a wide window (kit `BREITE-FENSTER.md`, the kit's `MainRail`): the logo at the top
+ * (the search), a clear line, then the same row standing up: Tag, Ausblick, the "+", Typen, Einstellungen.
+ */
+@Composable
+fun SideRail(page: Page, alert: Boolean, onSearch: () -> Unit, onPage: (Page) -> Unit, onNew: () -> Unit) {
+    val p = dl
+    MainRail(
+        mark = { RailLogo(back = false, label = "Suchen", name = true, onClick = onSearch) },
+        entries = listOf(
+            { RailEntry("Tag", "Tag, heute", page == Page.Day || page == Page.Week, Icons.Horizon, Icons.HorizonSun) { onPage(Page.Day) } },
+            { RailEntry("Ausblick", "Ausblick", page == Page.Outlook, Icons.Calendar, Icons.CalendarDay) { onPage(Page.Outlook) } },
+            { PlusButton(onNew) },
+            { RailEntry("Typen", "Typen & Katalog", page == Page.Types, Icons.Tag, Icons.TagHole) { onPage(Page.Types) } },
+            {
+                RailEntry(
+                    "Einstellungen", "Einstellungen", page == Page.Settings || page.parent == Page.Settings, Icons.Sliders, Icons.SlidersKnob,
+                    if (!alert) Modifier
+                    else Modifier
+                        .semantics { stateDescription = "Kein Zugriff auf die Kalender" }
+                        .drawBehind { drawCircle(p.accent, 4.dp.toPx(), Offset(size.width / 2 + 15.dp.toPx(), 7.dp.toPx())) },
+                ) { onPage(Page.Settings) }
+            },
+        ),
+    )
+}
+
+/** An entry of the rail: the kit's `RailTab` with the drawn symbol of the bar and its springy tap with a tick. */
+@Composable
+private fun RailEntry(text: String, label: String, on: Boolean, icon: String, mark: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val p = dl
+    val tick = rememberTick()
+    RailTab(
+        text, on,
+        {
+            Box {
+                LineIcon(icon, size = 26.dp, color = if (on) p.ink else p.ink3)
+                LineIcon(mark, size = 26.dp, color = if (on) p.accent else p.ink3)
+            }
+        },
+        modifier.semantics { contentDescription = label },
+        press = { Modifier.springy(it) },
+    ) { tick(); onClick() }
 }
 
 /** The "+" for a new event, the look of its siblings in the kit. */

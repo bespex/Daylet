@@ -339,6 +339,13 @@ export async function onEventsChanged(fn: () => void): Promise<void> {
   await listen("events-changed", fn);
 }
 
+/** Called when Daylet's own data were synced and nothing changed here (else `onEventsChanged`). */
+export async function onSynced(fn: () => void): Promise<void> {
+  if (!inTauri) return;
+  const { listen } = await import("@tauri-apps/api/event");
+  await listen("synced", fn);
+}
+
 /** Called when the popover is shown again, to refresh. */
 export async function onShown(fn: () => void): Promise<void> {
   if (!inTauri) return;

@@ -604,6 +604,7 @@ const account: Connection = {
   readOn: null,
   readAt: null,
   problem: null,
+  sync: { on: null, at: null, problem: null, waiting: 0 },
 };
 const calendars_: Calendars = {
   source: "example",

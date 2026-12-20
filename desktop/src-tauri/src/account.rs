@@ -50,6 +50,8 @@ pub enum Problem {
     Server {
         detail: String,
     },
+    /// The server lets Daylet make no task lists (only for the sync).
+    NoLists,
     /// The keyring does not give or take the password.
     Keyring,
     /// Daylet's own files.
@@ -306,6 +308,7 @@ pub fn follow(app: AppHandle) {
                     }
                 }
                 changed(&app);
+                crate::sync::wake(&app);
                 let read = dav::read_cards(&account, &mut known);
                 let mut st = state.lock();
                 if st.version == version {
@@ -381,10 +384,13 @@ pub struct Connection {
     problem: Option<Problem>,
     /// Calendars and address books that did not answer at the last read: they show what they held.
     missed: Vec<String>,
+    /// How the sync of Daylet's own data goes.
+    sync: crate::sync::SyncDto,
 }
 
 #[tauri::command]
 pub fn connection(app: AppHandle) -> Connection {
+    let sync = crate::sync::status(&app);
     let state = app.state::<AccountState>();
     let st = state.lock();
     Connection {
@@ -398,6 +404,7 @@ pub fn connection(app: AppHandle) -> Connection {
         read_at: st.read_at.as_ref().map(|r| r.1.clone()),
         problem: st.problem.clone(),
         missed: st.missed.clone(),
+        sync,
     }
 }
 
@@ -469,6 +476,7 @@ pub async fn connect(
         if let Some(old) = before.filter(|l| *l != login) {
             let _ = forget_secret(&old);
         }
+        crate::sync::forget(&app);
         state.wake.notify_all();
         crate::places::forget(&app);
         changed(&app);
@@ -497,6 +505,7 @@ pub async fn disconnect(app: AppHandle) -> Result<(), Problem> {
         };
         app.state::<Data>().disconnect(Local::now().date_naive());
         drop(st);
+        crate::sync::forget(&app);
         state.wake.notify_all();
         changed(&app);
         Ok(())

@@ -15,6 +15,7 @@
     intendPreparation,
     learnType,
     onEventsChanged,
+    onSynced,
     onOpenDay,
     onShown,
     onHidden,
@@ -262,6 +263,7 @@
   onMount(() => {
     void load();
     void onEventsChanged(() => void load());
+    void onSynced(async () => (connection = await getConnection()));
     // a click on a reminder: its day, the event in view
     void onOpenDay(async (date, uid) => {
       sheet = null;

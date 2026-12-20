@@ -1,5 +1,17 @@
 package eu.spex.daylet
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import eu.spex.daylet.kit.LocalRailColors
+import eu.spex.daylet.kit.LocalWide
+import eu.spex.daylet.kit.NOTE_WIDTH
+import eu.spex.daylet.kit.RailColors
+import eu.spex.daylet.kit.SubRail
+import eu.spex.daylet.kit.TWO_COLUMNS
+import eu.spex.daylet.kit.isWideWindow
+import eu.spex.daylet.kit.sideInsets
+
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
@@ -222,39 +234,59 @@ private fun Frame(model: DayletModel) {
         }
     }
 
-    Box(Modifier.fillMaxSize().background(p.bg)) {
+    // Wide (kit `BREITE-FENSTER.md`): from 600 dp, a phone on its side or a tablet. The bar stands at the left then, the sub pages
+    // have a rail of their own with the way back, and the camera cut-out and a system bar at the side are kept clear.
+    val wide = isWideWindow()
+    val railColors = RailColors(page = p.bg, line = p.line, ink = p.ink, muted = p.ink3, accent = p.accentInk)
+    val askAccess = LocalAskAccess.current
+    val onPage: (Page) -> Unit = {
+        if (it == Page.Types) model.loadTypes()
+        if (it == Page.Day) model.load(null)
+        model.page = it
+    }
+    val onNew: () -> Unit = {
+        when {
+            !model.usesPhone -> model.notice = Notice("Daylet zeigt Beispieldaten, Termine lassen sich nicht anlegen.")
+            model.access == false -> askAccess()
+            else -> model.newEvent()
+        }
+    }
+    val pages = @Composable { box: Modifier ->
+        Box(box) {
+            val day = model.day
+            when (page) {
+                Page.Outlook -> OutlookPage(model)
+                Page.Types -> TypesPage(model)
+                Page.Settings -> SettingsPage(model)
+                Page.Connections -> ConnectionsPage(model)
+                Page.Notify -> NotifyPage(model)
+                Page.Display -> DisplayPage()
+                Page.Search -> SearchPage()
+                Page.Day, Page.Week -> if (day != null) DayPage(model, day, page == Page.Week, nowMinutes)
+            }
+            NoticeSpot(model, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+    CompositionLocalProvider(LocalWide provides wide, LocalRailColors provides railColors) {
+    Box(Modifier.fillMaxSize().background(p.bg).sideInsets(wide)) {
         // Away while something is typed on a page; under a sheet it stays where it is.
         val bar = page != Page.Search && !(WindowInsets.isImeVisible && model.editing == null)
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        val sub = page == Page.Search || page.parent == Page.Settings
+        if (wide) Row(Modifier.fillMaxSize()) {
+            if (sub) SubRail(
+                { RailLogo(back = true, label = if (page.parent == Page.Settings) "Zurück zu Einstellungen" else "Zurück zum Tag") { model.page = page.parent } },
+                TITLES[page],
+            ) else Box(Modifier.statusBarsPadding()) {
+                SideRail(page, alert = model.usesPhone && model.access == false, onSearch = { model.page = Page.Search }, onPage = onPage, onNew = onNew)
+            }
+            Column(Modifier.weight(1f).fillMaxHeight().statusBarsPadding()) {
+                if (sub) Spacer(Modifier.height(12.dp)) else Head(model)
+                pages(Modifier.weight(1f))
+            }
+        } else Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Head(model)
-            Box(Modifier.weight(1f).then(if (bar) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier)) {
-                val day = model.day
-                when (page) {
-                    Page.Outlook -> OutlookPage(model)
-                    Page.Types -> TypesPage(model)
-                    Page.Settings -> SettingsPage(model)
-                    Page.Connections -> ConnectionsPage(model)
-                    Page.Notify -> NotifyPage(model)
-                    Page.Display -> DisplayPage()
-                    Page.Search -> SearchPage()
-                    Page.Day, Page.Week -> if (day != null) DayPage(model, day, page == Page.Week, nowMinutes)
-                }
-                NoticeSpot(model, Modifier.align(Alignment.BottomCenter))
-            }
-            if (bar) {
-                val askAccess = LocalAskAccess.current
-                BottomBar(page, alert = model.usesPhone && model.access == false, onPage = {
-                    if (it == Page.Types) model.loadTypes()
-                    if (it == Page.Day) model.load(null)
-                    model.page = it
-                }) {
-                    when {
-                        !model.usesPhone -> model.notice = Notice("Daylet zeigt Beispieldaten, Termine lassen sich nicht anlegen.")
-                        model.access == false -> askAccess()
-                        else -> model.newEvent()
-                    }
-                }
-            }
+            pages(Modifier.weight(1f).then(if (bar) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier))
+            if (bar) BottomBar(page, alert = model.usesPhone && model.access == false, onPage = onPage, onNew = onNew)
         }
         model.error?.let {
             Text(
@@ -271,6 +303,7 @@ private fun Frame(model: DayletModel) {
             )
         }
     }
+    }
 }
 
 /** The notice above the bottom bar. */
@@ -280,7 +313,7 @@ private fun NoticeSpot(model: DayletModel, modifier: Modifier) {
         model.notice != null,
         enter = fadeIn(),
         exit = fadeOut(),
-        modifier = modifier.navigationBarsPadding().imePadding().padding(16.dp),
+        modifier = modifier.navigationBarsPadding().imePadding().padding(16.dp).widthIn(max = NOTE_WIDTH),
     ) {
         model.notice?.let { n -> NoticeBar(n) { n.undo?.invoke(); model.notice = null } }
     }
@@ -299,7 +332,9 @@ private fun Head(model: DayletModel) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val sub = page != Page.Day && page != Page.Week
-        Logo(back = sub, label = if (!sub) "Suchen" else if (page.parent == Page.Settings) "Zurück zu Einstellungen" else "Zurück zum Tag", modifier = Modifier.alignByBaseline()) {
+        // Wide, the logo stands in the rail: the head is only the title, on the left (kit `BREITE-FENSTER.md`, rule 10).
+        val wide = LocalWide.current
+        if (!wide) Logo(back = sub, label = if (!sub) "Suchen" else if (page.parent == Page.Settings) "Zurück zu Einstellungen" else "Zurück zum Tag", modifier = Modifier.alignByBaseline()) {
             model.page = if (sub) page.parent else Page.Search
         }
         // Set like the logo's name and on its line: the weekday (or the week) bold, the rest normal.
@@ -317,7 +352,7 @@ private fun Head(model: DayletModel) {
                 headLine(it, Words.headDate(day.date, day.today))
             }
         }
-        Box(Modifier.weight(1f).alignByBaseline(), contentAlignment = Alignment.CenterEnd) {
+        Box(Modifier.weight(1f).alignByBaseline(), contentAlignment = if (wide) Alignment.CenterStart else Alignment.CenterEnd) {
             val choose = !sub && day != null
             Row(
                 Modifier
@@ -389,14 +424,29 @@ private fun Modifier.pinch(onWeek: () -> Unit, onDay: () -> Unit): Modifier = po
 
 @Composable
 private fun DayPage(model: DayletModel, day: Day, week: Boolean, nowMinutes: Int) {
+    // the week list's line for now and its free stretches move with the clock
+    LaunchedEffect(nowMinutes, week) { if (week) model.load() }
+    // Wide: the sun band on the left, the day's list beside it, each column for itself. The week has no strip in the band, so
+    // it keeps the whole width below it, as on the narrow phone.
+    if (LocalWide.current && !week) {
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+            if (maxWidth >= TWO_COLUMNS) Row(Modifier.fillMaxSize().pinch(onWeek = { model.page = Page.Week }, onDay = { model.page = Page.Day })) {
+                Column(Modifier.weight(0.42f).fillMaxHeight().verticalScroll(rememberScrollState())) { SunBand(model, day, week, nowMinutes) }
+                Box(Modifier.width(1.dp).fillMaxHeight().background(dl.line))
+                Box(Modifier.weight(0.58f).fillMaxHeight()) { DayList(model, day) }
+            } else Column(Modifier.fillMaxSize()) {
+                SunBand(model, day, week, nowMinutes)
+                DayList(model, day)
+            }
+        }
+        return
+    }
     Column(
         Modifier
             .fillMaxSize()
             .pinch(onWeek = { model.page = Page.Week }, onDay = { model.page = Page.Day }),
     ) {
         SunBand(model, day, week, nowMinutes)
-        // the week list's line for now and its free stretches move with the clock
-        LaunchedEffect(nowMinutes, week) { if (week) model.load() }
         if (week) {
             WeekList(day, onStep = { model.step(it) }) { model.select(it) }
         } else {

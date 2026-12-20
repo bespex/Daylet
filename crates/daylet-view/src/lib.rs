@@ -83,6 +83,8 @@ struct State {
     answers: HashMap<OccurrenceKey, Absence>,
     /// Where changes go at once; `None` keeps them in memory only.
     store: Option<Store>,
+    /// Told after every change that is kept ([`Data::when_changed`]).
+    changed: Option<Box<dyn Fn() + Send>>,
 }
 
 impl State {
@@ -131,15 +133,25 @@ impl State {
 
     fn save(&self, record: Record) -> Result<(), String> {
         match &self.store {
-            Some(store) => Ok(store.put(&record)?),
-            None => Ok(()),
+            Some(store) => store.put(&record)?,
+            None => return Ok(()),
         }
+        self.tell();
+        Ok(())
     }
 
     fn forget(&self, kind: Kind, id: &str) -> Result<(), String> {
         match &self.store {
-            Some(store) => Ok(store.delete(kind, id)?),
-            None => Ok(()),
+            Some(store) => store.delete(kind, id)?,
+            None => return Ok(()),
+        }
+        self.tell();
+        Ok(())
+    }
+
+    fn tell(&self) {
+        if let Some(f) = &self.changed {
+            f();
         }
     }
 }
@@ -329,6 +341,7 @@ impl Data {
                 dismissed: HashSet::new(),
                 answers: HashMap::new(),
                 store: None,
+                changed: None,
             }),
             syncing: Mutex::new(()),
         }
@@ -369,6 +382,12 @@ impl Data {
 
     fn state(&self) -> std::sync::MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Calls `f` after every change that is kept, so it can be synced soon. The data are locked
+    /// meanwhile: `f` may only leave a note, not ask for them.
+    pub fn when_changed(&self, f: impl Fn() + Send + 'static) {
+        self.state().changed = Some(Box::new(f));
     }
 
     /// A setting of this device only, never synced (the desktop's key, for one); `None` without

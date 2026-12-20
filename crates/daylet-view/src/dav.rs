@@ -25,7 +25,7 @@ use crate::source::{CalendarObject, SourceBirthday, SourceCalendar, SourceData, 
 const EXPAND_LIMIT: usize = 50_000;
 
 /// The access to an account.
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Account {
     /// `https://dav.example.org/` or a deeper path.
     pub address: String,

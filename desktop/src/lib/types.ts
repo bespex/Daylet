@@ -173,7 +173,7 @@ export type TypeEdit =
 
 /** Why the account could not be reached or kept (src-tauri/src/account.rs). */
 export type Problem =
-  | { kind: "address" | "network" | "unauthorized" | "notFound" | "keyring" }
+  | { kind: "address" | "network" | "unauthorized" | "notFound" | "noLists" | "keyring" }
   | { kind: "server" | "storage"; detail: string };
 
 /** The CalDAV/CardDAV account; without an address the example is shown. */
@@ -193,6 +193,17 @@ export interface Connection {
   problem: Problem | null;
   /** Calendars and address books that did not answer at the last read: they show what they held. */
   missed: string[];
+  sync: SyncStatus;
+}
+
+/** How the sync of Daylet's own data goes (preparations, types, answers, shared settings). */
+export interface SyncStatus {
+  /** The last one that went through. */
+  on: string | null;
+  at: string | null;
+  problem: Problem | null;
+  /** Changes that are not on the server yet. */
+  waiting: number;
 }
 
 /** How Daylet opens on this machine: popover at the tray icon, or sidebar at an edge of the screen. */

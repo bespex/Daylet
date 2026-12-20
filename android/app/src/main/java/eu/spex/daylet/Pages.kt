@@ -1,5 +1,7 @@
 package eu.spex.daylet
 
+import eu.spex.daylet.kit.formWidth
+
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import java.util.Locale
@@ -108,7 +110,7 @@ fun ConnectionsPage(model: DayletModel) {
     val p = dl
     LaunchedEffect(Unit) { model.loadCalendars() }
     val calendars = model.calendars?.calendars.orEmpty()
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.formWidth().fillMaxSize().padding(horizontal = 16.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
             HorizontalDivider(color = p.line)
             Section("Termine und Geburtstage", shared = false) {
@@ -258,7 +260,8 @@ private fun Part(icon: String, title: String, summary: String, warn: Boolean = f
 
 @Composable
 private fun PageColumn(content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) { content() }
+    // no wider than a form (kit `BREITE-FENSTER.md`, rule 13), also on a wide window
+    Column(Modifier.formWidth().fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) { content() }
 }
 
 @Composable
@@ -390,7 +393,7 @@ fun SearchPage() {
     var query by remember { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+    Column(Modifier.formWidth().fillMaxSize().padding(horizontal = 16.dp)) {
         BasicTextField(
             query,
             { query = it },
@@ -423,7 +426,7 @@ fun TypesPage(model: DayletModel) {
     val p = dl
     val types = model.types ?: return
     LazyColumn(
-        Modifier.fillMaxSize().imePadding(),
+        Modifier.formWidth().fillMaxSize().imePadding(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
     ) {
         item { HorizontalDivider(color = p.line) }

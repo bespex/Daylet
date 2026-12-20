@@ -194,9 +194,9 @@ vorhanden. Typen und Einstellungen liegen in einer **zweiten Liste „Daylet · 
 Liste „Daylet“ in anderen Apps nur echte Vorbereitungen zeigt. Wer die zweite Liste dort stört,
 blendet sie aus.
 
-**Liste anlegen:** Daylet versucht, die beiden Listen selbst anzulegen (`MKCALENDAR` mit
-`VTODO`). Erlaubt der Server das nicht, legt der Nutzer sie im Web-Kalender seines Anbieters an und
-wählt sie in Daylet aus. Diese Auswahl gehört ohnehin in die Einrichtung. Manche Server vergeben
+**Liste anlegen:** Daylet sucht die beiden Listen nach ihrem Namen und legt fehlende selbst an
+(`MKCALENDAR` mit `VTODO`). Erlaubt der Server das nicht, legt der Nutzer sie im Web-Kalender seines
+Anbieters unter denselben Namen an; Daylet sagt das in *Verbindungen* und findet sie dann. Manche Server vergeben
 den Pfad der neuen Liste selbst (mailbox.org); Daylet liest ihn danach per `PROPFIND` zurück und
 merkt sich den Pfad, nicht den Namen.
 
@@ -291,7 +291,7 @@ Wie in der Vision entschieden, zuerst Bedienung, dann Technik. Für die Technik:
    `UID` ist `daylet-<Art>-<Id>`, Namen ohne Daylet-Block gehören anderen Apps. Plan: `ROADMAP.md`.
    *Stand 2026-12-20:* Der Abgleich steht (`daylet-store/src/sync.rs` entscheidet ohne Netz,
    `daylet-view/src/sync.rs` spricht mit dem Server), geprüft mit zwei Geräten gegen Radicale
-   (`daylet-view/tests/sync.rs`). Keine App ruft ihn bisher auf; es fehlen Listen und Zeitpunkte (T9, T10).
+   (`daylet-view/tests/sync.rs`). Der Desktop nutzt ihn (`desktop/src-tauri/src/sync.rs`), das Handy noch nicht (T10).
 6. **Android:** Kalender des Handys (Stufe „Allein“), danach Abgleich über CalDAV und Kopplung.
    *Stand 2026-12-18:* Stufe „Allein“ läuft (siehe `android/CLAUDE.md`), im Emulator geprüft, mit
    DAVx⁵ am Handy noch nicht. Ein verschobenes Vorkommen einer Serie gilt als eigenes Vorkommen an

@@ -99,17 +99,19 @@ fn client(server: &Radicale) -> Client {
 
 /// Two devices on two fresh lists.
 fn two(server: &Radicale) -> (Device, Device) {
-    let c = client(server);
-    let home = c.discover().unwrap().calendars.unwrap();
-    let list = |name| c.make_calendar(&home, name, &["VTODO"]).unwrap().url;
-    let lists = Lists {
-        preparations: list("Daylet"),
-        types: list("Daylet · Typen"),
+    let device = || {
+        let data = Data::with_store(Store::in_memory().unwrap(), d(16), Events::Phone).unwrap();
+        data.set_phone(PHONE).unwrap();
+        let client = client(server);
+        // the first one makes the lists, the second one finds them
+        let lists = data.find_lists(&client).unwrap();
+        Device {
+            data,
+            client,
+            lists,
+        }
     };
-    (
-        Device::new(client(server), &lists),
-        Device::new(client(server), &lists),
-    )
+    (device(), device())
 }
 
 fn quiet() -> Synced {
@@ -163,6 +165,42 @@ fn everything_reaches_the_other_device_and_then_it_is_quiet() {
     phone.sync();
     desk.sync();
     assert_eq!(desk.day(22)["spans"][0]["answered"], false);
+}
+
+#[test]
+fn the_lists_are_made_once_and_found_again() {
+    let Some(server) = radicale() else { return };
+    let (desk, phone) = two(&server);
+    assert_eq!(desk.lists, phone.lists);
+    let home = desk.client.discover().unwrap().calendars.unwrap();
+    let count = || desk.client.collections(&home).unwrap().len();
+    assert_eq!(count(), 2);
+    assert_eq!(desk.data.find_lists(&desk.client).unwrap(), desk.lists);
+    assert_eq!(count(), 2);
+    // a list deleted on the server is made anew and filled from here
+    desk.data.add_preparation(&trip(), "Koffer").unwrap();
+    desk.sync();
+    desk.client.delete(&desk.lists.preparations, None).unwrap();
+    assert!(desk.try_sync(16).is_err());
+    let lists = desk.data.find_lists(&desk.client).unwrap();
+    assert_ne!(lists, desk.lists);
+    let desk = Device { lists, ..desk };
+    assert_eq!(desk.sync().waiting, 0);
+    assert_eq!(desk.preps().len(), 1);
+    assert_eq!(desk.client.list(&desk.lists.preparations).unwrap().len(), 1);
+}
+
+#[test]
+fn a_change_is_told_so_it_can_be_sent_soon() {
+    let (tell, told) = std::sync::mpsc::channel();
+    let data = Data::with_store(Store::in_memory().unwrap(), d(16), Events::Phone).unwrap();
+    data.set_phone(PHONE).unwrap();
+    data.when_changed(move || tell.send(()).unwrap());
+    data.day(d(16), noon(16));
+    assert!(told.try_recv().is_err());
+    data.add_preparation(&trip(), "Koffer").unwrap();
+    assert!(told.try_recv().is_ok());
+    assert_eq!(data.waiting(), 1);
 }
 
 #[test]

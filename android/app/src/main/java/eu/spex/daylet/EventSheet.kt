@@ -1,5 +1,7 @@
 package eu.spex.daylet
 
+import eu.spex.daylet.kit.SHEET_WIDTH
+
 import android.app.TimePickerDialog
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -180,6 +182,7 @@ fun EventSheet(model: DayletModel, edit: EventEdit) {
     ModalBottomSheet(
         onDismissRequest = { model.closeEdit() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetMaxWidth = SHEET_WIDTH,
         containerColor = p.sheet,
         contentColor = p.ink,
         dragHandle = { BottomSheetDefaults.DragHandle(color = p.lineStrong) },

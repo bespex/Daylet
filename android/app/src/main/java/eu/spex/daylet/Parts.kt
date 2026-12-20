@@ -122,6 +122,50 @@ fun Logo(back: Boolean, label: String, modifier: Modifier = Modifier, onClick: (
     }
 }
 
+/**
+ * The logo for the rail of a wide window (kit `BREITE-FENSTER.md`): only the sign (magnifier, or the angle with [back]), with
+ * [name] the word drawn small below it with its accent stroke under "DAY".
+ */
+@Composable
+fun RailLogo(back: Boolean, label: String, modifier: Modifier = Modifier, name: Boolean = false, onClick: () -> Unit) {
+    val p = dl
+    Box(
+        modifier
+            .width(if (name) 72.dp else 48.dp)
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = "Daylet, $label" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.width(if (name) 64.dp else 28.dp).height(if (name) 44.dp else 28.dp)) {
+            // The sign spans x 11…66 and y 22…80 of the drawing; it is scaled to [sign] and centred at the top.
+            val sign = if (name) 26.dp.toPx() else size.height
+            val s = sign / 58f
+            val ox = size.width / 2 - 38.5f * s
+            val oy = -22f * s
+            withTransform({ translate(ox, oy); scale(s, s, Offset.Zero) }) {
+                val stroke = Stroke(width = 6.5f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                if (back) drawPath(backPath, p.accent, style = stroke)
+                else {
+                    drawCircle(p.accent, radius = 23f, center = Offset(34f, 45f), style = stroke)
+                    drawLine(p.accent, Offset(50.3f, 61.3f), Offset(66f, 77f), 6.5f, StrokeCap.Round)
+                }
+            }
+            if (name) {
+                // The word spans x 13.4…252.4 and y 24…64 of the drawing (before it is moved right for the sign).
+                val n = size.width / 246f
+                val nx = (size.width - 239f * n) / 2 - 13.4f * n
+                val ny = size.height - 83f * n
+                withTransform({ translate(nx, ny); scale(n, n, Offset.Zero) }) {
+                    drawPath(namePath, p.ink)
+                    drawLine(p.accent, Offset(16.7f, 80f), Offset(131.1f, 80f), 6.5f, StrokeCap.Round)
+                }
+            }
+        }
+    }
+}
+
 // ---- sun ----------------------------------------------------------------------------------------
 
 /**

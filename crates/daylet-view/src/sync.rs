@@ -5,7 +5,9 @@
 use std::fmt;
 
 use chrono::{DateTime, NaiveDate, Utc};
-use daylet_dav::{Changes, Client, Deleted, Kind, Precondition, SyncState, Url, Written};
+use daylet_dav::{
+    Changes, Client, Collection, Deleted, Kind, Precondition, SyncState, Url, Written,
+};
 use daylet_store::{Incoming, List, Outgoing, Remote};
 
 use crate::{Data, Events};
@@ -22,6 +24,10 @@ pub struct Lists {
     pub types: Url,
 }
 
+/// The names Daylet gives its lists, and finds them by on another device.
+pub const PREPARATIONS: &str = "Daylet";
+pub const TYPES: &str = "Daylet · Typen";
+
 /// What a sync did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Synced {
@@ -36,6 +42,9 @@ pub struct Synced {
 #[derive(Debug)]
 pub enum SyncError {
     Server(daylet_dav::Error),
+    /// The server lets nobody create task lists: the user has to, named [`PREPARATIONS`] and
+    /// [`TYPES`].
+    NoLists,
     /// Daylet's own data could not be read or written, or there are none.
     Store(String),
 }
@@ -44,6 +53,7 @@ impl fmt::Display for SyncError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Server(e) => e.fmt(f),
+            Self::NoLists => write!(f, "the server creates no task lists"),
             Self::Store(e) => f.write_str(e),
         }
     }
@@ -89,6 +99,50 @@ fn remote(entry: daylet_dav::Entry) -> Remote {
 }
 
 impl Data {
+    /// Daylet's lists in the account: the ones used last, else those with its names (made by
+    /// another device or by the user), else new ones.
+    pub fn find_lists(&self, client: &Client) -> Result<Lists, SyncError> {
+        let home = client
+            .discover()?
+            .calendars
+            .ok_or_else(|| daylet_dav::Error::NotFound("calendars".into()))?;
+        let there: Vec<Collection> = client
+            .collections(&home)?
+            .into_iter()
+            .filter(|c| c.kind == Kind::Calendar && c.accepts("VTODO") && c.writable)
+            .collect();
+        let find = |key: &str, name: &str| -> Result<Url, SyncError> {
+            let last = self.with_open_store(|s| Ok(s.meta(key)?))?;
+            let found = there
+                .iter()
+                .find(|c| Some(c.url.as_str()) == last.as_deref())
+                .or_else(|| there.iter().find(|c| c.name.as_deref() == Some(name)));
+            let url = match found {
+                Some(c) => c.url.clone(),
+                None => match client.make_calendar(&home, name, &["VTODO"]) {
+                    Ok(made) => made.url,
+                    Err(daylet_dav::Error::Status {
+                        status: 403 | 405 | 501,
+                        ..
+                    }) => return Err(SyncError::NoLists),
+                    Err(e) => return Err(e.into()),
+                },
+            };
+            self.with_open_store(|s| Ok(s.set_meta(key, url.as_str())?))?;
+            Ok(url)
+        };
+        Ok(Lists {
+            preparations: find("list.preparations", PREPARATIONS)?,
+            types: find("list.types", TYPES)?,
+        })
+    }
+
+    /// Changes not on the server yet.
+    pub fn waiting(&self) -> usize {
+        self.with_open_store(|s| Ok(s.pending()?.len()))
+            .unwrap_or_default()
+    }
+
     /// Brings the data here and on the server together: takes what changed there, sends what waits
     /// here. Records of days before `today` go on both sides. Only one sync runs at a time, a
     /// second one waits. An entry the server refuses does not stop the others; its error is

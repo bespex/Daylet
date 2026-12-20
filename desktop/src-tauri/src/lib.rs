@@ -17,6 +17,7 @@ mod popover;
 mod providers;
 mod reminders;
 mod settings;
+mod sync;
 mod tray;
 mod view;
 
@@ -115,6 +116,7 @@ pub fn run() {
         .plugin(hotkey::plugin())
         .manage(open_data(today, events))
         .manage(account)
+        .manage(sync::SyncState::default())
         .manage(providers::Providers::load())
         .manage(events::Undo::default())
         .manage(places::Places::default())
@@ -177,6 +179,7 @@ pub fn run() {
             popover::setup(&handle);
             popover::load_form(&handle);
             tray::start(&handle);
+            sync::start(&handle);
             account::follow(handle.clone());
             providers::refresh(&handle);
             reminders::start(&handle);

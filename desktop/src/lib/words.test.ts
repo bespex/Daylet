@@ -23,6 +23,7 @@ import {
   shift,
   shiftMonth,
   shortDate,
+  syncState,
   weekRange,
   whichDay,
 } from "./words";
@@ -116,6 +117,7 @@ describe("words", () => {
       readOn: "2026-12-18",
       readAt: "14:05",
       problem: null,
+      sync: { on: null, at: null, problem: null, waiting: 0 },
     };
     expect(connectionShort(c)).toBe("CalDAV · aktuell");
     expect(connectionState(c)).toContain("Geladen Fr, 18.12. um 14:05 Uhr");
@@ -129,6 +131,16 @@ describe("words", () => {
     expect(connectionShort(partly)).toBe("CalDAV · nicht alles aktuell");
     expect(connectionState(partly)).toContain("bis auf „Geburtstage“ und „Gesammelte Adressen“:");
     expect(connectionState({ ...c, readingContacts: true })).toContain("Kontakte und Geburtstage werden noch geladen");
+  });
+
+  it("says how the sync is doing", () => {
+    const s = { on: "2026-12-18", at: "14:05", problem: null, waiting: 1 };
+    expect(syncState({ ...s, on: null, at: null })).toBe("Noch nicht abgeglichen.");
+    // what was just changed goes in a moment: nothing to worry about
+    expect(syncState(s)).toBe("Abgeglichen Fr, 18.12. um 14:05 Uhr.");
+    const offline = { ...s, problem: { kind: "network" as const } };
+    expect(syncState(offline)).toContain("Eine Änderung wartet. Zuletzt abgeglichen Fr, 18.12. um 14:05 Uhr.");
+    expect(syncState({ ...offline, waiting: 3 })).toContain("3 Änderungen warten.");
   });
 
   it("turns Android's colours into CSS", () => {
