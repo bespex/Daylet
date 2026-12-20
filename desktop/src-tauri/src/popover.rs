@@ -20,6 +20,8 @@ use daylet_view::Data;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindow, WindowEvent};
 
+use crate::platform::active_window_is_ours;
+
 pub const LABEL: &str = "popover";
 /// Gap between the popover and the tray icon or the screen edge.
 const MARGIN: i32 = 8;
@@ -185,7 +187,7 @@ pub fn setup(app: &AppHandle) {
             let handle = handle.clone();
             std::thread::spawn(move || {
                 std::thread::sleep(BLUR_SETTLE);
-                if crate::platform::active_window_is_ours() == Some(true) {
+                if active_window_is_ours() == Some(true) {
                     return;
                 }
                 let app = handle.clone();
@@ -230,13 +232,15 @@ pub fn toggle(app: &AppHandle, at: Option<(i32, i32)>) {
 }
 
 /// The key and `daylet --toggle`: hide it if it is open, else show it. Unlike the tray click no
-/// focus is taken away first. A sidebar behind other windows comes to the front instead; a pinned
-/// one is never hidden by them, only given the focus.
+/// other window takes the focus first, but grabbing the key does for a moment (X11), so the window
+/// manager is asked whether the sidebar is still the active window. A sidebar behind other windows
+/// comes to the front instead; a pinned one is never hidden by them, only given the focus.
 pub fn toggle_by_key(app: &AppHandle) {
     let Some(w) = window(app) else { return };
     let state = app.state::<PopoverState>();
     let visible = w.is_visible().unwrap_or(false);
-    let behind = lock(&state.lowered).is_some();
+    let lowered = *lock(&state.lowered);
+    let behind = lowered.is_some_and(|at| went_behind(at.elapsed(), active_window_is_ours()));
     if visible && is_sidebar(app) && state.pinned.load(Ordering::Relaxed) {
         let _ = w.set_focus();
         activate_x11(&w);
@@ -247,6 +251,12 @@ pub fn toggle_by_key(app: &AppHandle) {
     } else {
         show(app, None);
     }
+}
+
+/// Whether a sidebar that lost the focus this long ago really is behind another window, or only the
+/// key being pressed took the focus. Where nobody knows the active window, the time decides.
+fn went_behind(since: Duration, still_active: Option<bool>) -> bool {
+    still_active.map_or(since >= SAME_CLICK, |active| !active)
 }
 
 /// Show the popover, at the tray icon if its position is known.
@@ -454,6 +464,16 @@ mod tests {
 
     const AREA: (i32, i32, i32, i32) = (0, 0, 1920, 1080);
     const SIZE: (i32, i32) = (600, 680);
+
+    #[test]
+    fn pressing_the_key_does_not_put_the_sidebar_behind() {
+        let (now, long) = (Duration::from_millis(5), Duration::from_secs(5));
+        assert!(!went_behind(now, Some(true)));
+        assert!(!went_behind(long, Some(true)));
+        assert!(went_behind(now, Some(false)));
+        assert!(!went_behind(now, None));
+        assert!(went_behind(long, None));
+    }
 
     #[test]
     fn the_sidebar_takes_the_chosen_edge_or_the_side_of_the_icon() {
