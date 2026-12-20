@@ -248,9 +248,9 @@ internal object DayletWidget {
                 DueEntry(it.id, nextAhead.uid, it.title, it.done, nextAhead.title, nextAhead.date, false)
             }
         val time = nextEvent?.slot?.start?.let(::widgetClock)
+        val openPreparationCount = day.due.count { !it.done }
         val subline = when {
-            nextEvent != null -> due?.takeIf { it.eventDate == day.date }?.title.orEmpty()
-            preparation != null -> "${preparation.title} · für ${preparation.event}"
+            openPreparationCount > 0 -> "$openPreparationCount Vorbereitung${if (openPreparationCount == 1) "" else "en"} offen"
             settings.showSunBand -> ""
             else -> Words.phrase(day.sun.phrase, true).ifBlank { "Heute bleibt Zeit" }
         }
@@ -295,6 +295,7 @@ internal object DayletWidget {
         width: Int,
     ) {
         val todayText = SpannableStringBuilder()
+        val todayPreparations = SpannableStringBuilder()
         fun appendEvent(event: AgendaEntry) {
             if (todayText.isNotEmpty()) todayText.append('\n')
             event.slot?.start?.let {
@@ -306,20 +307,30 @@ internal object DayletWidget {
                 todayText.append(" · ")
             }
             todayText.append(event.title)
-            day.due.filter { !it.done && it.uid == event.uid && it.eventDate == day.date }.take(1).forEach {
-                todayText.append("\n   "); todayText.append(it.title)
+            day.due.filter { it.uid == event.uid && it.eventDate == day.date }.forEach { preparation ->
+                if (todayPreparations.isNotEmpty()) todayPreparations.append('\n')
+                val start = todayPreparations.length
+                todayPreparations.append("—  ").append(preparation.title)
+                if (preparation.done) todayPreparations.setSpan(
+                    StrikethroughSpan(), start, todayPreparations.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                )
             }
         }
         day.agenda.filter { !it.past && !it.paused }.take(2).forEach(::appendEvent)
-        day.due.filter { !it.done && it.eventDate == day.date && day.agenda.none { event -> event.uid == it.uid } }.take(1).forEach {
+        day.due.filter { it.eventDate == day.date && day.agenda.none { event -> event.uid == it.uid } }.forEach {
             if (todayText.isNotEmpty()) todayText.append('\n')
-            todayText.append(it.title); todayText.append(" · "); todayText.append(it.event)
+            todayText.append(it.event)
+            if (todayPreparations.isNotEmpty()) todayPreparations.append('\n')
+            val start = todayPreparations.length
+            todayPreparations.append("—  ").append(it.title)
+            if (it.done) todayPreparations.setSpan(StrikethroughSpan(), start, todayPreparations.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         if (todayText.isEmpty()) todayText.append(Words.phrase(day.sun.phrase, true).ifBlank { "Heute bleibt Zeit" })
 
         val tomorrow = LocalDate.parse(day.date).plusDays(1).toString()
-        val tomorrowGroup = future.firstOrNull { it.date == tomorrow }
-        val laterGroup = future.firstOrNull { it.date != tomorrow }
+        val preparationGroups = future.filter { it.preparations.isNotEmpty() }
+        val tomorrowGroup = preparationGroups.firstOrNull { it.date == tomorrow }
+        val laterGroup = preparationGroups.firstOrNull { it.date != tomorrow }
         val todayDate = listOfNotNull(
             Words.weekdayLong(day.date).takeIf { settings.showWeekday },
             calendarDay(day.date, settings.dateStyle).takeIf { settings.showCalendarDay },
@@ -333,6 +344,8 @@ internal object DayletWidget {
         }
         views.setTextViewText(R.id.widget_tall_today_label, todayLabel)
         views.setTextViewText(R.id.widget_tall_today, todayText)
+        views.setTextViewText(R.id.widget_tall_today_preparations, todayPreparations)
+        views.setViewVisibility(R.id.widget_tall_today_preparations, if (todayPreparations.isNotEmpty()) android.view.View.VISIBLE else android.view.View.GONE)
         if (settings.showSunBand) {
             views.setViewVisibility(R.id.widget_tall_sun_group, android.view.View.VISIBLE)
             renderSunBand(
@@ -346,8 +359,8 @@ internal object DayletWidget {
         fillFuture(views, settings, laterGroup, R.id.widget_tall_later_label, R.id.widget_tall_later_title, R.id.widget_tall_later_detail, "ALS NÄCHSTES")
         views.setViewVisibility(R.id.widget_tall_tomorrow_block, if (tomorrowGroup == null) android.view.View.GONE else android.view.View.VISIBLE)
         views.setViewVisibility(R.id.widget_tall_later_block, if (laterGroup == null) android.view.View.GONE else android.view.View.VISIBLE)
-        tomorrowGroup?.let { views.setOnClickPendingIntent(R.id.widget_tall_tomorrow_title, openDay(context, id, it.date, it.uid)) }
-        laterGroup?.let { views.setOnClickPendingIntent(R.id.widget_tall_later_title, openDay(context, id, it.date, it.uid)) }
+        tomorrowGroup?.let { views.setOnClickPendingIntent(R.id.widget_tall_tomorrow_block, openDay(context, id, it.date, it.uid)) }
+        laterGroup?.let { views.setOnClickPendingIntent(R.id.widget_tall_later_block, openDay(context, id, it.date, it.uid)) }
     }
 
     private fun renderSunBand(
@@ -423,15 +436,15 @@ internal object DayletWidget {
             parts.takeIf { it.isNotEmpty() }?.joinToString(", "),
         ).joinToString(" · ")
         views.setTextViewText(labelId, label)
-        views.setTextViewText(titleId, group.title)
+        views.setViewVisibility(titleId, android.view.View.GONE)
         val details = SpannableStringBuilder()
-        group.preparations.take(2).forEach { preparation ->
-            if (details.isNotEmpty()) details.append(" · ")
+        group.preparations.forEach { preparation ->
+            if (details.isNotEmpty()) details.append('\n')
             val start = details.length
-            details.append(preparation.title)
+            details.append("—  ").append(preparation.title)
             if (preparation.done) details.setSpan(StrikethroughSpan(), start, details.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
-        views.setTextViewText(detailId, details.ifEmpty { SpannableStringBuilder("Termin in Daylet ansehen") })
+        views.setTextViewText(detailId, details)
     }
 
     private fun dateParts(date: String, settings: WidgetSettings): List<String> = listOfNotNull(
@@ -441,7 +454,8 @@ internal object DayletWidget {
 
     private fun setWideDate(views: RemoteViews, date: String, settings: WidgetSettings, style: WidgetDateStyle) {
         val weekday = weekday(date, style).takeIf { settings.showWeekday }
-        val calendarDay = calendarDay(date, style).takeIf { settings.showCalendarDay }
+        // The compact 4×2 layout follows a calendar tile: weekday above the day number.
+        val calendarDay = Dates.parse(date).dayOfMonth.toString().takeIf { settings.showCalendarDay }
         views.setTextViewText(R.id.widget_wide_weekday, weekday.orEmpty())
         views.setTextViewText(R.id.widget_wide_date, calendarDay.orEmpty())
         views.setViewVisibility(R.id.widget_wide_weekday, if (weekday == null) android.view.View.GONE else android.view.View.VISIBLE)
@@ -458,7 +472,7 @@ internal object DayletWidget {
         val density = context.resources.displayMetrics.density
         val scaledDensity = density * context.resources.configuration.fontScale
         val weekday = weekday(date, style).takeIf { settings.showWeekday }
-        val calendarDay = calendarDay(date, style).takeIf { settings.showCalendarDay }
+        val calendarDay = Dates.parse(date).dayOfMonth.toString().takeIf { settings.showCalendarDay }
         val weekdayPaint = TextPaint().apply {
             textSize = (if (style == WidgetDateStyle.Long) 18f else 20f) * scaledDensity
             typeface = Typeface.create("sans-serif", Typeface.NORMAL)
@@ -475,7 +489,7 @@ internal object DayletWidget {
     }
 
     private fun weekday(date: String, style: WidgetDateStyle) =
-        if (style == WidgetDateStyle.Short) "${Words.weekday(date)}." else Words.weekdayLong(date)
+        if (style == WidgetDateStyle.Short) Words.weekday(date) else Words.weekdayLong(date)
 
     private fun widgetClock(hhmm: String) = hhmm.take(5)
 

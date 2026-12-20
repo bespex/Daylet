@@ -167,7 +167,7 @@ private fun WidgetPreview(settings: WidgetSettings) {
     }
     val date = LocalDate.now()
     val weekday = if (settings.showWeekday) {
-        if (settings.dateStyle == WidgetDateStyle.Short) "${Words.weekday(date.toString())}." else Words.weekdayLong(date.toString())
+        if (settings.dateStyle == WidgetDateStyle.Short) Words.weekday(date.toString()) else Words.weekdayLong(date.toString())
     } else null
     val calendarDay = if (settings.showCalendarDay) {
         if (settings.dateStyle == WidgetDateStyle.Short) "${date.dayOfMonth}. ${Words.monthShort(date.monthValue)}."

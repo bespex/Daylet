@@ -141,7 +141,7 @@
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
                     android:maxLines="1"
-                    android:text="Do."
+                    android:text="Do"
                     android:textSize="20sp"
                     android:textStyle="normal" />
                 <TextView
@@ -150,7 +150,7 @@
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
                     android:maxLines="1"
-                    android:text="22. Okt."
+                    android:text="22"
                     android:textSize="22sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -260,15 +260,30 @@
             android:text="HEUTE · Do, 22. Okt."
             android:textSize="17sp"
             android:textStyle="bold" />
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:fillViewport="true"
+            android:scrollbars="vertical">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
         <TextView
             android:id="@+id/widget_tall_today"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="5dp"
-            android:ellipsize="end"
-            android:maxLines="4"
             android:text="09:30 · Zahnarzt"
             android:textSize="16sp" />
+        <TextView
+            android:id="@+id/widget_tall_today_preparations"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:text="— Unterlagen mitnehmen"
+            android:textSize="12sp" />
         <LinearLayout
             android:id="@+id/widget_tall_sun_group"
             android:layout_width="match_parent"
@@ -333,8 +348,6 @@
                 android:id="@+id/widget_tall_tomorrow_detail"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="2"
                 android:text="Geschenk besorgen"
                 android:textSize="12sp" />
         </LinearLayout>
@@ -374,11 +387,11 @@
                 android:id="@+id/widget_tall_later_detail"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="2"
                 android:text="✓ Zeltplatz gebucht · Packliste erstellen"
                 android:textSize="12sp" />
         </LinearLayout>
+        </LinearLayout>
+        </ScrollView>
         </LinearLayout>
         <TextView
             android:id="@+id/widget_plus_tall"
