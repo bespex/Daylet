@@ -315,15 +315,26 @@ internal object DayletWidget {
             items += WidgetTallItem("date", listOf(prefix + away, dateBits.joinToString(", ").takeIf { it.isNotBlank() }).filterNotNull().joinToString(" · "))
             group.preparations.forEach { items += WidgetTallItem("preparation", it.title, it.done) }
         }
-        val todayDate = listOfNotNull(
-            Words.weekdayLong(day.date).takeIf { settings.showWeekday },
-            calendarDay(day.date, settings.dateStyle).takeIf { settings.showCalendarDay },
-        ).joinToString(", ")
+        val todayWeekday = Words.weekdayLong(day.date).takeIf { settings.showWeekday }
+        val todayCalendarDay = calendarDay(day.date, settings.dateStyle).takeIf { settings.showCalendarDay }
         val todayLabel = SpannableStringBuilder("HEUTE")
-        if (todayDate.isNotBlank()) {
+        if (todayWeekday != null || todayCalendarDay != null) {
             todayLabel.append(" · ")
             val dateStart = todayLabel.length
-            todayLabel.append(todayDate)
+            todayWeekday?.let { weekday ->
+                val weekdayStart = todayLabel.length
+                todayLabel.append(weekday)
+                todayLabel.setSpan(
+                    ForegroundColorSpan(palette.ink.toArgb()),
+                    weekdayStart,
+                    todayLabel.length,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                )
+            }
+            todayCalendarDay?.let { calendarDay ->
+                if (todayWeekday != null) todayLabel.append(", ")
+                todayLabel.append(calendarDay)
+            }
             todayLabel.setSpan(RelativeSizeSpan(1.08f), dateStart, todayLabel.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         views.setTextViewText(R.id.widget_tall_today_label, todayLabel)
