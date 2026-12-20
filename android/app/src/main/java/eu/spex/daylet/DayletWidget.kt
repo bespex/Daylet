@@ -210,7 +210,7 @@ internal object DayletWidget {
 
     private fun size(width: Int, height: Int): WidgetSize {
         return when {
-            height >= 300 -> WidgetSize.Tall
+            height >= 220 -> WidgetSize.Tall
             width >= 140 && height >= 90 -> WidgetSize.Wide
             width >= 100 -> WidgetSize.Compact
             else -> WidgetSize.One
@@ -227,7 +227,7 @@ internal object DayletWidget {
             ?: nextAhead?.preparations?.firstOrNull { !it.done }?.let {
                 DueEntry(it.id, nextAhead.uid, it.title, it.done, nextAhead.title, nextAhead.date, false)
             }
-        val time = nextEvent?.slot?.start?.let(Words::clock)
+        val time = nextEvent?.slot?.start?.let(::widgetClock)
         val subline = when {
             nextEvent != null -> listOfNotNull(time, due?.takeIf { it.eventDate == day.date }?.title).joinToString(" · ").ifBlank { "Heute" }
             preparation != null -> "${preparation.title} · für ${preparation.event}"
@@ -260,7 +260,7 @@ internal object DayletWidget {
         val todayText = buildString {
             day.agenda.filter { !it.past && !it.paused }.take(2).forEach { event ->
                 if (isNotEmpty()) append('\n')
-                event.slot?.start?.let { append(Words.clock(it)); append(" · ") }
+                event.slot?.start?.let { append(widgetClock(it)); append(" · ") }
                 append(event.title)
                 day.due.filter { !it.done && it.uid == event.uid && it.eventDate == day.date }.take(1).forEach {
                     append("\n   "); append(it.title)
@@ -328,6 +328,8 @@ internal object DayletWidget {
 
     private fun weekday(date: String, style: WidgetDateStyle) =
         if (style == WidgetDateStyle.Short) "${Words.weekday(date)}." else Words.weekdayLong(date)
+
+    private fun widgetClock(hhmm: String) = hhmm.take(5)
 
     private fun calendarDay(date: String, style: WidgetDateStyle): String {
         val value = Dates.parse(date)
