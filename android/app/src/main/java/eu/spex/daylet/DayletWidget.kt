@@ -177,6 +177,8 @@ internal object DayletWidget {
             WidgetAppearance.System -> if (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES) Venus else Sonne
         }
         views.setInt(R.id.widget_surface, "setColorFilter", palette.panel.toArgb())
+        // Reset the drawable alpha left by older RemoteViews before setting the current view alpha.
+        views.setInt(R.id.widget_surface, "setImageAlpha", 255)
         views.setFloat(R.id.widget_surface, "setAlpha", (100 - settings.transparency).coerceIn(0, 100) / 100f)
         views.setTextColor(R.id.widget_one_title, palette.ink.toArgb())
         views.setTextColor(R.id.widget_one_detail, palette.ink2.toArgb())
