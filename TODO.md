@@ -51,13 +51,6 @@
   - [ ] Tipp auf einen Tag zeigt seine Termine, mit *Tag öffnen* und *Termin hier*.
   - [ ] Umschalten auf einen kompakten Monat: Punkte je Termin, darunter der gewählte Tag.
   - Siehe: app-beschreibung.md#android (zu klären: ob das Datum oben dann auch dorthin führt)
-- [ ] T40 Android: Widget-Interaktion und Lebenszyklus absichern
-  - Warum: Ein Widget ist ein dauerhafter Einstiegspunkt; seine Aktionen und Inhalte müssen auch nach Prozessende, Größenänderung und Berechtigungswechsel sinnvoll bleiben.
-  - Fertig, wenn: Plus direkt „Neuer Termin“ öffnet, Termin-/Vorbereitungsziele in den passenden Daylet-Kontext führen, Größenänderungen ohne abgeschnittene Inhalte neu rendern und fehlende Kalenderberechtigung beziehungsweise leere Daten verständliche Zustände zeigen.
-  - [ ] Deep Links und eindeutige PendingIntents pro Widget-Instanz implementieren.
-  - [ ] Größenwechsel, mehrere Widget-Instanzen, Neustart und Prozess-Neustart durchspielen.
-  - [ ] Aktualität und Darstellbarkeit an hellen/dunklen Launchern sowie bei maximaler Transparenz prüfen.
-  - Siehe: .scratch/android-widget-konzept/Konzept.md#interaktion
 ## Ideen
 <!-- Entwürfe. Nicht ohne ausdrückliche Freigabe umsetzen. -->
 - I2 Termin aus einer Frei-Zeile anlegen

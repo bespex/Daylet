@@ -153,12 +153,6 @@ Ergebnis: Jede Widget-Instanz speichert eigene Transparenz-, Theme- und Datumsei
 
 ## E16: Android: Widget-Interaktion und Lebenszyklus
 
-Status: offen
+Status: erledigt
 
-Ziel: Das Widget öffnet passende Daylet-Aktionen und bleibt nach Größenwechseln, Neustarts und Datenänderungen verlässlich.
-
-Voraussetzung: E13, E14, E15
-
-- [ ] T40 Android: Widget-Interaktion und Lebenszyklus absichern
-
-Prüfung: Plus öffnet „Neuer Termin“, Ereignisse führen in ihren Daylet-Kontext, mehrere Widget-Instanzen bleiben unabhängig und Zustände ohne Datenzugriff sind verständlich.
+Ergebnis: Widget-Aktionen öffnen den passenden Daylet-Kontext; Datenänderungen aktualisieren die Widgets, und Einstellungen sowie Klickziele bleiben je Instanz getrennt.

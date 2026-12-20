@@ -107,6 +107,7 @@ object Reminders {
                 wake(app, Instant.now() + RETRY, exact = false)
             }
         }
+        DayletWidget.updateAll(app)
     }
 
     /** *Später*. */
@@ -254,7 +255,6 @@ class CalendarWatch : JobService() {
         val app = applicationContext as DayletApp
         app.scope.launch {
             Reminders.update(app, reread = true)
-            DayletWidget.updateAll(app)
             // a job for changes runs once: wait for the next one
             schedule(app)
             jobFinished(params, false)

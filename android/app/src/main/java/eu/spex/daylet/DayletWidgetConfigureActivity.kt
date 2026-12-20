@@ -2,6 +2,7 @@ package eu.spex.daylet
 
 import android.app.Activity
 import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -30,8 +31,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,6 +51,12 @@ class DayletWidgetConfigureActivity : ComponentActivity() {
             AppWidgetManager.INVALID_APPWIDGET_ID,
         ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
         if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
+            finish()
+            return
+        }
+        val widgetIds = AppWidgetManager.getInstance(this)
+            .getAppWidgetIds(ComponentName(this, DayletWidgetProvider::class.java))
+        if (appWidgetId !in widgetIds) {
             finish()
             return
         }
@@ -81,11 +88,11 @@ private fun WidgetConfiguration(
     onCancel: () -> Unit,
     onSave: (WidgetSettings) -> Unit,
 ) {
-    var transparency by remember { mutableIntStateOf(initial.transparency) }
-    var appearance by remember { mutableStateOf(initial.appearance) }
-    var showWeekday by remember { mutableStateOf(initial.showWeekday) }
-    var showCalendarDay by remember { mutableStateOf(initial.showCalendarDay) }
-    var dateStyle by remember { mutableStateOf(initial.dateStyle) }
+    var transparency by rememberSaveable { mutableIntStateOf(initial.transparency) }
+    var appearance by rememberSaveable { mutableStateOf(initial.appearance) }
+    var showWeekday by rememberSaveable { mutableStateOf(initial.showWeekday) }
+    var showCalendarDay by rememberSaveable { mutableStateOf(initial.showCalendarDay) }
+    var dateStyle by rememberSaveable { mutableStateOf(initial.dateStyle) }
     val settings = WidgetSettings(transparency, appearance, showWeekday, showCalendarDay, dateStyle)
 
     Surface(color = MaterialTheme.colorScheme.background) {

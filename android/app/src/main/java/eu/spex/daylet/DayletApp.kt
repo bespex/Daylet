@@ -1,6 +1,10 @@
 package eu.spex.daylet
 
 import android.app.Application
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import eu.spex.daylet.core.Daylet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -15,6 +19,21 @@ import java.time.LocalDate
  * so both see the same data.
  */
 class DayletApp : Application() {
+    private val configurationReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            DayletWidget.updateAll(context)
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        registerReceiver(
+            configurationReceiver,
+            IntentFilter(Intent.ACTION_CONFIGURATION_CHANGED),
+            Context.RECEIVER_NOT_EXPORTED,
+        )
+    }
+
     /** Why the stored data could not be opened; the app then runs on the example in memory. */
     var openError: String? = null
         private set
@@ -68,10 +87,7 @@ class DayletApp : Application() {
 
     /** Bring the reminders up to date in the background. */
     fun remind() {
-        scope.launch {
-            Reminders.update(this@DayletApp)
-            DayletWidget.updateAll(this@DayletApp)
-        }
+        scope.launch { Reminders.update(this@DayletApp) }
     }
 
     private companion object {
