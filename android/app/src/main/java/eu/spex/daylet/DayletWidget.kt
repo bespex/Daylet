@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.content.res.Configuration
+import android.util.TypedValue
 import android.util.Log
 import android.widget.RemoteViews
 import androidx.compose.ui.graphics.toArgb
@@ -68,6 +69,10 @@ class DayletWidgetProvider : AppWidgetProvider() {
     ) {
         DayletWidget.update(this, context, intArrayOf(appWidgetId))
     }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        appWidgetIds.forEach { WidgetPreferences.delete(context, it) }
+    }
 }
 
 internal object DayletWidget {
@@ -116,6 +121,7 @@ internal object DayletWidget {
 
     private fun views(context: Context, id: Int, options: android.os.Bundle, snapshot: WidgetSnapshot): RemoteViews {
         val size = size(options)
+        val settings = WidgetPreferences.read(context, id)
         val views = RemoteViews(context.packageName, R.layout.daylet_widget)
         listOf(R.id.widget_one, R.id.widget_compact, R.id.widget_wide, R.id.widget_tall).forEach {
             views.setViewVisibility(it, android.view.View.GONE)
@@ -127,9 +133,13 @@ internal object DayletWidget {
             WidgetSize.Tall -> R.id.widget_tall
         }
         views.setViewVisibility(visible, android.view.View.VISIBLE)
-        val palette = if (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES) Venus else Sonne
+        val palette = when (settings.appearance) {
+            WidgetAppearance.Light -> Sonne
+            WidgetAppearance.Dark -> Venus
+            WidgetAppearance.System -> if (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES) Venus else Sonne
+        }
         views.setInt(R.id.widget_surface, "setColorFilter", palette.panel.toArgb())
-        views.setInt(R.id.widget_surface, "setImageAlpha", 224)
+        views.setInt(R.id.widget_surface, "setImageAlpha", ((100 - settings.transparency) * 255 / 100).coerceIn(0, 255))
         views.setTextColor(R.id.widget_one_title, palette.ink.toArgb())
         views.setTextColor(R.id.widget_one_detail, palette.ink2.toArgb())
         views.setTextColor(R.id.widget_compact_title, palette.ink.toArgb())
@@ -153,10 +163,16 @@ internal object DayletWidget {
         views.setInt(R.id.widget_wide_separator, "setBackgroundColor", palette.lineStrong.toArgb())
         views.setInt(R.id.widget_tall_separator_one, "setBackgroundColor", palette.line.toArgb())
         views.setInt(R.id.widget_tall_separator_two, "setBackgroundColor", palette.line.toArgb())
+        views.setViewLayoutWidth(
+            R.id.widget_wide_date_group,
+            if (settings.dateStyle == WidgetDateStyle.Long) 108f else 72f,
+            TypedValue.COMPLEX_UNIT_DIP,
+        )
+        if (size == WidgetSize.Wide) setWideDate(views, LocalDate.now().toString(), settings)
 
         when (snapshot) {
             is WidgetSnapshot.Unavailable -> unavailable(views, size, snapshot.message)
-            is WidgetSnapshot.Ready -> render(context, id, views, snapshot.day)
+            is WidgetSnapshot.Ready -> render(context, id, views, settings, snapshot.day)
         }
 
         views.setOnClickPendingIntent(R.id.widget_root, openDay(context, id, LocalDate.now().toString(), null))
@@ -178,7 +194,7 @@ internal object DayletWidget {
         }
     }
 
-    private fun render(context: Context, id: Int, views: RemoteViews, day: Day) {
+    private fun render(context: Context, id: Int, views: RemoteViews, settings: WidgetSettings, day: Day) {
         val future = futureGroups(day)
         val nextEvent = day.agenda.firstOrNull { !it.past && !it.paused }
         val due = day.due.firstOrNull { !it.done }
@@ -200,19 +216,24 @@ internal object DayletWidget {
         views.setTextViewText(R.id.widget_compact_title, heading)
         views.setTextViewText(R.id.widget_compact_detail, subline)
 
-        val parsed = Dates.parse(day.date)
-        views.setTextViewText(R.id.widget_wide_weekday, "${Words.weekday(day.date)}.")
-        views.setTextViewText(R.id.widget_wide_date, "${parsed.dayOfMonth}. ${Words.monthShort(parsed.monthValue)}.")
+        setWideDate(views, day.date, settings)
         views.setTextViewText(R.id.widget_wide_title, heading)
         views.setTextViewText(R.id.widget_wide_detail, subline)
         if (nextEvent != null) {
             views.setOnClickPendingIntent(R.id.widget_wide_title, openDay(context, id, day.date, nextEvent.uid))
         }
 
-        renderTall(context, id, views, day, future)
+        renderTall(context, id, views, settings, day, future)
     }
 
-    private fun renderTall(context: Context, id: Int, views: RemoteViews, day: Day, future: List<WidgetFuture>) {
+    private fun renderTall(
+        context: Context,
+        id: Int,
+        views: RemoteViews,
+        settings: WidgetSettings,
+        day: Day,
+        future: List<WidgetFuture>,
+    ) {
         val todayText = buildString {
             day.agenda.filter { !it.past && !it.paused }.take(2).forEach { event ->
                 if (isNotEmpty()) append('\n')
@@ -231,11 +252,12 @@ internal object DayletWidget {
         val tomorrow = LocalDate.parse(day.date).plusDays(1).toString()
         val tomorrowGroup = future.firstOrNull { it.date == tomorrow }
         val laterGroup = future.firstOrNull { it.date != tomorrow }
-        val todayLabel = "HEUTE · ${shortDay(day.date)}"
+        val todayDate = dateParts(day.date, settings).joinToString(", ")
+        val todayLabel = if (todayDate.isBlank()) "HEUTE" else "HEUTE · $todayDate"
         views.setTextViewText(R.id.widget_tall_today_label, todayLabel)
         views.setTextViewText(R.id.widget_tall_today, todayText)
-        fillFuture(views, tomorrowGroup, R.id.widget_tall_tomorrow_label, R.id.widget_tall_tomorrow_title, R.id.widget_tall_tomorrow_detail, "MORGEN")
-        fillFuture(views, laterGroup, R.id.widget_tall_later_label, R.id.widget_tall_later_title, R.id.widget_tall_later_detail, "ALS NÄCHSTES")
+        fillFuture(views, settings, tomorrowGroup, R.id.widget_tall_tomorrow_label, R.id.widget_tall_tomorrow_title, R.id.widget_tall_tomorrow_detail, "MORGEN")
+        fillFuture(views, settings, laterGroup, R.id.widget_tall_later_label, R.id.widget_tall_later_title, R.id.widget_tall_later_detail, "ALS NÄCHSTES")
         views.setViewVisibility(R.id.widget_tall_tomorrow_block, if (tomorrowGroup == null) android.view.View.GONE else android.view.View.VISIBLE)
         views.setViewVisibility(R.id.widget_tall_later_block, if (laterGroup == null) android.view.View.GONE else android.view.View.VISIBLE)
         tomorrowGroup?.let { views.setOnClickPendingIntent(R.id.widget_tall_tomorrow_title, openDay(context, id, it.date, it.uid)) }
@@ -244,6 +266,7 @@ internal object DayletWidget {
 
     private fun fillFuture(
         views: RemoteViews,
+        settings: WidgetSettings,
         group: WidgetFuture?,
         labelId: Int,
         titleId: Int,
@@ -251,17 +274,45 @@ internal object DayletWidget {
         fallbackLabel: String,
     ) {
         if (group == null) return
-        val date = Dates.parse(group.date)
-        val whenText = "${Words.weekday(group.date)}., ${date.dayOfMonth}. ${Words.monthShort(date.monthValue)}."
-        views.setTextViewText(labelId, if (group.away) "$fallbackLabel · UNTERWEGS · $whenText" else "$fallbackLabel · $whenText")
+        val parts = dateParts(group.date, settings)
+        val label = listOfNotNull(
+            fallbackLabel,
+            "UNTERWEGS".takeIf { group.away },
+            parts.takeIf { it.isNotEmpty() }?.joinToString(", "),
+        ).joinToString(" · ")
+        views.setTextViewText(labelId, label)
         views.setTextViewText(titleId, group.title)
         val details = group.preparations.take(2).map { if (it.done) "✓ ${it.title}" else it.title }
         views.setTextViewText(detailId, details.joinToString(" · ").ifBlank { "Termin in Daylet ansehen" })
     }
 
-    private fun shortDay(date: String): String {
+    private fun dateParts(date: String, settings: WidgetSettings): List<String> = listOfNotNull(
+        weekday(date, settings.dateStyle).takeIf { settings.showWeekday },
+        calendarDay(date, settings.dateStyle).takeIf { settings.showCalendarDay },
+    )
+
+    private fun setWideDate(views: RemoteViews, date: String, settings: WidgetSettings) {
+        val weekday = weekday(date, settings.dateStyle).takeIf { settings.showWeekday }
+        val calendarDay = calendarDay(date, settings.dateStyle).takeIf { settings.showCalendarDay }
+        views.setTextViewText(R.id.widget_wide_weekday, weekday.orEmpty())
+        views.setTextViewText(R.id.widget_wide_date, calendarDay.orEmpty())
+        views.setViewVisibility(R.id.widget_wide_weekday, if (weekday == null) android.view.View.GONE else android.view.View.VISIBLE)
+        views.setViewVisibility(R.id.widget_wide_date, if (calendarDay == null) android.view.View.GONE else android.view.View.VISIBLE)
+        val hasDate = weekday != null || calendarDay != null
+        views.setViewVisibility(R.id.widget_wide_date_group, if (hasDate) android.view.View.VISIBLE else android.view.View.GONE)
+        views.setViewVisibility(R.id.widget_wide_separator, if (hasDate) android.view.View.VISIBLE else android.view.View.GONE)
+    }
+
+    private fun weekday(date: String, style: WidgetDateStyle) =
+        if (style == WidgetDateStyle.Short) "${Words.weekday(date)}." else Words.weekdayLong(date)
+
+    private fun calendarDay(date: String, style: WidgetDateStyle): String {
         val value = Dates.parse(date)
-        return "${Words.weekday(date)}., ${value.dayOfMonth}. ${Words.monthShort(value.monthValue)}."
+        return if (style == WidgetDateStyle.Short) {
+            "${value.dayOfMonth}. ${Words.monthShort(value.monthValue)}."
+        } else {
+            "${value.dayOfMonth}. ${Words.monthLong(date)}"
+        }
     }
 
     private fun futureGroups(day: Day): List<WidgetFuture> {

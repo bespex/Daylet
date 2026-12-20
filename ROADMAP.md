@@ -147,15 +147,9 @@ Ergebnis: Das Widget zeigt je nach Platz Tagesinhalt, das große zweizeilige Kur
 
 ## E15: Android: Widget-Einstellungen je Instanz
 
-Status: offen
+Status: erledigt
 
-Ziel: Transparenz, Erscheinungsbild und Datum lassen sich je Widget einstellen.
-
-Voraussetzung: E14
-
-- [ ] T39 Android: Einstellungen je Widget-Instanz
-
-Prüfung: Jede Instanz behält ihre eigene Auswahl für Transparenz, System/Hell/Dunkel, Wochentag, Kalendertag und Lang-/Kurzform; das Jahr wird nie angezeigt.
+Ergebnis: Jede Widget-Instanz speichert eigene Transparenz-, Theme- und Datumseinstellungen, mit Live-Vorschau bei der Konfiguration.
 
 ## E16: Android: Widget-Interaktion und Lebenszyklus
 

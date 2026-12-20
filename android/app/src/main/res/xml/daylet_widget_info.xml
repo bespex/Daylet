@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_description"
+    android:configure="eu.spex.daylet.DayletWidgetConfigureActivity"
     android:initialLayout="@layout/daylet_widget"
     android:minHeight="55dp"
     android:minResizeHeight="55dp"
@@ -10,4 +11,5 @@
     android:targetCellHeight="1"
     android:targetCellWidth="1"
     android:updatePeriodMillis="0"
+    android:widgetFeatures="reconfigurable"
     android:widgetCategory="home_screen" />

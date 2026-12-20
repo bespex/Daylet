@@ -111,6 +111,7 @@
         android:paddingBottom="10dp"
         android:visibility="gone">
         <LinearLayout
+            android:id="@+id/widget_wide_date_group"
             android:layout_width="72dp"
             android:layout_height="wrap_content"
             android:orientation="vertical">

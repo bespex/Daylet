@@ -170,6 +170,9 @@ object Words {
     /** "Jan", "Feb", … */
     fun monthShort(month: Int): String = MONTHS[month - 1]
 
+    /** "Januar", "Februar", … */
+    fun monthLong(date: String): String = Dates.parse(date).format(MONTH)
+
     /** "Heute", "Morgen" or the weekday: how one would say it. */
     fun spokenDay(date: String, today: String): String = when (date) {
         today -> "Heute"

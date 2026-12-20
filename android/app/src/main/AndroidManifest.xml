@@ -26,6 +26,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".DayletWidgetConfigureActivity"
+            android:exported="true"
+            android:label="@string/widget_name"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <receiver
             android:name=".ReminderReceiver"
             android:exported="false">
