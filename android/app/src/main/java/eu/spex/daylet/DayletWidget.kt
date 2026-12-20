@@ -183,7 +183,7 @@ internal object DayletWidget {
         views.setTextColor(R.id.widget_compact_time, palette.accentInk.toArgb())
         views.setTextColor(R.id.widget_compact_title, palette.ink.toArgb())
         views.setTextColor(R.id.widget_compact_detail, palette.ink2.toArgb())
-        views.setTextColor(R.id.widget_wide_weekday, palette.ink2.toArgb())
+        views.setTextColor(R.id.widget_wide_weekday, palette.ink.toArgb())
         views.setTextColor(R.id.widget_wide_date, palette.accentInk.toArgb())
         views.setTextColor(R.id.widget_wide_time, palette.accentInk.toArgb())
         views.setTextColor(R.id.widget_wide_title, palette.ink.toArgb())
