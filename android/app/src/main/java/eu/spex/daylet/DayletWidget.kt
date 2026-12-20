@@ -165,7 +165,7 @@ internal object DayletWidget {
         views.setInt(R.id.widget_tall_separator_two, "setBackgroundColor", palette.line.toArgb())
         views.setViewLayoutWidth(
             R.id.widget_wide_date_group,
-            if (settings.dateStyle == WidgetDateStyle.Long) 108f else 72f,
+            if (settings.dateStyle == WidgetDateStyle.Long) 124f else 92f,
             TypedValue.COMPLEX_UNIT_DIP,
         )
         if (size == WidgetSize.Wide) setWideDate(views, LocalDate.now().toString(), settings)
@@ -187,8 +187,8 @@ internal object DayletWidget {
         val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
         val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
         return when {
-            height >= 220 -> WidgetSize.Tall
-            width >= 140 && height >= 95 -> WidgetSize.Wide
+            height >= 140 -> WidgetSize.Tall
+            width >= 140 && height >= 90 -> WidgetSize.Wide
             width >= 100 -> WidgetSize.Compact
             else -> WidgetSize.One
         }
