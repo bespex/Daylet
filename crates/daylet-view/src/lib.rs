@@ -20,7 +20,7 @@ use daylet_core::{
     Preparation, Reason, SheetEntry, TypePreparation, When, accept, day_sheet, day_view,
     offers_type, suggestions, sun_day, type_from_event, types::preparation_id,
 };
-use daylet_store::{Kind, Record, Settings, Store, dismissed_id};
+use daylet_store::{Kind, Record, Settings, Store, dismissed_id, fresh_id};
 use serde::{Deserialize, Serialize};
 
 pub mod absence;
@@ -32,6 +32,7 @@ pub mod place;
 pub mod providers;
 pub mod server;
 pub mod source;
+pub mod sync;
 
 use absence::SpanDto;
 pub use daylet_core::Absence;
@@ -62,6 +63,8 @@ pub fn parse_date(date: &str) -> Result<NaiveDate, String> {
 /// Occurrences and what Daylet keeps about them.
 pub struct Data {
     state: Mutex<State>,
+    /// Held during a sync, so that two never mix.
+    syncing: Mutex<()>,
 }
 
 /// The events and what the user changes: preparations, own types, ignored suggestions, shared
@@ -83,11 +86,9 @@ struct State {
 }
 
 impl State {
-    /// An id `prefix-N` that no preparation and no type has yet.
+    /// An id `prefix-N` that no preparation has yet.
     fn new_id(&self, prefix: &str) -> String {
-        let taken = |id: &str| {
-            self.preparations.iter().any(|p| p.id == id) || self.types.iter().any(|t| t.id == id)
-        };
+        let taken = |id: &str| self.preparations.iter().any(|p| p.id == id);
         (1..)
             .map(|n| format!("{prefix}-{n}"))
             .find(|id| !taken(id))
@@ -101,6 +102,31 @@ impl State {
             .occurrences(&self.settings.calendars, self.settings.hide_birthdays);
         self.mark();
         self.prolong_answers();
+    }
+
+    /// Replaces what the user added and changed by what is stored.
+    fn fill(&mut self, records: Vec<Record>) {
+        self.preparations.clear();
+        self.types.clear();
+        self.dismissed.clear();
+        self.answers.clear();
+        for record in records {
+            match record {
+                Record::Preparation(p) => self.preparations.push(p),
+                Record::Type(t) => self.types.push(t),
+                Record::Dismissed(k) => {
+                    self.dismissed.insert(k);
+                }
+                Record::Absence {
+                    occurrence,
+                    absence,
+                    ..
+                } => {
+                    self.answers.insert(occurrence, absence);
+                }
+                Record::Settings(s) => self.settings = s,
+            }
+        }
     }
 
     fn save(&self, record: Record) -> Result<(), String> {
@@ -304,6 +330,7 @@ impl Data {
                 answers: HashMap::new(),
                 store: None,
             }),
+            syncing: Mutex::new(()),
         }
     }
 
@@ -335,25 +362,7 @@ impl Data {
             store.set_meta("seeded", "1")?;
         }
         store.prune(today)?;
-        st.preparations.clear();
-        st.types.clear();
-        for record in store.load()?.records {
-            match record {
-                Record::Preparation(p) => st.preparations.push(p),
-                Record::Type(t) => st.types.push(t),
-                Record::Dismissed(k) => {
-                    st.dismissed.insert(k);
-                }
-                Record::Absence {
-                    occurrence,
-                    absence,
-                    ..
-                } => {
-                    st.answers.insert(occurrence, absence);
-                }
-                Record::Settings(s) => st.settings = s,
-            }
-        }
+        st.fill(store.load()?.records);
         st.store = Some(store);
         Ok(data)
     }
@@ -624,7 +633,7 @@ impl Data {
     pub fn learn_type(&self, key: &OccurrenceKey) -> Result<(), String> {
         let occ = self.occurrence(key)?;
         let mut st = self.state();
-        let id = st.new_id("t");
+        let id = fresh_id("t");
         let learned = type_from_event(id, &occ, &st.preparations);
         st.save(Record::Type(learned.clone()))?;
         st.types.push(learned);
@@ -655,7 +664,7 @@ impl Data {
                 .cloned()
                 .ok_or_else(|| format!("unknown catalog type {id}"))?;
             let new = EventType {
-                id: st.new_id("t"),
+                id: fresh_id("t"),
                 ..t
             };
             st.save(Record::Type(new.clone()))?;

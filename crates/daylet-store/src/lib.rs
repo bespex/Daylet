@@ -4,11 +4,13 @@
 //! Each [`Record`] is one row, its content the JSON of the Daylet block. Every change also leaves a
 //! mark in the queue of changes still to sync (`pending`); several changes to the same record
 //! before the next sync fall together into one, and a deleted record is queued as a deletion. Sync
-//! takes the queue in order ([`Store::pending`]) and clears what it sent ([`Store::sent`]). On the
+//! takes the queue ([`Store::outgoing`]) and merges what came from the server ([`Store::take`]). On the
 //! server each record is a `VTODO` ([`Record::to_ics`], [`Record::from_ics`]). Events and contacts
 //! are never stored here: they stay in the calendar.
 
+mod merge;
 mod record;
+mod sync;
 mod vtodo;
 
 use std::path::Path;
@@ -16,7 +18,8 @@ use std::path::Path;
 use chrono::NaiveDate;
 use rusqlite::{Connection, OptionalExtension, params};
 
-pub use record::{Kind, Record, SETTINGS_ID, Settings, dismissed_id};
+pub use record::{Kind, Record, SETTINGS_ID, Settings, dismissed_id, fresh_id};
+pub use sync::{Incoming, Outgoing, Remote};
 pub use vtodo::{List, MARKER};
 
 /// The file name in the app's data folder.
@@ -112,6 +115,7 @@ impl Store {
                  COMMIT;",
             )?;
         }
+        sync::create_table(&db)?;
         db.pragma_update(None, "journal_mode", "WAL")?;
         Ok(Self { db })
     }
@@ -122,6 +126,19 @@ impl Store {
             .db
             .query_row("SELECT count(*) FROM record", [], |r| r.get(0))?;
         Ok(n == 0)
+    }
+
+    /// One record.
+    pub fn get(&self, kind: Kind, id: &str) -> Result<Option<Record>> {
+        let body: Option<String> = self
+            .db
+            .query_row(
+                "SELECT body FROM record WHERE kind = ?1 AND id = ?2",
+                params![kind.name(), id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(body.and_then(|b| Record::from_json(&b).ok()))
     }
 
     /// All records.
@@ -142,8 +159,7 @@ impl Store {
         self.write(record, true)
     }
 
-    /// Store a record without queueing it: the example data at first start, and later what sync
-    /// brought from the server.
+    /// Store a record without queueing it: the example data at first start.
     pub fn put_quietly(&self, record: &Record) -> Result<()> {
         self.write(record, false)
     }
@@ -162,11 +178,7 @@ impl Store {
             return Ok(());
         }
         let tx = self.db.unchecked_transaction()?;
-        tx.execute(
-            "INSERT INTO record (kind, id, body) VALUES (?1, ?2, ?3)
-             ON CONFLICT (kind, id) DO UPDATE SET body = excluded.body",
-            params![kind, id, body],
-        )?;
+        upsert(&tx, kind, &id, &body)?;
         if queue {
             enqueue(&tx, kind, &id)?;
         }
@@ -274,9 +286,18 @@ impl Store {
     }
 }
 
+fn upsert(db: &Connection, kind: &str, id: &str, body: &str) -> Result<()> {
+    db.execute(
+        "INSERT INTO record (kind, id, body) VALUES (?1, ?2, ?3)
+         ON CONFLICT (kind, id) DO UPDATE SET body = excluded.body",
+        params![kind, id, body],
+    )?;
+    Ok(())
+}
+
 /// Put the record at the end of the queue; an earlier mark of the same record moves with it. The
 /// number only ever grows (kept in `meta`), so an entry read before a change never matches after it.
-fn enqueue(tx: &rusqlite::Transaction<'_>, kind: &str, id: &str) -> Result<()> {
+fn enqueue(tx: &Connection, kind: &str, id: &str) -> Result<()> {
     let seq: i64 = tx.query_row(
         "INSERT INTO meta (key, value) VALUES ('seq', '1')
          ON CONFLICT (key) DO UPDATE SET value = CAST(value AS INTEGER) + 1

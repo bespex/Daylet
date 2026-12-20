@@ -26,14 +26,9 @@
     deshalb vorerst auch nur an. Einstellbar bräuchte er eine Einstellung im Kern, für alle Geräte.
 
 ## Aufgaben
-- [ ] T8 Abgleich der Daylet-Sammlung
-  - Warum: Vorbereitungen, Typen und Einstellungen sollen auf beiden Geräten gleich sein, auch nach
-    Offline-Zeiten.
-  - Fertig, wenn: Warteschlange geleert, Änderungen anderer übernommen, Konflikt nach §3.3 aufgelöst,
-    Vergangenes am Folgetag gelöscht, und zwei Speicher gegen denselben Server übereinstimmen (Test).
-  - Siehe: umsetzung.md#33-daylets-eigene-daten-im-kalender
 - [ ] T9 Desktop: Daylet-Listen wählen und regelmäßig abgleichen
   - Warum: Das Konto lässt sich einrichten, gelesen werden aber nur Termine und Geburtstage.
+  - Der Abgleich selbst steht im Kern (`Data::sync`, umsetzung.md#33-daylets-eigene-daten-im-kalender).
   - Fertig, wenn: „Verbindungen“ die Daylet-Listen anlegt oder wählt und der Abgleich beim Start, nach Änderungen und
     in Abständen läuft.
 - [ ] T10 Android: Kopplung und Hintergrund-Abgleich (Stufe „Mit Desktop“)

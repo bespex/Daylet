@@ -32,13 +32,20 @@ pub enum List {
     Types,
 }
 
-impl Record {
-    /// The list the record belongs to.
-    pub fn list(&self) -> List {
-        match self.kind() {
+impl Kind {
+    /// The list records of this kind belong to.
+    pub fn list(self) -> List {
+        match self {
             Kind::Preparation => List::Preparations,
             Kind::Type | Kind::Dismissed | Kind::Absence | Kind::Settings => List::Types,
         }
+    }
+}
+
+impl Record {
+    /// The list the record belongs to.
+    pub fn list(&self) -> List {
+        self.kind().list()
     }
 
     /// The `UID` of its `VTODO`, fixed from kind and id: both devices name the same entry alike.

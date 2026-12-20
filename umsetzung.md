@@ -202,10 +202,16 @@ merkt sich den Pfad, nicht den Namen.
 
 **Gleichzeitige Änderungen:** Jede Vorbereitung ist ein eigener Eintrag, Konflikte sind daher
 selten. Geschrieben wird mit `If-Match` (ETag). Schlägt das fehl, liest Daylet neu und führt
-zusammen: Ein Haken gewinnt gegen „offen“, außer das spätere Rückgängig ist jünger. Abgeglichen
-wird mit `sync-collection` (RFC 6578), damit nur Änderungen übertragen werden. Maillet geht bei den
-gemeinsamen Einstellungen (Maillet-Android T37, A61) denselben Weg über den Mail-Server; Teile
-davon lassen sich übernehmen.
+zusammen. Abgeglichen wird mit `sync-collection` (RFC 6578), damit nur Änderungen übertragen werden.
+Daylet merkt sich je Eintrag den Stand, den der Server zuletzt hatte, und führt davon ausgehend
+zusammen (`daylet-store`, `merge.rs`):
+
+| Fall | Ergebnis |
+|---|---|
+| Nur eine Seite hat ein Feld geändert (Haken, Name, „für heute“, einzelne Einstellung) | Diese Änderung gilt, auch ein zurückgenommener Haken |
+| Beide haben dasselbe Feld verschieden geändert | Das Gerät, das später abgleicht, gilt |
+| Eine Seite hat gelöscht | Gelöscht, auch wenn die andere geändert hat. Nur die Einstellungen kommen wieder |
+| Erster Abgleich mit diesen Listen | Nichts wird gelöscht: Haken gewinnt, gleichnamige Typen werden vereint, verschiedene mit derselben Nummer bleiben beide. Bei den Einstellungen gilt der Server, also das zuerst verbundene Gerät |
 
 **Nebeneffekt (gewollt):** Vorbereitungen stehen auch in anderen Aufgaben-Apps, die mit demselben
 Konto verbunden sind, etwa in der Aufgabenansicht von mailbox.org.
@@ -283,6 +289,9 @@ Wie in der Vision entschieden, zuerst Bedienung, dann Technik. Für die Technik:
    Beispiel-Vorbereitungen und -Typen dort ab, ohne sie zum Abgleich vorzumerken. Jeder Eintrag
    wird als `VTODO` geschrieben und gelesen (`Record::to_ics`, `from_ics`, mit `calcard`); die
    `UID` ist `daylet-<Art>-<Id>`, Namen ohne Daylet-Block gehören anderen Apps. Plan: `ROADMAP.md`.
+   *Stand 2026-12-20:* Der Abgleich steht (`daylet-store/src/sync.rs` entscheidet ohne Netz,
+   `daylet-view/src/sync.rs` spricht mit dem Server), geprüft mit zwei Geräten gegen Radicale
+   (`daylet-view/tests/sync.rs`). Keine App ruft ihn bisher auf; es fehlen Listen und Zeitpunkte (T9, T10).
 6. **Android:** Kalender des Handys (Stufe „Allein“), danach Abgleich über CalDAV und Kopplung.
    *Stand 2026-12-18:* Stufe „Allein“ läuft (siehe `android/CLAUDE.md`), im Emulator geprüft, mit
    DAVx⁵ am Handy noch nicht. Ein verschobenes Vorkommen einer Serie gilt als eigenes Vorkommen an

@@ -43,15 +43,26 @@ impl State {
         mark(&mut self.occurrences, &self.answers, &self.settings.paused);
     }
 
-    /// An entry that now lasts longer keeps its answer as long. Unchanged records are not written;
-    /// one that fails is tried again with the next events.
+    /// An entry that now lasts longer keeps its answer as long. Never shorter: the other device may
+    /// not have read the calendar yet, and the two would keep correcting each other through the
+    /// sync. An answer that cannot be written is tried again with the next events.
     pub(crate) fn prolong_answers(&self) {
+        let Some(store) = &self.store else { return };
         for o in &self.occurrences {
-            if let Some(a) = self.answers.get(&o.key) {
+            if !self.answers.contains_key(&o.key) {
+                continue;
+            }
+            if let Ok(Some(Record::Absence {
+                occurrence,
+                until,
+                absence,
+            })) = store.get(Kind::Absence, &dismissed_id(&o.key))
+                && until < o.last_day()
+            {
                 let _ = self.save(Record::Absence {
-                    occurrence: o.key.clone(),
+                    occurrence,
                     until: o.last_day(),
-                    absence: *a,
+                    absence,
                 });
             }
         }

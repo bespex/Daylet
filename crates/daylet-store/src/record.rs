@@ -131,6 +131,16 @@ pub fn dismissed_id(key: &OccurrenceKey) -> String {
     format!("{}@{}", key.uid, key.day)
 }
 
+/// An id `prefix-…` no other device will come up with (own types have nothing to derive one from).
+pub fn fresh_id(prefix: &str) -> String {
+    use std::hash::{BuildHasher, RandomState};
+    let random = RandomState::new().hash_one(std::process::id());
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos() as u64);
+    format!("{prefix}-{nanos:x}{random:016x}")
+}
+
 // The JSON. Separate from the domain types so the core stays free of serialisation and the format
 // can only change on purpose.
 

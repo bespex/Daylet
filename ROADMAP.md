@@ -4,7 +4,7 @@ Ziel: Daylet merkt sich seine Daten dauerhaft, liest am Handy die echten Kalende
 eigenen Daten über CalDAV zwischen Desktop und Handy ab, auch nach Offline-Zeiten. Es erinnert an Termine, und der
 Desktop kann, was das Handy kann.
 
-Stand: 2026-12-19
+Stand: 2026-12-20
 
 ## E1: Offline speichern
 
@@ -41,7 +41,7 @@ Voraussetzung: E1
 - [x] T7 CalDAV-Client `daylet-dav`
 - [x] T11 Desktop: Termine und Geburtstage über CalDAV/CardDAV lesen
 - [x] T23 Desktop: Konto einrichten, Kalender wählen
-- [ ] T8 Abgleich der Daylet-Sammlung
+- [x] T8 Abgleich der Daylet-Sammlung
 - [ ] T9 Desktop: Daylet-Listen wählen und regelmäßig abgleichen
 
 Prüfung: Offline abgehakt, wieder online, der Eintrag steht abgehakt auf dem Server und in einer anderen Aufgaben-App.
