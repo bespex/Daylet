@@ -70,6 +70,100 @@ data class Palette(
     val sunBrush: Brush get() = Brush.horizontalGradient(listOf(accent, noon, accent))
 }
 
+/** Atmospheric colors for the zoomed-in day view (morning sun, afternoon/evening sun, night & moon). */
+@Immutable
+data class PhaseColors(
+    val bandTop: Color,
+    val bandMid: Color,
+    val bandBottom: Color,
+    val canvas: Color,
+    val card: Color,
+    val cardBorder: Color,
+    val accent: Color,
+    val accentSoft: Color,
+    val ink: Color,
+    val ink2: Color,
+    val ink3: Color,
+    val glow: Color,
+    val darkChrome: Boolean,
+)
+
+fun Palette.phaseColors(phase: DayPhase): PhaseColors = when (phase) {
+    DayPhase.Morning -> if (!dark) PhaseColors(
+        bandTop = Color(0xFFFFE6B8),
+        bandMid = Color(0xFFF9D198),
+        bandBottom = Color(0xFFFBE4BC),
+        canvas = Color(0xFFFAF3E6),
+        card = Color(0xFFFFFDF8),
+        cardBorder = Color(0xFFEDD8B4),
+        accent = Color(0xFFCC6F00),
+        accentSoft = Color(0xFFFDE8BE),
+        ink = Color(0xFF332619),
+        ink2 = Color(0xFF624F3C),
+        ink3 = Color(0xFF836E59),
+        glow = Color(0x47EE9822),
+        darkChrome = false,
+    ) else PhaseColors(
+        bandTop = Color(0xFF3A2718),
+        bandMid = Color(0xFF2B1F1B),
+        bandBottom = Color(0xFF1E1819),
+        canvas = Color(0xFF1C1718),
+        card = Color(0xFF282020),
+        cardBorder = Color(0xFF433227),
+        accent = Color(0xFFF4B64C),
+        accentSoft = Color(0xFF433018),
+        ink = Color(0xFFF0E4D2),
+        ink2 = Color(0xFFC6B6A2),
+        ink3 = Color(0xFF9C8D7C),
+        glow = Color(0x38F4B64C),
+        darkChrome = false,
+    )
+    DayPhase.Afternoon -> if (!dark) PhaseColors(
+        bandTop = Color(0xFFF6C278),
+        bandMid = Color(0xFFEE9F56),
+        bandBottom = Color(0xFFF5CCA0),
+        canvas = Color(0xFFFAF1E2),
+        card = Color(0xFFFFFBF3),
+        cardBorder = Color(0xFFEBC79B),
+        accent = Color(0xFFB54E0B),
+        accentSoft = Color(0xFFFBE0BA),
+        ink = Color(0xFF352113),
+        ink2 = Color(0xFF684630),
+        ink3 = Color(0xFF8C664D),
+        glow = Color(0x4DE27222),
+        darkChrome = false,
+    ) else PhaseColors(
+        bandTop = Color(0xFF442416),
+        bandMid = Color(0xFF2E1B18),
+        bandBottom = Color(0xFF1D1618),
+        canvas = Color(0xFF1C1618),
+        card = Color(0xFF291F20),
+        cardBorder = Color(0xFF4D2F22),
+        accent = Color(0xFFF39A42),
+        accentSoft = Color(0xFF482817),
+        ink = Color(0xFFF3E4D3),
+        ink2 = Color(0xFFC9B09C),
+        ink3 = Color(0xFF9E8472),
+        glow = Color(0x40F39A42),
+        darkChrome = false,
+    )
+    DayPhase.Evening -> PhaseColors(
+        bandTop = Color(0xFF141B30),
+        bandMid = Color(0xFF1E2640),
+        bandBottom = Color(0xFF232C4A),
+        canvas = Color(0xFF151B2C),
+        card = Color(0xFF212942),
+        cardBorder = Color(0xFF323C5C),
+        accent = Color(0xFFECC46C),
+        accentSoft = Color(0xFF2E344E),
+        ink = Color(0xFFF2EAD9),
+        ink2 = Color(0xFFC0C4D4),
+        ink3 = Color(0xFF8B93AE),
+        glow = Color(0x38ECC46C),
+        darkChrome = true,
+    )
+}
+
 private val Light = Sonne
 private val Dark = Venus
 

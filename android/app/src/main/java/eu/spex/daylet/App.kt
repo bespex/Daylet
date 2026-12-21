@@ -31,9 +31,11 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
@@ -144,7 +146,10 @@ private val TITLES = mapOf(
  */
 @Composable
 fun App(model: DayletModel = viewModel()) {
-    BackHandler(enabled = model.page != Page.Day) { model.page = model.page.parent }
+    BackHandler(enabled = model.page != Page.Day || model.zoom != Zoom.Week) {
+        if (model.page != Page.Day) model.page = model.page.parent
+        else model.zoomTo(Zoom.Week)
+    }
 
     // Calendars and contacts: ask once at the first start, read anew whenever the app comes back.
     // Once Android no longer asks, "Zugriff erlauben" leads to the app's system settings.
@@ -241,7 +246,10 @@ private fun Frame(model: DayletModel) {
     val askAccess = LocalAskAccess.current
     val onPage: (Page) -> Unit = {
         if (it == Page.Types) model.loadTypes()
-        if (it == Page.Day) model.load(null)
+        if (it == Page.Day) {
+            model.load(null)
+            model.zoomTo(Zoom.Week)
+        }
         model.page = it
     }
     val onNew: () -> Unit = {
@@ -262,13 +270,19 @@ private fun Frame(model: DayletModel) {
                 Page.Notify -> NotifyPage(model)
                 Page.Display -> DisplayPage()
                 Page.Search -> SearchPage()
-                Page.Day, Page.Week -> if (day != null) DayPage(model, day, page == Page.Week, nowMinutes)
+                Page.Day, Page.Week -> if (day != null) DayPage(model, day, nowMinutes)
             }
             NoticeSpot(model, Modifier.align(Alignment.BottomCenter))
         }
     }
+    val nightChrome = (page == Page.Day || page == Page.Week) && model.zoom == Zoom.Day && model.phase == DayPhase.Evening
+    val frameBg by animateColorAsState(
+        if (nightChrome) p.phaseColors(DayPhase.Evening).bandTop else p.bg,
+        tween(420),
+        label = "frameBg",
+    )
     CompositionLocalProvider(LocalWide provides wide, LocalRailColors provides railColors) {
-    Box(Modifier.fillMaxSize().background(p.bg).sideInsets(wide)) {
+    Box(Modifier.fillMaxSize().background(frameBg).sideInsets(wide)) {
         // Away while something is typed on a page; under a sheet it stays where it is.
         val bar = page != Page.Search && !(WindowInsets.isImeVisible && model.editing == null)
         val sub = page == Page.Search || page.parent == Page.Settings
@@ -321,48 +335,87 @@ private fun NoticeSpot(model: DayletModel, modifier: Modifier) {
 
 private fun minutesNow(): Int = LocalTime.now().let { it.hour * 60 + it.minute }
 
-/** Logo with magnifier (or the way back) and on the right the date or the page's title. */
+/** Logo with magnifier (or the way back) and on the right the date/period or the page's title. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Head(model: DayletModel) {
     val p = dl
     val page = model.page
     val day = model.day
+    val sub = page != Page.Day && page != Page.Week
+    val nightChrome = !sub && model.zoom == Zoom.Day && model.phase == DayPhase.Evening
+    val phaseNight = p.phaseColors(DayPhase.Evening)
+    val inkColor by animateColorAsState(if (nightChrome) phaseNight.ink else p.ink, tween(350), label = "headInk")
+    val subColor by animateColorAsState(if (nightChrome) phaseNight.ink3 else p.ink3, tween(350), label = "headSub")
+    val dotAccent by animateColorAsState(if (nightChrome) phaseNight.accent else p.accent, tween(350), label = "headDot")
+
     Row(
-        Modifier.fillMaxWidth().padding(start = 8.dp, end = 14.dp, top = 8.dp, bottom = 10.dp),
+        Modifier.fillMaxWidth().padding(start = 8.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val sub = page != Page.Day && page != Page.Week
         // Wide, the logo stands in the rail: the head is only the title, on the left (kit `BREITE-FENSTER.md`, rule 10).
         val wide = LocalWide.current
-        if (!wide) Logo(back = sub, label = if (!sub) "Suchen" else if (page.parent == Page.Settings) "Zurück zu Einstellungen" else "Zurück zum Tag", modifier = Modifier.alignByBaseline()) {
+        if (!wide) Logo(
+            back = sub,
+            label = if (!sub) "Suchen" else if (page.parent == Page.Settings) "Zurück zu Einstellungen" else "Zurück zum Tag",
+            modifier = Modifier.alignByBaseline(),
+            ink = inkColor,
+            accent = dotAccent,
+        ) {
             model.page = if (sub) page.parent else Page.Search
         }
-        // Set like the logo's name and on its line: the weekday (or the week) bold, the rest normal.
-        val week = page == Page.Week && day != null
         val title = TITLES[page]
         val variants = when {
-            // "Typen & Katalog" is "Typen" on a narrow phone
             title != null -> listOf(title, title.substringBefore(" & ")).map { AnnotatedString(it) }
             day == null -> emptyList()
-            week -> Words.weekRange(day.week.first().date, day.week.last().date).let {
-                // the band below names the week too, so a narrow phone can do without it here
-                listOf(headLine("KW ${day.weekNumber}", it), AnnotatedString(it))
-            }
-            else -> listOf(Words.weekdayLong(day.date), Words.weekday(day.date)).map {
-                headLine(it, Words.headDate(day.date, day.today))
+            else -> when (model.zoom) {
+                Zoom.Month -> {
+                    val mFirst = model.shownMonth
+                    val year = Dates.parse(mFirst).year.toString()
+                    listOf(headLine(Words.monthLong(mFirst), year))
+                }
+                Zoom.Week -> Words.weekRange(day.week.first().date, day.week.last().date).let {
+                    listOf(headLine("KW ${day.weekNumber}", it), AnnotatedString(it))
+                }
+                Zoom.Day -> listOf(Words.weekdayLong(day.date), Words.weekday(day.date)).map {
+                    headLine(it, Words.headDate(day.date, day.today))
+                }
             }
         }
-        Box(Modifier.weight(1f).alignByBaseline(), contentAlignment = if (wide) Alignment.CenterStart else Alignment.CenterEnd) {
+        val subHint = if (sub || day == null) null else when (model.zoom) {
+            Zoom.Day -> (if (day.date == day.today) "Heute · " else "") + "Doppeltipp für Woche"
+            Zoom.Week -> "Doppeltipp für Monat"
+            Zoom.Month -> "Monatsansicht"
+        }
+        Box(Modifier.weight(1f), contentAlignment = if (wide) Alignment.CenterStart else Alignment.CenterEnd) {
             val choose = !sub && day != null
-            Row(
+            Column(
                 Modifier
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable(enabled = choose, role = Role.Button, onClickLabel = "Tag wählen") { model.choosingDay = true }
-                    .padding(horizontal = 6.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .combinedClickable(
+                        enabled = choose,
+                        role = Role.Button,
+                        onClickLabel = "Tag wählen",
+                        onClick = { model.choosingDay = true },
+                        onDoubleClick = { model.zoomOut() },
+                    )
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                horizontalAlignment = if (wide) Alignment.Start else Alignment.End,
             ) {
-                HeadTitle(variants, Modifier.weight(1f, fill = false))
-                if (choose) Arrow(Modifier.padding(start = 6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    HeadTitle(variants, inkColor, Modifier.weight(1f, fill = false))
+                    if (choose) Arrow(Modifier.padding(start = 6.dp))
+                }
+                if (subHint != null) {
+                    Row(
+                        Modifier.padding(top = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Text(subHint, fontSize = 11.sp, color = subColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        ZoomDots(model.zoom, activeColor = dotAccent, mutedColor = subColor)
+                    }
+                }
             }
         }
     }
@@ -376,12 +429,12 @@ private fun headLine(strong: String, rest: String): AnnotatedString = buildAnnot
 
 /** The first of [variants] (longest first) that fits on one line; the last one is cut off if need be. */
 @Composable
-private fun HeadTitle(variants: List<AnnotatedString>, modifier: Modifier) {
+private fun HeadTitle(variants: List<AnnotatedString>, color: Color, modifier: Modifier) {
     if (variants.isEmpty()) return
     // dp, not sp: as large as the drawn name beside it, whatever the font scale
     val size = with(LocalDensity.current) { LogoTextSize.toSp() }
     val style = LocalTextStyle.current.merge(
-        TextStyle(color = dl.ink, fontSize = size, lineHeight = size * 1.4f, letterSpacing = 0.sp, fontFamily = LogoFont),
+        TextStyle(color = color, fontSize = size, lineHeight = size * 1.25f, letterSpacing = 0.sp, fontFamily = LogoFont),
     )
     val measurer = rememberTextMeasurer()
     BoxWithConstraints(modifier) {
@@ -404,8 +457,8 @@ internal fun Modifier.swipe(key: Any, onPrevious: () -> Unit, onNext: () -> Unit
     ) { _, dx -> swiped += dx }
 }
 
-/** Two fingers together show the week, apart the day; one finger is left to the list. */
-private fun Modifier.pinch(onWeek: () -> Unit, onDay: () -> Unit): Modifier = pointerInput(Unit) {
+/** Two fingers together zoom out (Day -> Week -> Month), apart zoom in (Month -> Week -> Day). */
+private fun Modifier.pinch(onOut: () -> Unit, onIn: () -> Unit): Modifier = pointerInput(Unit) {
     awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         var zoom = 1f
@@ -415,94 +468,134 @@ private fun Modifier.pinch(onWeek: () -> Unit, onDay: () -> Unit): Modifier = po
             if (e.changes.count { it.pressed } >= 2) {
                 zoom *= e.calculateZoom()
                 e.changes.forEach { it.consume() }
-                if (!fired && zoom < 0.75f) { fired = true; onWeek() }
-                if (!fired && zoom > 1.33f) { fired = true; onDay() }
+                if (!fired && zoom < 0.78f) { fired = true; onOut() }
+                if (!fired && zoom > 1.28f) { fired = true; onIn() }
             }
         } while (e.changes.any { it.pressed })
     }
 }
 
 @Composable
-private fun DayPage(model: DayletModel, day: Day, week: Boolean, nowMinutes: Int) {
-    // the week list's line for now and its free stretches move with the clock
-    LaunchedEffect(nowMinutes, week) { if (week) model.load() }
-    // Wide: the sun band on the left, the day's list beside it, each column for itself. The week has no strip in the band, so
-    // it keeps the whole width below it, as on the narrow phone.
-    if (LocalWide.current && !week) {
-        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-            if (maxWidth >= TWO_COLUMNS) Row(Modifier.fillMaxSize().pinch(onWeek = { model.page = Page.Week }, onDay = { model.page = Page.Day })) {
-                Column(Modifier.weight(0.42f).fillMaxHeight().verticalScroll(rememberScrollState())) { SunBand(model, day, week, nowMinutes) }
+private fun DayPage(model: DayletModel, day: Day, nowMinutes: Int) {
+    val zoom = model.zoom
+    // The week list's line for now and its free stretches move with the clock.
+    LaunchedEffect(nowMinutes, zoom) { if (zoom == Zoom.Month) model.load() }
+
+    val pinchMod = Modifier.fillMaxSize().pinch(onOut = { model.zoomOut() }, onIn = { model.zoomIn() })
+
+    // Wide on standard Week level: sun band on the left, day list beside it.
+    if (LocalWide.current && zoom == Zoom.Week) {
+        BoxWithConstraints(pinchMod) {
+            if (maxWidth >= TWO_COLUMNS) Row(Modifier.fillMaxSize()) {
+                Column(Modifier.weight(0.42f).fillMaxHeight().verticalScroll(rememberScrollState())) { SunBand(model, day, nowMinutes) }
                 Box(Modifier.width(1.dp).fillMaxHeight().background(dl.line))
                 Box(Modifier.weight(0.58f).fillMaxHeight()) { DayList(model, day) }
             } else Column(Modifier.fillMaxSize()) {
-                SunBand(model, day, week, nowMinutes)
+                SunBand(model, day, nowMinutes)
                 DayList(model, day)
             }
         }
         return
     }
-    Column(
-        Modifier
-            .fillMaxSize()
-            .pinch(onWeek = { model.page = Page.Week }, onDay = { model.page = Page.Day }),
-    ) {
-        SunBand(model, day, week, nowMinutes)
-        if (week) {
-            WeekList(day, onStep = { model.step(it) }) { model.select(it) }
-        } else {
-            DayList(model, day)
+
+    AnimatedContent(
+        targetState = zoom,
+        transitionSpec = {
+            fadeIn(tween(220)) togetherWith fadeOut(tween(180))
+        },
+        modifier = pinchMod,
+        label = "zoomLevel",
+    ) { level ->
+        Column(Modifier.fillMaxSize()) {
+            when (level) {
+                Zoom.Month -> {
+                    MonthTopBand(model, day)
+                    MonthWeekList(model, day)
+                }
+                Zoom.Week -> {
+                    SunBand(model, day, nowMinutes)
+                    DayList(model, day)
+                }
+                Zoom.Day -> {
+                    DayTopBand(model, day)
+                    DayPhaseDetails(model, day, nowMinutes)
+                }
+            }
         }
     }
 }
 
 /**
- * The sun band: the week strip (KW, seven days with a sun line and a dot for shadow), the day's
- * bar and sentence, and the handle the week grows from.
+ * The standard week sun band (constant height [ZOOM_BAND_HEIGHT]): header with KW and T|W|M pills,
+ * 7-day week strip (double-tap zooms into day phases), sun bar with subtle hour ticks, and summary line.
  */
 @Composable
-private fun SunBand(model: DayletModel, day: Day, week: Boolean, nowMinutes: Int) {
+private fun SunBand(model: DayletModel, day: Day, nowMinutes: Int) {
     val p = dl
     val isToday = day.date == day.today
-    // A sideways swipe anywhere on the band changes the week.
     Column(
         Modifier
             .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(p.band, lerp(p.band, p.bg, 0.55f))))
+            .height(ZOOM_BAND_HEIGHT)
+            .background(Brush.verticalGradient(listOf(p.band, lerp(p.band, p.bg, 0.42f))))
             .swipe(day.date, onPrevious = { model.step(-7) }, onNext = { model.step(7) }),
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Quiet("‹", "Vorige Woche", { model.step(-7) }, color = p.ink3)
-            Text(
-                "KW ${day.weekNumber}",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = if (week) p.accentInk else p.ink2,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(role = Role.Button) { model.page = if (week) Page.Day else Page.Week }
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-            )
-            Quiet("›", "Nächste Woche", { model.step(7) }, color = p.ink3)
-        }
-        if (!week) {
-            WeekSlide(day) { shown ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    for (d in shown.week) WeekStripDay(d, shown, Modifier.weight(1f)) { model.select(d.date) }
+        BandNavRow(
+            label = buildAnnotatedString {
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = p.accentInk)) { append("KW ${day.weekNumber}") }
+                append(" · ${Words.weekRange(day.week.first().date, day.week.last().date)}")
+            },
+            prevLabel = "Vorige Woche",
+            nextLabel = "Nächste Woche",
+            zoom = Zoom.Week,
+            inkColor = p.ink2,
+            mutedColor = p.ink3,
+            pillBg = p.ink.copy(alpha = 0.08f),
+            pillActiveBg = p.bg,
+            pillActiveInk = p.accentInk,
+            onPrev = { model.step(-7) },
+            onNext = { model.step(7) },
+            onDoubleTapLabel = { model.zoomOut() },
+            onZoom = { model.zoomTo(it) },
+        )
+
+        Spacer(Modifier.height(2.dp))
+
+        WeekSlide(day) { shown ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                for (d in shown.week) {
+                    WeekStripDay(
+                        d = d,
+                        day = shown,
+                        modifier = Modifier.weight(1f),
+                        onClick = { model.select(d.date) },
+                        onDoubleClick = {
+                            model.select(d.date)
+                            model.zoomTo(Zoom.Day)
+                        },
+                    )
                 }
             }
-            // The date stands in the head; here only the bar and one line: the sentence on the
-            // left, the open shadow short on the right, never wrapped.
-            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp)) {
+        }
+
+        Spacer(Modifier.weight(1f))
+
+        Column {
+            Column(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 7.dp)) {
                 SunBar(day.sun, shadow = day.open > 0, now = if (isToday) nowMinutes else null, height = 14)
-                Spacer(Modifier.height(10.dp))
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 3.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    for (h in listOf("07", "12", "17", "22")) {
+                        Text(h, fontSize = 10.sp, color = p.ink3.copy(alpha = 0.8f))
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        // without the calendars nobody knows whether the day is free
                         if (day.source == "phone" && model.access == false) "" else Words.phrase(day.sun.phrase, isToday),
-                        fontSize = 14.sp,
+                        fontSize = 13.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = p.ink,
                         maxLines = 1,
@@ -513,7 +606,7 @@ private fun SunBand(model: DayletModel, day: Day, week: Boolean, nowMinutes: Int
                         Box(Modifier.padding(start = 10.dp, end = 5.dp).size(7.dp).clip(CircleShape).background(p.shadow))
                         Text(
                             Words.shadowShort(day.open),
-                            fontSize = 14.sp,
+                            fontSize = 13.sp,
                             color = p.ink2,
                             maxLines = 1,
                             modifier = Modifier.semantics { contentDescription = Words.shadowCount(day.open) },
@@ -521,10 +614,8 @@ private fun SunBand(model: DayletModel, day: Day, week: Boolean, nowMinutes: Int
                     }
                 }
             }
-            AbsenceMark(model, day)
+            HorizontalDivider(color = p.line)
         }
-        Handle(week) { model.page = if (it) Page.Week else Page.Day }
-        HorizontalDivider(color = p.line)
     }
 }
 
@@ -574,7 +665,7 @@ private fun AbsenceMark(model: DayletModel, day: Day) {
  * one in from the side it comes from. Another day in the same week does not move anything.
  */
 @Composable
-private fun WeekSlide(day: Day, modifier: Modifier = Modifier, content: @Composable (Day) -> Unit) {
+internal fun WeekSlide(day: Day, modifier: Modifier = Modifier, content: @Composable (Day) -> Unit) {
     AnimatedContent(
         targetState = day,
         contentKey = { it.week.firstOrNull()?.date },
@@ -609,8 +700,9 @@ private fun DrawScope.bracket(color: Color, begins: Boolean, ends: Boolean) {
 }
 
 /** One day in the strip: weekday, number, a sun line as long as the free time, a dot for shadow. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun WeekStripDay(d: WeekDay, day: Day, modifier: Modifier, onClick: () -> Unit) {
+private fun WeekStripDay(d: WeekDay, day: Day, modifier: Modifier, onClick: () -> Unit, onDoubleClick: () -> Unit) {
     val p = dl
     val selected = d.date == day.date
     val past = d.date < day.today
@@ -622,9 +714,9 @@ private fun WeekStripDay(d: WeekDay, day: Day, modifier: Modifier, onClick: () -
                 if (d.free) bracket(p.free, d.freeBegins, d.freeEnds)
             }
             .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) p.bg else androidx.compose.ui.graphics.Color.Transparent)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(top = 6.dp, bottom = 10.dp),
+            .background(if (selected) p.bg else Color.Transparent)
+            .combinedClickable(role = Role.Button, onClick = onClick, onDoubleClick = onDoubleClick)
+            .padding(top = 6.dp, bottom = 9.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(Words.weekdayMarked(d.date), fontSize = 12.sp, color = if (isToday || Dates.weekend(d.date)) p.accentInk else if (past) p.ink3 else p.ink2)
@@ -817,9 +909,11 @@ private fun DayList(model: DayletModel, day: Day) {
         delay(4_000)
         model.focus = null
     }
+    val contentBg = if (p.dark) lerp(p.bg, Color.Black, 0.22f) else lerp(p.bg, p.panel, 0.6f)
     LazyColumn(
         Modifier
             .fillMaxSize()
+            .background(contentBg)
             .swipe(day.date, onPrevious = { model.step(-1) }, onNext = { model.step(1) })
             .imePadding(),
         state = list,
@@ -829,6 +923,9 @@ private fun DayList(model: DayletModel, day: Day) {
             item(key = "access") {
                 Box(Modifier.padding(end = 10.dp, bottom = 12.dp)) { AccessCard() }
             }
+        }
+        item(key = "absence-mark") {
+            AbsenceMark(model, day)
         }
         val question = day.question
         if (question != null) {

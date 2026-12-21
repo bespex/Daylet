@@ -86,8 +86,14 @@ private val backPath: Path = PathParser().parsePathString("M62 22L33 51L62 80").
  * stroke underlines "DAY". The name stands at the same place either way.
  */
 @Composable
-fun Logo(back: Boolean, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val p = dl
+fun Logo(
+    back: Boolean,
+    label: String,
+    modifier: Modifier = Modifier,
+    ink: Color = dl.ink,
+    accent: Color = dl.accent,
+    onClick: () -> Unit,
+) {
     Box(
         modifier
             .clip(RoundedCornerShape(10.dp))
@@ -110,13 +116,13 @@ fun Logo(back: Boolean, label: String, modifier: Modifier = Modifier, onClick: (
             withTransform({ scale(k, k, Offset.Zero) }) {
                 val stroke = Stroke(width = 6.5f, cap = StrokeCap.Round, join = StrokeJoin.Round)
                 if (back) {
-                    drawPath(backPath, p.accent, style = stroke)
+                    drawPath(backPath, accent, style = stroke)
                 } else {
-                    drawCircle(p.accent, radius = 23f, center = Offset(34f, 45f), style = stroke)
-                    drawLine(p.accent, Offset(50.3f, 61.3f), Offset(66f, 77f), 6.5f, StrokeCap.Round)
+                    drawCircle(accent, radius = 23f, center = Offset(34f, 45f), style = stroke)
+                    drawLine(accent, Offset(50.3f, 61.3f), Offset(66f, 77f), 6.5f, StrokeCap.Round)
                 }
-                drawLine(p.accent, Offset(84.7f, 80f), Offset(199.1f, 80f), 6.5f, StrokeCap.Round)
-                translate(68f, 0f) { drawPath(namePath, p.ink) }
+                drawLine(accent, Offset(84.7f, 80f), Offset(199.1f, 80f), 6.5f, StrokeCap.Round)
+                translate(68f, 0f) { drawPath(namePath, ink) }
             }
         }
     }

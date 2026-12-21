@@ -190,11 +190,11 @@ fun OutlookPage(model: DayletModel) {
             modifier = Modifier.padding(top = 6.dp),
         )
         Text(
-            "Zur Wochenliste",
+            "Zur Monats- & Wochenübersicht",
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
             color = p.accentInk,
-            modifier = Modifier.padding(top = 6.dp).clickable(role = Role.Button) { model.page = Page.Week }.padding(vertical = 12.dp),
+            modifier = Modifier.padding(top = 6.dp).clickable(role = Role.Button) { model.page = Page.Day; model.zoomTo(Zoom.Month) }.padding(vertical = 12.dp),
         )
     }
 }

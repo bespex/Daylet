@@ -266,6 +266,31 @@ enum class Page(private val above: Page? = null) {
     val parent: Page get() = above ?: Day
 }
 
+/** The three semantic zoom levels of the main view, ordered T · W · M (closest to widest). */
+enum class Zoom { Day, Week, Month }
+
+/** The three time-of-day phases in the zoomed-in day view. */
+enum class DayPhase(
+    val label: String,
+    val mood: String,
+    val rangeLabel: String,
+    val fromMin: Int,
+    val toMin: Int,
+) {
+    Morning("Morgens", "Morgensonne", "04–12", 4 * 60, 12 * 60),
+    Afternoon("Nachmittags", "Abendsonne", "12–18", 12 * 60, 18 * 60),
+    Evening("Abends", "Nacht & Mond", "18–04", 18 * 60, 28 * 60);
+
+    companion object {
+        fun forMinute(minute: Int): DayPhase = when {
+            minute < 4 * 60 -> Evening
+            minute < 12 * 60 -> Morning
+            minute < 18 * 60 -> Afternoon
+            else -> Evening
+        }
+    }
+}
+
 /** A short notice at the bottom, with an undo where there is one. */
 data class Notice(
     val text: String,
@@ -287,6 +312,17 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
     var types by mutableStateOf<Types?>(null)
         private set
     var page by mutableStateOf(Page.Day)
+
+    /** Current zoom level on the main view: Week is the default standard level. */
+    var zoom by mutableStateOf(Zoom.Week)
+
+    /** Active time-of-day phase when zoomed into [Zoom.Day]. */
+    var phase by mutableStateOf(
+        DayPhase.forMinute(java.time.LocalTime.now().let { it.hour * 60 + it.minute }),
+    )
+
+    /** First day (YYYY-MM-01) of the month currently shown in [Zoom.Month]. */
+    var shownMonth by mutableStateOf(LocalDate.now().withDayOfMonth(1).toString())
     private var shownNotice by mutableStateOf<Notice?>(null)
     var notice: Notice?
         get() = shownNotice
@@ -708,13 +744,72 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
     fun load(date: String? = viewed) = attempt {
         viewed = date
         date?.let { reach(it) }
-        day = json.decodeFromString<Day>(core.day(date))
+        val loaded = json.decodeFromString<Day>(core.day(date))
+        day = loaded
+        shownMonth = LocalDate.parse(loaded.date).withDayOfMonth(1).toString()
         version++
     }
 
     fun select(date: String) {
         load(date)
         if (page == Page.Week) page = Page.Day
+    }
+
+    fun zoomTo(target: Zoom) {
+        zoom = target
+        if (page == Page.Week) page = Page.Day
+        day?.date?.let { shownMonth = LocalDate.parse(it).withDayOfMonth(1).toString() }
+    }
+
+    fun zoomIn() {
+        zoomTo(
+            when (zoom) {
+                Zoom.Month -> Zoom.Week
+                Zoom.Week -> Zoom.Day
+                Zoom.Day -> Zoom.Day
+            },
+        )
+    }
+
+    fun zoomOut() {
+        zoomTo(
+            when (zoom) {
+                Zoom.Day -> Zoom.Week
+                Zoom.Week -> Zoom.Month
+                Zoom.Month -> Zoom.Month
+            },
+        )
+    }
+
+    /** Move the month band in [Zoom.Month] by [months] and select a week inside it. */
+    fun stepMonth(months: Long) {
+        val nextFirst = LocalDate.parse(shownMonth).plusMonths(months).withDayOfMonth(1)
+        shownMonth = nextFirst.toString()
+        val today = LocalDate.now()
+        val target = if (nextFirst.year == today.year && nextFirst.monthValue == today.monthValue) {
+            today
+        } else {
+            nextFirst.plusDays(7)
+        }
+        load(target.toString())
+        shownMonth = nextFirst.toString()
+    }
+
+    /** Move the time-of-day phase in [Zoom.Day], rolling seamlessly into the previous or next day. */
+    fun stepPhase(delta: Int) {
+        val phases = DayPhase.entries
+        val next = phase.ordinal + delta
+        when {
+            next < 0 -> {
+                step(-1)
+                phase = DayPhase.Evening
+            }
+            next >= phases.size -> {
+                step(1)
+                phase = DayPhase.Morning
+            }
+            else -> phase = phases[next]
+        }
     }
 
     fun step(days: Long) {
