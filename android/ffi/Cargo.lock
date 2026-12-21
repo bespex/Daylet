@@ -389,14 +389,14 @@ dependencies = [
 
 [[package]]
 name = "daylet-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "chrono",
 ]
 
 [[package]]
 name = "daylet-dav"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "quick-xml",
  "reqwest",
@@ -417,7 +417,7 @@ dependencies = [
 
 [[package]]
 name = "daylet-store"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "calcard",
  "chrono",
@@ -429,7 +429,7 @@ dependencies = [
 
 [[package]]
 name = "daylet-view"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "calcard",
  "chrono",
