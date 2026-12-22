@@ -129,7 +129,7 @@ import java.time.LocalTime
 import kotlinx.coroutines.delay
 
 private val TITLES = mapOf(
-    Page.Outlook to "Ausblick",
+    Page.Outlook to "Planer",
     Page.Search to "Suche",
     Page.Settings to "Einstellungen",
     Page.Connections to "Verbindungen",
@@ -415,6 +415,13 @@ private fun Head(model: DayletModel) {
                         Text(subHint, fontSize = 11.sp, color = subColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         ZoomDots(model.zoom, activeColor = dotAccent, mutedColor = subColor)
                     }
+                } else if (page == Page.Outlook) {
+                    OutlookZoomDots(
+                        model.outlookZoom,
+                        activeColor = dotAccent,
+                        mutedColor = subColor,
+                        modifier = Modifier.padding(top = 3.dp),
+                    )
                 }
             }
         }
@@ -458,7 +465,7 @@ internal fun Modifier.swipe(key: Any, onPrevious: () -> Unit, onNext: () -> Unit
 }
 
 /** Two fingers together zoom out (Day -> Week -> Month), apart zoom in (Month -> Week -> Day). */
-private fun Modifier.pinch(onOut: () -> Unit, onIn: () -> Unit): Modifier = pointerInput(Unit) {
+internal fun Modifier.pinch(onOut: () -> Unit, onIn: () -> Unit): Modifier = pointerInput(Unit) {
     awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         var zoom = 1f
@@ -518,7 +525,7 @@ private fun DayPage(model: DayletModel, day: Day, nowMinutes: Int) {
                 }
                 Zoom.Day -> {
                     DayTopBand(model, day)
-                    DayPhaseDetails(model, day, nowMinutes)
+                    DayPhaseDetails(model, day)
                 }
             }
         }
@@ -584,7 +591,7 @@ private fun SunBand(model: DayletModel, day: Day, nowMinutes: Int) {
             Column(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 7.dp)) {
                 SunBar(day.sun, shadow = day.open > 0, now = if (isToday) nowMinutes else null, height = 14)
                 Row(
-                    Modifier.fillMaxWidth().padding(top = 3.dp),
+                    Modifier.fillMaxWidth().padding(top = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     for (h in listOf("07", "12", "17", "22")) {
@@ -989,13 +996,19 @@ private fun DayList(model: DayletModel, day: Day) {
  * The column on the left edge of the day: times, the days under *Voraus*, boxes that stand for
  * themselves. It grows with the type.
  */
-private val TIME: Dp @Composable get() = with(LocalDensity.current) { 16.sp.toDp() * 3.9f }
+internal val TIME: Dp @Composable get() = with(LocalDensity.current) { 16.sp.toDp() * 3.9f }
 
 /** One appointment: when it starts, what it is, below it until when and where. A tap shows it. */
 @Composable
-private fun AgendaRow(model: DayletModel, day: Day, a: AgendaEntry) {
-    val p = dl
-    val mark by animateColorAsState(if (a.uid == model.focus) p.accentSoft else p.accentSoft.copy(alpha = 0f), label = "focus")
+internal fun AgendaRow(
+    model: DayletModel,
+    day: Day,
+    a: AgendaEntry,
+    ink: Color = dl.ink,
+    ink3: Color = dl.ink3,
+    accentSoft: Color = dl.accentSoft,
+) {
+    val mark by animateColorAsState(if (a.uid == model.focus) accentSoft else accentSoft.copy(alpha = 0f), label = "focus")
     Row(
         Modifier
             .fillMaxWidth()
@@ -1011,14 +1024,14 @@ private fun AgendaRow(model: DayletModel, day: Day, a: AgendaEntry) {
             .padding(vertical = 9.dp)
             .alpha(if (a.past || a.paused) 0.5f else 1f),
     ) {
-        Text(a.slot?.start.orEmpty(), fontSize = 16.sp, color = p.ink, maxLines = 1, softWrap = false, modifier = Modifier.width(TIME).alignByBaseline())
+        Text(a.slot?.start.orEmpty(), fontSize = 16.sp, color = ink, maxLines = 1, softWrap = false, modifier = Modifier.width(TIME).alignByBaseline())
         Column(Modifier.weight(1f).alignByBaseline()) {
             Text(
-                a.title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = p.ink,
+                a.title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = ink,
                 textDecoration = if (a.paused) TextDecoration.LineThrough else null,
             )
             val below = Words.below(a, day.today)
-            if (below.isNotEmpty()) Text(below, fontSize = 13.sp, lineHeight = 18.sp, color = p.ink3, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (below.isNotEmpty()) Text(below, fontSize = 13.sp, lineHeight = 18.sp, color = ink3, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }

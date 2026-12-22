@@ -176,29 +176,6 @@ private fun CalendarRow(c: PhoneCalendar, on: Boolean = c.chosen, onToggle: () -
     }
 }
 
-/** Holds the place of the second view (TODO T25) and says so; until then the week list is the overview. */
-@Composable
-fun OutlookPage(model: DayletModel) {
-    val p = dl
-    PageColumn {
-        HorizontalDivider(color = p.line)
-        Text("Der Ausblick ist noch in Arbeit", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = p.ink, modifier = Modifier.padding(top = 24.dp))
-        Text(
-            "Hier stehen bald alle Wochen untereinander, und du siehst, welcher Abend oder welches Wochenende frei ist.",
-            fontSize = 15.sp,
-            color = p.ink2,
-            modifier = Modifier.padding(top = 6.dp),
-        )
-        Text(
-            "Zur Monats- & Wochenübersicht",
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = p.accentInk,
-            modifier = Modifier.padding(top = 6.dp).clickable(role = Role.Button) { model.page = Page.Day; model.zoomTo(Zoom.Month) }.padding(vertical = 12.dp),
-        )
-    }
-}
-
 /**
  * Settings as in Maillet: an overview of the parts, each with a line of how it stands now; a tap opens
  * its page, whose logo leads back.

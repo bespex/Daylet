@@ -221,10 +221,6 @@ fun MonthTopBand(model: DayletModel, day: Day) {
     val shownMonthNum = LocalDate.parse(monthFirst).monthValue
     val shownYear = LocalDate.parse(monthFirst).year
 
-    val openWeek = day.week.sumOf { it.open }
-    val eventCount = day.week.sumOf { wd -> wd.entries.count { it is SheetEntry.Event } }
-    val airyDays = day.week.count { wd -> wd.free || wd.entries.none { it is SheetEntry.Event } }
-
     Column(
         Modifier
             .fillMaxWidth()
@@ -258,7 +254,7 @@ fun MonthTopBand(model: DayletModel, day: Day) {
                 Column(
                     Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 12.dp, vertical = 2.dp),
+                        .padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 6.dp),
                 ) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)) {
                         Text("KW", fontSize = 10.sp, color = p.ink3, textAlign = TextAlign.Center, modifier = Modifier.width(24.dp))
@@ -314,14 +310,24 @@ fun MonthTopBand(model: DayletModel, day: Day) {
                                 .padding(horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                kw.toString(),
-                                fontSize = 10.sp,
-                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSel) p.accentInk else p.ink3,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.width(24.dp),
-                            )
+                            Column(
+                                Modifier.width(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Box(Modifier.padding(vertical = 1.dp), contentAlignment = Alignment.Center) {
+                                    Text(
+                                        kw.toString(),
+                                        fontSize = 10.sp,
+                                        lineHeight = 12.sp,
+                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSel) p.accentInk else p.ink3,
+                                        textAlign = TextAlign.Center,
+                                        style = LocalTextStyle.current.copy(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                                    )
+                                }
+                                Spacer(Modifier.height(2.5.dp))
+                            }
                             for (i in 0L..6L) {
                                 val d = mon.plusDays(i)
                                 val iso = d.toString()
@@ -385,32 +391,6 @@ fun MonthTopBand(model: DayletModel, day: Day) {
             }
         }
 
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, bottom = 7.dp, top = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                "KW ${day.weekNumber} · $eventCount Termine · $airyDays luftige Tage",
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = p.ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (openWeek > 0) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 8.dp)) {
-                    Box(Modifier.size(7.dp).clip(CircleShape).background(p.shadow))
-                    Spacer(Modifier.width(5.dp))
-                    Text("$openWeek offen", fontSize = 12.5.sp, color = p.ink2)
-                }
-            } else {
-                Text("\u2600\uFE0E vorbereitet", fontSize = 12.sp, color = p.ink2, modifier = Modifier.padding(start = 8.dp))
-            }
-        }
         HorizontalDivider(color = p.line)
     }
 }
@@ -453,21 +433,6 @@ fun MonthWeekList(model: DayletModel, day: Day) {
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 14.dp, end = 16.dp, top = 8.dp, bottom = 36.dp),
         ) {
-            item(key = "wk-head") {
-                Row(
-                    Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        "KW ${shown.weekNumber} · ${Words.weekRange(shown.week.first().date, shown.week.last().date)}".uppercase(),
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = p.ink3,
-                    )
-                    Text("Wischen: Woche", fontSize = 11.5.sp, color = p.ink3)
-                }
-            }
             if (weekPreps.isNotEmpty()) {
                 item(key = "wk-preps") {
                     val openCount = weekPreps.count { !it.done }
@@ -920,9 +885,9 @@ private fun CelestialBackdrop(phase: DayPhase, modifier: Modifier = Modifier) {
     }
 }
 
-/** Bottom view in [Zoom.Day]: atmospheric appointment detail cards & free light islands; swipe changes phase. */
+/** Bottom view in [Zoom.Day]: appointments in the standard day-list style & free light islands; swipe changes phase. */
 @Composable
-fun DayPhaseDetails(model: DayletModel, day: Day, nowMinutes: Int) {
+fun DayPhaseDetails(model: DayletModel, day: Day) {
     val phase = model.phase
     val target = dl.phaseColors(phase)
     val canvas by animateColorAsState(target.canvas, tween(420), label = "detailCanvas")
@@ -934,27 +899,10 @@ fun DayPhaseDetails(model: DayletModel, day: Day, nowMinutes: Int) {
     val ink2 by animateColorAsState(target.ink2, tween(350), label = "detailInk2")
     val ink3 by animateColorAsState(target.ink3, tween(350), label = "detailInk3")
 
-    val colorByUid = remember(day.week, day.date) {
-        day.week.find { it.date == day.date }?.entries
-            ?.filterIsInstance<SheetEntry.Event>()
-            ?.associate { it.uid to it.color }
-            .orEmpty()
-    }
-    val events = remember(day.agenda, phase) { entriesInPhase(day, phase) }
     val freeWord = when (phase) {
         DayPhase.Morning -> "freie Morgensonne"
         DayPhase.Afternoon -> "freie Abendsonne"
         DayPhase.Evening -> "ruhiger Abend"
-    }
-    val prevName = when (phase) {
-        DayPhase.Morning -> "Vortag"
-        DayPhase.Afternoon -> "Morgens"
-        DayPhase.Evening -> "Nachmittags"
-    }
-    val nextName = when (phase) {
-        DayPhase.Morning -> "Nachmittags"
-        DayPhase.Afternoon -> "Abends"
-        DayPhase.Evening -> "Nächster Tag"
     }
 
     Box(
@@ -978,21 +926,8 @@ fun DayPhaseDetails(model: DayletModel, day: Day, nowMinutes: Int) {
             val shownEvents = entriesInPhase(day, shownPhase)
             LazyColumn(
                 Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
             ) {
-                item(key = "hdr") {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "${shownPhase.mood} · ${shownPhase.label}".uppercase(),
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp,
-                            color = ink3,
-                        )
-                        Text("${shownPhase.rangeLabel} Uhr", fontSize = 12.sp, color = ink2)
-                    }
-                }
                 if (shownEvents.isEmpty()) {
                     item(key = "calm") {
                         val (title, body) = when (shownPhase) {
@@ -1027,42 +962,50 @@ fun DayPhaseDetails(model: DayletModel, day: Day, nowMinutes: Int) {
                                 val fromStr = Words.clockOf(cursor % (24 * 60))
                                 val untilStr = slot.start
                                 item(key = "free-before-$idx") {
-                                    FreeIsland(
-                                        icon = if (shownPhase == DayPhase.Evening) "☾" else "\u2600\uFE0E",
-                                        bold = "$fromStr–$untilStr",
-                                        rest = "· ${Words.length(gap.toLong())} $freeWord",
-                                        accent = accent,
-                                        accentSoft = accentSoft,
-                                        ink = ink,
-                                        ink2 = ink2,
-                                    )
+                                    Box(Modifier.padding(vertical = 6.dp)) {
+                                        FreeIsland(
+                                            icon = if (shownPhase == DayPhase.Evening) "☾" else "\u2600\uFE0E",
+                                            bold = "$fromStr–$untilStr",
+                                            rest = "· ${Words.length(gap.toLong())} $freeWord",
+                                            accent = accent,
+                                            accentSoft = accentSoft,
+                                            ink = ink,
+                                            ink2 = ink2,
+                                        )
+                                    }
                                 }
                             }
                             val endMin = minuteOfClock(slot.end).let { if (it <= startMin) startMin + 45 else it }
                             cursor = maxOf(cursor, endMin)
                         }
                         item(key = "ev-$idx-${entry.uid}") {
-                            val hex = colorByUid[entry.uid]
-                            val stripe = hex?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() } ?: accent
-                            val preps = day.due.filter { it.uid == entry.uid && it.eventDate == day.date }
-                            PhaseDetailCard(
-                                entry = entry,
+                            val preps = if (shownEvents.indexOfFirst { it.uid == entry.uid } == idx) {
+                                day.due.filter { it.uid == entry.uid && it.eventDate == day.date }
+                            } else emptyList()
+                            AgendaRow(
+                                model = model,
                                 day = day,
-                                nowMinutes = nowMinutes,
-                                stripeColor = stripe,
-                                cardColor = card,
-                                borderColor = cardBorder,
-                                accent = accent,
-                                accentSoft = accentSoft,
+                                a = entry,
                                 ink = ink,
-                                ink2 = ink2,
                                 ink3 = ink3,
-                                preps = preps,
-                                onOpen = {
-                                    if (model.usesPhone) model.openEvent(entry.calendar, entry.uid, entry.date, entry.own, entry.title)
-                                },
-                                onTogglePrep = { model.toggle(it) },
+                                accentSoft = accentSoft,
                             )
+                            for (pr in preps) {
+                                Box(Modifier.padding(start = TIME)) {
+                                    PrepRow(
+                                        title = pr.title,
+                                        done = pr.done,
+                                        box = 32.dp,
+                                        ink = ink,
+                                        ink3 = ink3,
+                                        accent = accent,
+                                        accentInk = accent,
+                                        lineStrong = ink3,
+                                        onAccent = card,
+                                        onToggle = { model.toggle(pr.id) },
+                                    )
+                                }
+                            }
                         }
                     }
                     val endLimit = if (shownPhase == DayPhase.Evening) 23 * 60 else shownPhase.toMin
@@ -1070,145 +1013,19 @@ fun DayPhaseDetails(model: DayletModel, day: Day, nowMinutes: Int) {
                     if (shownEvents.any { it.slot != null } && trailingGap >= 60) {
                         val fromStr = Words.clockOf(cursor % (24 * 60))
                         item(key = "free-after") {
-                            FreeIsland(
-                                icon = if (shownPhase == DayPhase.Evening) "☾" else "\u2600\uFE0E",
-                                bold = "Ab $fromStr Uhr",
-                                rest = "· ${Words.length(trailingGap.toLong())} $freeWord",
-                                accent = accent,
-                                accentSoft = accentSoft,
-                                ink = ink,
-                                ink2 = ink2,
-                            )
+                            Box(Modifier.padding(vertical = 6.dp)) {
+                                FreeIsland(
+                                    icon = if (shownPhase == DayPhase.Evening) "☾" else "\u2600\uFE0E",
+                                    bold = "Ab $fromStr Uhr",
+                                    rest = "· ${Words.length(trailingGap.toLong())} $freeWord",
+                                    accent = accent,
+                                    accentSoft = accentSoft,
+                                    ink = ink,
+                                    ink2 = ink2,
+                                )
+                            }
                         }
                     }
-                }
-                item(key = "footer") {
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Quiet("← $prevName", prevName, { model.stepPhase(-1) }, color = ink2)
-                        Text("Wischen", fontSize = 11.5.sp, color = ink3)
-                        Quiet("$nextName →", nextName, { model.stepPhase(1) }, color = ink2)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PhaseDetailCard(
-    entry: AgendaEntry,
-    day: Day,
-    nowMinutes: Int,
-    stripeColor: Color,
-    cardColor: Color,
-    borderColor: Color,
-    accent: Color,
-    accentSoft: Color,
-    ink: Color,
-    ink2: Color,
-    ink3: Color,
-    preps: List<DueEntry>,
-    onOpen: () -> Unit,
-    onTogglePrep: (String) -> Unit,
-) {
-    val slot = entry.slot
-    val timeLabel = if (slot == null) {
-        "Ganztägig"
-    } else {
-        val s = minuteOfClock(slot.start)
-        val e = minuteOfClock(slot.end).let { if (it <= s) s + 60 else it }
-        "${slot.start} – ${slot.end} · ${Words.length((e - s).toLong())}"
-    }
-    val badge = when {
-        slot == null -> "Ganztägig"
-        day.date == day.today -> {
-            val s = minuteOfClock(slot.start)
-            val e = minuteOfClock(slot.end)
-            when {
-                nowMinutes in s..e -> "Läuft gerade"
-                nowMinutes > e -> "Vorbei"
-                s - nowMinutes in 1..180 -> "In ${Words.length((s - nowMinutes).toLong())}"
-                else -> "Heute"
-            }
-        }
-        entry.past -> "Vorbei"
-        else -> null
-    }
-
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(cardColor)
-            .border(1.dp, borderColor, RoundedCornerShape(18.dp))
-            .drawBehind {
-                drawRoundRect(
-                    stripeColor,
-                    Offset(0f, 12.dp.toPx()),
-                    Size(3.5.dp.toPx(), size.height - 24.dp.toPx()),
-                    CornerRadius(4.dp.toPx()),
-                )
-            }
-            .clickable(role = Role.Button, onClick = onOpen)
-            .padding(start = 18.dp, end = 15.dp, top = 14.dp, bottom = 14.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(timeLabel, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = accent)
-            if (badge != null) {
-                Box(Modifier.clip(CircleShape).background(accentSoft).padding(horizontal = 8.dp, vertical = 2.dp)) {
-                    Text(badge, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = accent)
-                }
-            }
-        }
-        Spacer(Modifier.height(5.dp))
-        Text(
-            entry.title,
-            fontSize = 17.sp,
-            fontWeight = FontWeight.Bold,
-            color = ink,
-            textDecoration = if (entry.paused) TextDecoration.LineThrough else null,
-        )
-        if (entry.place.isNotBlank()) {
-            Spacer(Modifier.height(5.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                MapPinIcon(ink2.copy(alpha = 0.8f), Modifier.size(13.dp))
-                Text(entry.place, fontSize = 12.5.sp, color = ink2, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        if (preps.isNotEmpty()) {
-            Spacer(Modifier.height(10.dp))
-            HorizontalDivider(color = borderColor.copy(alpha = 0.7f))
-            Spacer(Modifier.height(6.dp))
-            for (pr in preps) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { onTogglePrep(pr.id) }
-                        .padding(vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Box(
-                        Modifier
-                            .size(20.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(if (pr.done) accent else Color.Transparent)
-                            .border(1.7.dp, if (pr.done) accent else ink3, RoundedCornerShape(6.dp)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (pr.done) Text("✓", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = cardColor)
-                    }
-                    Text(
-                        pr.title,
-                        fontSize = 14.sp,
-                        color = if (pr.done) ink3 else ink,
-                        textDecoration = if (pr.done) TextDecoration.LineThrough else null,
-                    )
                 }
             }
         }
@@ -1251,24 +1068,5 @@ private fun FreeIsland(
             },
             fontSize = 13.sp,
         )
-    }
-}
-
-@Composable
-private fun MapPinIcon(color: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        val stroke = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-        val path = Path().apply {
-            moveTo(w * 0.5f, h * 0.90f)
-            cubicTo(w * 0.2f, h * 0.64f, w * 0.16f, h * 0.45f, w * 0.16f, h * 0.38f)
-            cubicTo(w * 0.16f, h * 0.19f, w * 0.31f, h * 0.08f, w * 0.5f, h * 0.08f)
-            cubicTo(w * 0.69f, h * 0.08f, w * 0.84f, h * 0.19f, w * 0.84f, h * 0.38f)
-            cubicTo(w * 0.84f, h * 0.45f, w * 0.8f, h * 0.64f, w * 0.5f, h * 0.90f)
-            close()
-        }
-        drawPath(path, color, style = stroke)
-        drawCircle(color, w * 0.12f, Offset(w * 0.5f, h * 0.38f), style = stroke)
     }
 }

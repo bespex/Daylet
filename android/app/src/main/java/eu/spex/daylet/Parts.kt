@@ -218,8 +218,8 @@ fun SunBar(sun: Sun, shadow: Boolean, past: Boolean = false, now: Int? = null, h
             val bottom = Offset(mx, size.height + reach)
             drawLine(p.bg, top, bottom, 5.dp.toPx(), StrokeCap.Round)
             drawLine(p.ink, top, bottom, 2.5.dp.toPx(), StrokeCap.Round)
-            drawCircle(p.bg, 5.dp.toPx(), top)
-            drawCircle(p.ink, 3.5.dp.toPx(), top)
+            drawCircle(p.bg, 5.dp.toPx(), bottom)
+            drawCircle(p.ink, 3.5.dp.toPx(), bottom)
         }
     }
 }
@@ -242,8 +242,15 @@ fun ZoneTitle(text: String, right: String = "") {
 
 /** A check box drawn in the accent. */
 @Composable
-fun Check(done: Boolean, label: String, width: Dp = 38.dp, onToggle: () -> Unit) {
-    val p = dl
+fun Check(
+    done: Boolean,
+    label: String,
+    width: Dp = 38.dp,
+    accent: Color = dl.accent,
+    lineStrong: Color = dl.lineStrong,
+    onAccent: Color = dl.onAccent,
+    onToggle: () -> Unit,
+) {
     // Flush with the text above it; the touch target reaches past the box to the right.
     Box(
         Modifier
@@ -257,8 +264,8 @@ fun Check(done: Boolean, label: String, width: Dp = 38.dp, onToggle: () -> Unit)
             Modifier
                 .size(20.dp)
                 .clip(RoundedCornerShape(5.dp))
-                .background(if (done) p.accent else Color.Transparent)
-                .border(1.5.dp, if (done) p.accent else p.lineStrong, RoundedCornerShape(5.dp)),
+                .background(if (done) accent else Color.Transparent)
+                .border(1.5.dp, if (done) accent else lineStrong, RoundedCornerShape(5.dp)),
             contentAlignment = Alignment.Center,
         ) {
             if (done) {
@@ -267,7 +274,7 @@ fun Check(done: Boolean, label: String, width: Dp = 38.dp, onToggle: () -> Unit)
                     val tick = Path().apply {
                         moveTo(5 * k, 12 * k); lineTo(10 * k, 17 * k); lineTo(20 * k, 7 * k)
                     }
-                    drawPath(tick, p.onAccent, style = Stroke(3 * k, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    drawPath(tick, onAccent, style = Stroke(3 * k, cap = StrokeCap.Round, join = StrokeJoin.Round))
                 }
             }
         }
@@ -289,25 +296,30 @@ fun PrepRow(
     down: Boolean = false,
     /** The column of the box: as wide as that of the times where it stands for itself. */
     box: Dp = 38.dp,
+    ink: Color = dl.ink,
+    ink3: Color = dl.ink3,
+    accent: Color = dl.accent,
+    accentInk: Color = dl.accentInk,
+    lineStrong: Color = dl.lineStrong,
+    onAccent: Color = dl.onAccent,
     onToggle: () -> Unit,
     onUp: () -> Unit = {},
     onDown: () -> Unit = {},
 ) {
-    val p = dl
     Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
-        Check(done, title, box, onToggle)
+        Check(done, title, box, accent = accent, lineStrong = lineStrong, onAccent = onAccent, onToggle = onToggle)
         Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
             Text(
                 title,
                 fontSize = 16.sp,
-                color = if (done) p.ink3 else p.ink,
+                color = if (done) ink3 else ink,
                 textDecoration = if (done) TextDecoration.LineThrough else null,
             )
             if (note.isNotEmpty()) {
-                Text(note, fontSize = 13.sp, color = if (noteAccent) p.accentInk else p.ink3, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(note, fontSize = 13.sp, color = if (noteAccent) accentInk else ink3, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (up.isNotEmpty() && !done) Quiet("↑ $up", "Für $up vornehmen", onUp, color = p.accentInk)
+        if (up.isNotEmpty() && !done) Quiet("↑ $up", "Für $up vornehmen", onUp, color = accentInk)
         if (down) Quiet("↓", "Zurück nach Voraus", onDown)
     }
 }
