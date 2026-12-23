@@ -24,6 +24,7 @@ use daylet_store::{Kind, Record, Settings, Store, dismissed_id, fresh_id};
 use serde::{Deserialize, Serialize};
 
 pub mod absence;
+pub mod assist;
 pub mod dav;
 pub mod edit;
 pub mod ics;

@@ -24,6 +24,8 @@ pub enum Request {
     Show,
     /// Show the popover, or hide it if it is open (`--toggle`).
     Toggle,
+    /// A question of an AI assistant (`daylet mcp`).
+    Ai { ask: daylet_view::assist::Ask },
 }
 
 /// The answer on the socket.

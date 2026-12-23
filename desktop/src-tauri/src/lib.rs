@@ -7,10 +7,12 @@
 //! the popover of the first, `daylet --toggle` shows or hides it.
 
 mod account;
+mod ai;
 mod autostart;
 mod events;
 mod hotkey;
 mod instance;
+mod mcp;
 mod places;
 mod platform;
 mod popover;
@@ -36,6 +38,7 @@ const USAGE: &str = "Usage: daylet [--toggle | --show]
   --toggle   show or hide the popover (for a key of the desktop)
   --show     start with the popover open
   --version  print the version
+  mcp        let an AI assistant read the appointments (MCP over stdio)
 ";
 
 /// Holds the single-instance lock until the app ends.
@@ -71,6 +74,14 @@ pub fn run() {
     let request = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         [] | ["--show"] => Request::Show,
         [TOGGLE] => Request::Toggle,
+        ["mcp"] => {
+            let key = instance::key(&data_dir().unwrap_or_default());
+            if let Err(e) = ai::serve(instance::runtime_dir(), key) {
+                eprintln!("daylet: {e}");
+                std::process::exit(1);
+            }
+            return;
+        }
         ["--version"] => {
             println!("daylet {}", env!("CARGO_PKG_VERSION"));
             return;
@@ -188,10 +199,14 @@ pub fn run() {
                 let handle = handle.clone();
                 instance.listen(move |request| {
                     let app = handle.clone();
+                    if let Request::Ai { ask } = &request {
+                        return ai::run_in_app(&app, ask);
+                    }
                     // showing a window waits for the main thread: not on the socket's thread
                     let _ = handle.run_on_main_thread(move || match request {
                         Request::Show => popover::show(&app, None),
                         Request::Toggle => popover::toggle_by_key(&app),
+                        Request::Ai { .. } => {}
                     });
                     Ok(String::new())
                 })?;

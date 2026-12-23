@@ -20,6 +20,11 @@ Or take the `.deb` or the AppImage from the [releases](https://github.com/bespex
 Start **Daylet** from the application menu: it lives in the tray. Set up your CalDAV account under
 *Connections* in its menu; without one Daylet shows sample data.
 
+### AI assistants (MCP)
+
+`daylet mcp` lets an AI assistant read your events, what they still need and your free time over MCP
+(stdio); it cannot change anything. Claude Code: `claude mcp add --scope user daylet -- daylet mcp`.
+
 ## Build
 
 See [`desktop/CLAUDE.md`](desktop/CLAUDE.md) (desktop) and [`android/CLAUDE.md`](android/CLAUDE.md)

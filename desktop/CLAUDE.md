@@ -37,6 +37,10 @@ virtuellen Bildschirm hilft ein kleiner Dienst über Gio (Python), der `Notify` 
 
 `@tauri-apps/api` bleibt auf derselben Nebenversion wie die Tauri-Crates, sonst bricht `tauri build` ab.
 
+**KI-Assistenten** lesen Termine, Vorbereitungen und freie Zeit über `daylet mcp` (stdio, `src-tauri/src/mcp.rs` wie in
+Tasqlet, `src-tauri/src/ai.rs`): Fragen und Zeilen in `../crates/daylet-view/src/assist.rs`, jeder Aufruf geht über den
+Socket an das laufende Daylet (es wird sonst gestartet). Noch nicht gelesene Tage lädt es nach (`{"loading": true}`).
+
 ## Regeln
 
 - Domänenlogik nur in `daylet-core`, mit Tests. Die Oberfläche bekommt Daten nur über

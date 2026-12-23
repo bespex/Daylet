@@ -156,3 +156,9 @@ Ergebnis: Jede Widget-Instanz speichert eigene Transparenz-, Theme- und Datumsei
 Status: erledigt
 
 Ergebnis: Widget-Aktionen öffnen den passenden Daylet-Kontext; Datenänderungen aktualisieren die Widgets, und Einstellungen sowie Klickziele bleiben je Instanz getrennt.
+
+## E17: Desktop: Lesezugang für Assistenten
+
+Status: erledigt
+
+Ergebnis: `daylet mcp` gibt einem KI-Assistenten Termine, Vorbereitungen und freie Zeit zum Lesen; ändern kann er nichts.
