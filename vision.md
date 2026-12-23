@@ -183,7 +183,7 @@ damit die Schatten.**
 - **Neu gegenüber den Geschwistern:** ein **gemeinsames Verzeichnis** für beide Apps
   (`Daylet/android`, `Daylet/desktop`, gemeinsamer Kern in `Daylet/crates`, wie bei Tasqlet), damit Vision, Konzept und gemeinsame Teile
   (z. B. Datenmodell, Typen, Logik) an einer Stelle liegen.
-- Farbe, Tray-Symbol und Themen folgen den gemeinsamen be-spex-Regeln (`../../GESTALTUNG.md`, `../../kit`);
+- Farbe, Tray-Symbol und Themen folgen den gemeinsamen be-spex-Regeln (`../../kit/docs/GESTALTUNG.md`, `../../kit`);
   Daylet braucht eine eigene App-Farbe, klar unterscheidbar von Tasqlet (Rostrot), Maillet (Petrol) und
   CodeDeck. Eine warme Sonnenfarbe läge nahe.
 
