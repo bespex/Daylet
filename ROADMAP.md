@@ -162,3 +162,4 @@ Ergebnis: Widget-Aktionen öffnen den passenden Daylet-Kontext; Datenänderungen
 Status: erledigt
 
 Ergebnis: `daylet mcp` gibt einem KI-Assistenten Termine, Vorbereitungen und freie Zeit zum Lesen; ändern kann er nichts.
+Spex trägt über `daylet mcp --spex` ein, was der Mensch dort bestätigt hat.

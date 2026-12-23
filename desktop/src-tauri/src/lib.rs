@@ -74,9 +74,9 @@ pub fn run() {
     let request = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         [] | ["--show"] => Request::Show,
         [TOGGLE] => Request::Toggle,
-        ["mcp"] => {
+        ["mcp", ref more @ ..] if more.is_empty() || more == ["--spex"] => {
             let key = instance::key(&data_dir().unwrap_or_default());
-            if let Err(e) = ai::serve(instance::runtime_dir(), key) {
+            if let Err(e) = ai::serve(instance::runtime_dir(), key, !more.is_empty()) {
                 eprintln!("daylet: {e}");
                 std::process::exit(1);
             }
@@ -199,14 +199,16 @@ pub fn run() {
                 let handle = handle.clone();
                 instance.listen(move |request| {
                     let app = handle.clone();
-                    if let Request::Ai { ask } = &request {
-                        return ai::run_in_app(&app, ask);
+                    match &request {
+                        Request::Ai { ask } => return ai::run_in_app(&app, ask),
+                        Request::Order { order } => return ai::carry_out(&app, order),
+                        _ => {}
                     }
                     // showing a window waits for the main thread: not on the socket's thread
                     let _ = handle.run_on_main_thread(move || match request {
                         Request::Show => popover::show(&app, None),
                         Request::Toggle => popover::toggle_by_key(&app),
-                        Request::Ai { .. } => {}
+                        Request::Ai { .. } | Request::Order { .. } => {}
                     });
                     Ok(String::new())
                 })?;

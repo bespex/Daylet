@@ -26,6 +26,8 @@ pub enum Request {
     Toggle,
     /// A question of an AI assistant (`daylet mcp`).
     Ai { ask: daylet_view::assist::Ask },
+    /// What the user has confirmed in Spex (`daylet mcp --spex`).
+    Order { order: daylet_view::order::Order },
 }
 
 /// The answer on the socket.

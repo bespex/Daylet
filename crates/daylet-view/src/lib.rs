@@ -29,6 +29,7 @@ pub mod dav;
 pub mod edit;
 pub mod ics;
 pub mod notify;
+pub mod order;
 pub mod place;
 pub mod providers;
 pub mod server;

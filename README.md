@@ -23,7 +23,7 @@ Start **Daylet** from the application menu: it lives in the tray. Set up your Ca
 ### AI assistants (MCP)
 
 `daylet mcp` lets an AI assistant read your events, what they still need and your free time over MCP
-(stdio); it cannot change anything. Claude Code: `claude mcp add --scope user daylet -- daylet mcp`.
+(stdio); it cannot change anything. (`daylet mcp --spex` is for Spex, which enters what you confirm there.) Claude Code: `claude mcp add --scope user daylet -- daylet mcp`.
 
 ## Build
 
