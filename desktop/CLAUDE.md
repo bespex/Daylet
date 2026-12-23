@@ -42,6 +42,8 @@ Tasqlet, `src-tauri/src/ai.rs`): Fragen und Zeilen in `../crates/daylet-view/src
 Socket an das laufende Daylet (es wird sonst gestartet). Noch nicht gelesene Tage lädt es nach (`{"loading": true}`).
 Mit `--spex` kommt dazu, was der Mensch in Spex bestätigt hat (`../crates/daylet-view/src/order.rs`): Termin eintragen,
 verschieben, löschen (immer nur der eine Tag einer Serie), Vorbereitung ergänzen. Geschrieben wird mit denselben Befehlen wie vom Blatt.
+Die Brille (`src-tauri/src/spex.rs`, `src/lib/ui/SpexButton.svelte`) öffnet Spex mit dem Tag oder Termin; sie ist nur da, wenn
+dort eine KI eingerichtet ist.
 
 ## Regeln
 

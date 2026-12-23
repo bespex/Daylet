@@ -367,3 +367,13 @@ export function openPlace(place: string): Promise<void> {
 export function placeIsLink(place: string): boolean {
   return /https?:\/\//.test(place);
 }
+
+/** Spex, the AI of the Spexlets, is set up. The preview pretends it is. */
+export function spexReady(): Promise<boolean> {
+  return inTauri ? call<boolean>("spex_ready") : Promise.resolve(true);
+}
+
+/** Open Spex on an event (its id as in `daylet mcp`) or a day. */
+export function spexAbout(kind: "event" | "day", id: string, title: string): Promise<void> {
+  return inTauri ? call("spex_about", { kind, id, title }) : Promise.resolve();
+}

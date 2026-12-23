@@ -19,6 +19,7 @@ mod popover;
 mod providers;
 mod reminders;
 mod settings;
+mod spex;
 mod sync;
 mod tray;
 mod view;
@@ -176,6 +177,8 @@ pub fn run() {
             settings::notify_test,
             settings::autostart,
             settings::set_autostart,
+            spex::spex_ready,
+            spex::spex_about,
             account::reach,
             account::calendars,
             account::choose_calendar,

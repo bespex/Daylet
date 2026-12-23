@@ -88,6 +88,7 @@
   import PlaceBar from "./PlaceBar.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
   import PrepRow from "./PrepRow.svelte";
+  import SpexButton from "./SpexButton.svelte";
   import TimeField from "./TimeField.svelte";
 
   let {
@@ -747,6 +748,15 @@
     <button class="x" aria-label="Schließen" title="Schließen (Esc)" onclick={close}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
     </button>
+    {#if ref && loaded && step === "view"}
+      <div class="glasses">
+        <SpexButton
+          kind="event"
+          id={`${ref.date}|${start ?? "-"}|${ref.uid}`}
+          title={`${content.title}, ${dayAndMonth(ref.date, today)}${start ? `, ${start}` : ""}`}
+        />
+      </div>
+    {/if}
     {#if picking}
       {@const which = picking}
       <div
@@ -1167,6 +1177,11 @@
     border-radius: 50%;
     background: none;
     cursor: pointer;
+  }
+  .glasses {
+    position: absolute;
+    top: 11px;
+    right: 44px;
   }
   .x:hover {
     background: var(--sx-hover);

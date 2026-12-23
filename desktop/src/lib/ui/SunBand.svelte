@@ -4,8 +4,9 @@
   // line: the sentence on the left, the open shadow short on the right. The date stands in the head.
   // In the week view only the week stays. The mouse wheel anywhere on the band turns the week.
   import type { AbsenceSpan, Day } from "../types";
-  import { phrase, shadowCount, shadowShort } from "../words";
+  import { dayAndMonth, phrase, shadowCount, shadowShort } from "../words";
   import AbsenceCard from "./AbsenceCard.svelte";
+  import SpexButton from "./SpexButton.svelte";
   import TrainIcon from "./TrainIcon.svelte";
   import SunBar from "./SunBar.svelte";
   import WeekStrip from "./WeekStrip.svelte";
@@ -98,6 +99,9 @@
         {#if day.open > 0}
           <span class="open" title={shadowCount(day.open)}><i class="dot"></i>{shadowShort(day.open)}</span>
         {/if}
+        {#if !unread}
+          <span class="glasses"><SpexButton kind="day" id={day.date} title={dayAndMonth(day.date, day.today)} /></span>
+        {/if}
       </div>
       {#if placing === day.date}
         <div class="cards">
@@ -160,6 +164,10 @@
   .mark.said {
     border-color: var(--dl-free);
     color: var(--sx-ink);
+  }
+  /* As high as the line without it. */
+  .glasses {
+    margin: -8px -8px -8px 0;
   }
   .cards {
     display: flex;

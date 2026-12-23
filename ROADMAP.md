@@ -163,3 +163,4 @@ Status: erledigt
 
 Ergebnis: `daylet mcp` gibt einem KI-Assistenten Termine, Vorbereitungen und freie Zeit zum Lesen; ändern kann er nichts.
 Spex trägt über `daylet mcp --spex` ein, was der Mensch dort bestätigt hat.
+Die Brille unter dem Sonnenband und auf dem Terminblatt öffnet Spex mit diesem Tag oder Termin.
