@@ -2,7 +2,19 @@
 // only says what kind of thing it is (app-beschreibung.md §2). German for now; English comes with
 // the i18n of the settings.
 
-import type { Connection, Day, EventTime, Hint, Lead, Phrase, Problem, Reason, SyncStatus } from "./types";
+import type {
+  FitKind,
+  PartOfDay,
+  Connection,
+  Day,
+  EventTime,
+  Hint,
+  Lead,
+  Phrase,
+  Problem,
+  Reason,
+  SyncStatus,
+} from "./types";
 
 const WEEKDAYS = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
 const WEEKDAYS_LONG = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -267,8 +279,9 @@ export function problem(p: Problem): string {
 
 /** The account's state in *Verbindungen*. */
 export function connectionState(c: Connection): string {
-  if (c.reading) return "Termine werden geladen …";
   const read = c.readOn && c.readAt ? `${shortDate(c.readOn)} um ${c.readAt} Uhr` : "";
+  if (c.reading)
+    return c.saved ? `Du siehst den Stand von ${read}. Daylet aktualisiert ihn gerade …` : "Termine werden geladen …";
   if (c.readingContacts)
     return `Termine geladen ${read}. Kontakte und Geburtstage werden noch geladen, das kann beim ersten Mal dauern …`;
   if (c.problem) return problem(c.problem) + (read ? ` Du siehst den Stand von ${read}.` : "");
@@ -295,12 +308,15 @@ export function listed(names: string[]): string {
   return quoted.length < 2 ? quoted.join("") : `${quoted.slice(0, -1).join(", ")} und ${quoted.at(-1)}`;
 }
 
-/** The same in the status bar. */
-export function connectionShort(c: Connection | null): string {
+/** The same in the status bar; a state of another day than `today` names it. */
+export function connectionShort(c: Connection | null, today?: string): string {
   if (!c) return "";
   if (!c.address) return "Beispieldaten · Kalender verbinden";
   const name = c.provider ?? "CalDAV";
-  if (c.problem) return c.readAt ? `${name} · Stand ${c.readAt} Uhr` : `${name} · nicht geladen`;
+  const day = c.readOn && today && c.readOn !== today ? `${shortDate(c.readOn)}, ` : "";
+  const state = `${name} · Stand ${day}${c.readAt} Uhr`;
+  if (c.saved && c.reading) return `${state}, wird aktualisiert …`;
+  if (c.problem) return c.readAt ? state : `${name} · nicht geladen`;
   if (!c.readAt) return `${name} · lädt …`;
   return c.missed.length ? `${name} · nicht alles aktuell` : `${name} · aktuell`;
 }
@@ -429,4 +445,65 @@ export function placeSource(contact: string | null): string {
 /** "am Vorabend", "am Tag", "nie" */
 export function noticeDay(on: string): string {
   return on === "eve" ? "am Vorabend" : on === "day" ? "am Tag" : "nie";
+}
+
+/** The ISO week a date lies in. */
+export function weekNumber(date: string): number {
+  const [y, m, d] = date.split("-").map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d));
+  t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7));
+  return Math.ceil(((t.getTime() - Date.UTC(t.getUTCFullYear(), 0, 1)) / 86_400_000 + 1) / 7);
+}
+
+/** The parts of the day at zoom level T (as Words.kt and Model.kt); `from`, `to` in minutes. */
+export const PHASES: Record<PartOfDay, { label: string; range: string; from: number; to: number }> = {
+  morning: { label: "Morgens", range: "04–12", from: 240, to: 720 },
+  afternoon: { label: "Nachmittags", range: "12–18", from: 720, to: 1080 },
+  evening: { label: "Abends", range: "18–04", from: 1080, to: 1680 },
+};
+
+/** The part of the day at a minute since midnight. */
+export function phaseAt(minutes: number): PartOfDay {
+  if (minutes >= 240 && minutes < 720) return "morning";
+  return minutes >= 720 && minutes < 1080 ? "afternoon" : "evening";
+}
+
+/** The line under the three cards. */
+export function phaseMood(phase: PartOfDay, count: number): string {
+  if (count === 0)
+    return { morning: "Ruhige Morgensonne", afternoon: "Goldener Nachmittag", evening: "Stiller Mondabend" }[phase];
+  const mood = { morning: "Morgensonne", afternoon: "Abendsonne", evening: "Nacht & Mond" }[phase];
+  return `${mood} · ${count === 1 ? "1 Termin" : `${count} Termine`}`;
+}
+
+/** A part of the day with nothing in it. */
+export function phaseCalm(phase: PartOfDay): [string, string] {
+  return {
+    morning: ["Offene Morgensonne", "Kein Termin am Morgen — Zeit für einen ruhigen Start."],
+    afternoon: [
+      "Goldener Nachmittag",
+      "Zwischen 12 und 18 Uhr steht nichts im Kalender. Viel Licht und Raum für Spontanes.",
+    ],
+    evening: ["Stille Nacht & Mond", "Keine Termine am Abend — der Tag darf ruhig ausklingen."],
+  }[phase] as [string, string];
+}
+
+/** A free stretch of a part of the day; `last`: after its last appointment. */
+export function phaseFree(phase: PartOfDay, from: number, until: number, last: boolean): [string, string] {
+  const word = { morning: "freie Morgensonne", afternoon: "freie Abendsonne", evening: "ruhiger Abend" }[phase];
+  const at = (m: number) => clockOf(m % 1440);
+  return [last ? `Ab ${at(from)} Uhr` : `${at(from)}–${at(until)}`, `${length(until - from)} ${word}`];
+}
+
+/** What the planner can look for: the windows of the day, as on the phone. */
+export const FITS: Record<FitKind, string> = {
+  morning: "Morgen",
+  afternoon: "Nachmittag",
+  evening: "Abend",
+  wholeDay: "Ganzer Tag",
+};
+
+/** "12 Tage passen": how many days ahead are what was looked for. */
+export function hits(count: number): string {
+  return count === 0 ? "Kein Tag passt" : count === 1 ? "1 Tag passt" : `${count} Tage passen`;
 }

@@ -48,7 +48,7 @@ export type SheetEntry =
   | {
       kind: "event";
       uid: string;
-      /** The day it begins, if that is an earlier one. */
+      /** The day it begins; missing: this one. */
       date?: string;
       title: string;
       slot: Slot;
@@ -67,6 +67,30 @@ export type SheetEntry =
   | { kind: "free"; from: string; until: string }
   | { kind: "now"; time: string };
 
+/** A part of the day with its free stretches (minutes since midnight). */
+export interface PhaseFree {
+  kind: PartOfDay;
+  /** Nothing stands in it and nothing reaches into it. */
+  calm: boolean;
+  /** `before` is the index in `agenda`, null after the last appointment. */
+  gaps: { before: number | null; from: number; until: number }[];
+}
+
+/** A day with its sun, its appointments and its free stretches. */
+export type WeekDay = Day["week"][number];
+
+/** A part of the day to look for: *Wann passt es?* */
+export type FitKind = "morning" | "afternoon" | "evening" | "wholeDay";
+
+/** Whole weeks at once, for the planner (daylet_view::OutlookDto). */
+export interface Outlook {
+  weeks: WeekDay[][];
+  /** Titles that occur so often that they are nothing special. */
+  routine: string[];
+  /** `suggest`: where *Termin hier* lays a new appointment. */
+  windows: { kind: FitKind; from: string; until: string; suggest: string }[];
+}
+
 export interface Day {
   /** Where the events come from. */
   source: "example" | "phone" | "server";
@@ -84,6 +108,8 @@ export interface Day {
     agenda: string[];
     /** The day in the week list: appointments, free stretches, today the line for now. */
     entries: SheetEntry[];
+    /** Which windows of the day are still free, for the outlook. */
+    fits?: Record<FitKind, boolean>;
   }[];
   agenda: {
     uid?: string;
@@ -98,7 +124,11 @@ export interface Day {
     place?: string;
     later?: { date: string; time: string } | null;
     past: boolean;
+    /** Where it stands in the zoomed-in day. */
+    phase?: PartOfDay;
   }[];
+  /** Morning, afternoon and evening with their free stretches. */
+  phases?: PhaseFree[];
   due: {
     id: string;
     uid?: string;
@@ -190,6 +220,8 @@ export interface Connection {
   /** The last successful read. */
   readOn: string | null;
   readAt: string | null;
+  /** What is shown was read by the last run; the server has not answered yet. */
+  saved: boolean;
   problem: Problem | null;
   /** Calendars and address books that did not answer at the last read: they show what they held. */
   missed: string[];

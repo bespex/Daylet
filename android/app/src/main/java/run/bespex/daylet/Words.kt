@@ -1,0 +1,301 @@
+package run.bespex.daylet
+
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+// How Daylet says things: the sentence under the sun bar, the hints under *Voraus*, dates. The core
+// only says what kind of thing it is (app-beschreibung.md §2); this is the twin of the desktop's
+// `desktop/src/lib/words.ts`. German for now; English comes with i18n.
+
+object Dates {
+    fun parse(date: String): LocalDate = LocalDate.parse(date)
+
+    fun shift(date: String, days: Long): String = parse(date).plusDays(days).toString()
+
+    /** Saturday or Sunday. */
+    fun weekend(date: String): Boolean = parse(date).dayOfWeek.value >= 6
+}
+
+object Words {
+    private val WEEKDAYS = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
+    private val MONTH = DateTimeFormatter.ofPattern("MMMM", Locale.GERMAN)
+    private val WEEKDAY = DateTimeFormatter.ofPattern("EEEE", Locale.GERMAN)
+    private val MONTHS = listOf("Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez")
+
+    /** "Mo", "Di", … */
+    fun weekday(date: String): String = WEEKDAYS[Dates.parse(date).dayOfWeek.value - 1]
+
+    /** The weekday where the weekend is marked: "Mo" … "Fr", "SA", "SO". */
+    fun weekdayMarked(date: String): String = weekday(date).let { if (Dates.weekend(date)) it.uppercase() else it }
+
+    /** "17" */
+    fun dayOfMonth(date: String): String = Dates.parse(date).dayOfMonth.toString()
+
+    /** "Do, 17.12." */
+    fun shortDate(date: String): String {
+        val d = Dates.parse(date)
+        return "${weekday(date)}, ${d.dayOfMonth}.${d.monthValue}."
+    }
+
+    /** "Montag", "Dienstag", … */
+    fun weekdayLong(date: String): String = Dates.parse(date).format(WEEKDAY)
+
+    /** Behind the weekday in the head: "18. Dez"; another year is added ("5. Jan 2027"). */
+    fun headDate(date: String, today: String): String {
+        val d = Dates.parse(date)
+        val year = if (d.year != Dates.parse(today).year) " ${d.year}" else ""
+        return "${d.dayOfMonth}. ${MONTHS[d.monthValue - 1]}$year"
+    }
+
+    /** "Heute", "Morgen" or "Do 17." – the target of ↑ and of a resolution. */
+    fun dayName(date: String, today: String): String = when (date) {
+        today -> "Heute"
+        Dates.shift(today, 1) -> "Morgen"
+        else -> "${weekday(date)} ${dayOfMonth(date)}."
+    }
+
+    /** "16" for 16:00, "15:30" otherwise. */
+    fun clock(hhmm: String): String {
+        val (h, m) = hhmm.split(":")
+        return if (m == "00") h.toInt().toString() else "${h.toInt()}:$m"
+    }
+
+    /** The sentence under the bar. */
+    fun phrase(p: Phrase, today: Boolean): String = when (p) {
+        Phrase.WholeDay -> "Ganzer Tag frei"
+        Phrase.MostlyFree -> "Fast ganzer Tag frei"
+        is Phrase.FreeFrom -> when (p.part) {
+            "afternoon" -> "Freier Nachmittag ab ${clock(p.from)} Uhr"
+            "evening" -> "Freier Abend ab ${clock(p.from)} Uhr"
+            else -> "Ab ${clock(p.from)} Uhr alles frei"
+        }
+        // "Vormittag" only when it is one: free until early afternoon at most
+        is Phrase.FreeUntil ->
+            if (p.part == "morning" && p.until <= "13:00") "Vormittag frei bis ${clock(p.until)} Uhr"
+            else "Frei bis ${clock(p.until)} Uhr"
+        is Phrase.FreeBetween -> "Frei von ${clock(p.from)} bis ${clock(p.until)} Uhr"
+        Phrase.Busy -> if (today) "Kaum Luft heute" else "Kaum Luft"
+        Phrase.DayOver -> ""
+    }
+
+    /** "noch 2 Schatten offen" */
+    fun shadowCount(open: Int): String = if (open == 0) "schattenfrei" else "noch $open Schatten offen"
+
+    /**
+     * A free stretch in the week list: "den ganzen Tag frei", "frei bis 11" from the frame's start, "frei ab 15:30" to
+     * its end, else "frei 12:40–14:30".
+     */
+    fun free(from: String, until: String, frameStart: Int, frameEnd: Int): String {
+        fun minutes(hhmm: String) = hhmm.split(":").let { it[0].toInt() * 60 + it[1].toInt() }
+        return when {
+            minutes(from) <= frameStart && minutes(until) >= frameEnd -> "den ganzen Tag frei"
+            minutes(from) <= frameStart -> "frei bis ${clock(until)}"
+            minutes(until) >= frameEnd -> "frei ab ${clock(from)}"
+            else -> "frei ${clock(from)}–${clock(until)}"
+        }
+    }
+
+    /** "14.–20. Dez", over a month's end "28. Dez – 3. Jan". */
+    fun weekRange(first: String, last: String): String {
+        val a = Dates.parse(first)
+        val b = Dates.parse(last)
+        return if (a.monthValue == b.monthValue) "${a.dayOfMonth}.–${b.dayOfMonth}. ${MONTHS[b.monthValue - 1]}"
+        else "${a.dayOfMonth}. ${MONTHS[a.monthValue - 1]} – ${b.dayOfMonth}. ${MONTHS[b.monthValue - 1]}"
+    }
+
+    /** The short form beside the sentence under the bar: "3 offen", "schattenfrei". */
+    fun shadowShort(open: Int): String = if (open == 0) "schattenfrei" else "$open offen"
+
+    fun lead(lead: Lead): String = when (lead) {
+        Lead.SameDay -> "am Tag"
+        Lead.DayBefore -> "am Vortag"
+        Lead.ThreeDays -> "ab 3 Tagen vorher"
+        Lead.OneWeek -> "ab 1 Woche vorher"
+    }
+
+    /** The small note behind a preparation under *Voraus*; empty for none. */
+    fun hint(h: Hint, viewed: String, today: String): String = when (h) {
+        Hint.None -> ""
+        is Hint.Intended -> "für ${dayName(h.date, today)}"
+        Hint.DueOnDay -> if (viewed == today) "heute dran" else "an diesem Tag dran"
+        Hint.Possible -> "jetzt möglich"
+        is Hint.ByLead -> lead(h.lead)
+    }
+
+    /** Why Daylet suggests something: „erkannt über Kontakte“. */
+    fun reason(r: Reason): String = when (r) {
+        Reason.Contacts -> "erkannt über Kontakte"
+        is Reason.Calendar -> "erkannt über den Kalender"
+        is Reason.Keyword -> "erkannt am Wort „${r.word}“"
+    }
+
+    /** "15 Minuten vorher", "zum Beginn", "keine": a reminder before an appointment. */
+    fun before(minutes: Int?): String = when {
+        minutes == null -> "keine"
+        minutes == 0 -> "zum Beginn"
+        minutes % 1440 == 0 -> if (minutes == 1440) "1 Tag vorher" else "${minutes / 1440} Tage vorher"
+        minutes % 60 == 0 -> if (minutes == 60) "1 Stunde vorher" else "${minutes / 60} Stunden vorher"
+        else -> "$minutes Minuten vorher"
+    }
+
+    /** A reminder before an all-day event, counted from its midnight: "am Vorabend, 18:00". */
+    fun beforeDay(minutes: Int): String {
+        val days = Math.floorDiv(minutes + 1439, 1440)
+        val clock = Math.floorMod(-minutes, 1440).let { "%02d:%02d".format(Locale.ROOT, it / 60, it % 60) }
+        return when {
+            days <= 0 -> "am Tag, $clock"
+            days == 1 -> "am Vortag, $clock"
+            days == 7 -> "1 Woche vorher, $clock"
+            else -> "$days Tage vorher, $clock"
+        }
+    }
+
+    /** "Freitag, 18. Dezember"; another year is added. */
+    fun longDay(date: String, today: String): String {
+        val d = Dates.parse(date)
+        val year = if (d.year != Dates.parse(today).year) " ${d.year}" else ""
+        return "${weekdayLong(date)}, ${d.dayOfMonth}. ${d.format(MONTH)}$year"
+    }
+
+    /** Beside "Heute" the whole date, beside "Mittwoch" the rest of it: "23. Dezember". */
+    fun whichDay(date: String, today: String): String =
+        longDay(date, today).let { if (spokenDay(date, today) == weekdayLong(date)) it.substringAfter(", ") else it }
+
+    /** "Januar 2027" */
+    fun month(date: String): String = Dates.parse(date).let { "${it.format(MONTH)} ${it.year}" }
+
+    /** "Jan", "Feb", … */
+    fun monthShort(month: Int): String = MONTHS[month - 1]
+
+    /** "Januar", "Februar", … */
+    fun monthLong(date: String): String = Dates.parse(date).format(MONTH)
+
+    /** "Heute", "Morgen" or the weekday: how one would say it. */
+    fun spokenDay(date: String, today: String): String = when (date) {
+        today -> "Heute"
+        Dates.shift(today, 1) -> "Morgen"
+        else -> weekdayLong(date)
+    }
+
+    /** "Sa 19. Dez" */
+    fun dayAndMonth(date: String, today: String): String = "${weekday(date)} ${headDate(date, today)}"
+
+    /** How many of the calendars count. */
+    fun calendars(chosen: Int, all: Int): String = when {
+        all == 0 -> "Keine Kalender gefunden"
+        chosen < all -> "$chosen von $all Kalendern zählen"
+        all == 1 -> "1 Kalender zählt"
+        all == 2 -> "Beide Kalender zählen"
+        else -> "Alle $all Kalender zählen"
+    }
+
+    /** Why Daylet offers a place: whose address it is, or that it was there before. */
+    fun placeSource(o: PlaceOffer): String = o.contact?.let { "$it, aus dem Adressbuch" } ?: "wie schon einmal"
+
+    /** Minutes since midnight as "14:30". */
+    fun clockOf(minutes: Int): String = "%02d:%02d".format(Locale.ROOT, minutes / 60, minutes % 60)
+
+    /** "Heute, 14:30 – 15:30", "Morgen, ganztägig", "Freitag, 22:00 – Sa 19. Dez, 07:00" */
+    fun when_(t: EventTime, today: String): String {
+        val day = spokenDay(t.first, today)
+        val last = dayAndMonth(t.last, today)
+        return when {
+            t.allDay -> if (t.last == t.first) "$day, ganztägig" else "$day bis $last"
+            t.first != t.last -> "$day, ${t.from} – $last, ${t.until}"
+            t.from == t.until -> "$day, ${t.from}"
+            else -> "$day, ${t.from} – ${t.until}"
+        }
+    }
+
+    /** Below the bar an event is placed on: whether it fits there. */
+    fun fit(t: EventTime, clashes: List<String>, now: LocalDateTime): String = when {
+        t.last < now.toLocalDate().toString() -> "Dieser Tag ist schon vorbei."
+        t.allDay -> ""
+        Dates.parse(t.last).atTime(LocalTime.parse(t.until)) <= now -> "Diese Zeit ist schon vorbei."
+        clashes.isNotEmpty() -> "Überschneidet sich mit: ${clashes.joinToString(", ")}"
+        else -> "Passt, da ist frei."
+    }
+
+    /** "wöchentlich": the repetition of a new event, by its `RRULE`. */
+    fun rule(rule: String?): String = when (rule) {
+        "FREQ=DAILY" -> "täglich"
+        "FREQ=WEEKLY" -> "wöchentlich"
+        "FREQ=MONTHLY" -> "monatlich"
+        "FREQ=YEARLY" -> "jährlich"
+        else -> "wiederholt sich nie"
+    }
+
+    /** "jeden Freitag": a series, as the core names it. */
+    fun repeats(kind: String, date: String): String = when (kind) {
+        "daily" -> "jeden Tag"
+        "weekly" -> "jeden ${weekdayLong(date)}"
+        "monthly" -> "jeden Monat"
+        "yearly" -> "jedes Jahr"
+        else -> "wiederholt sich"
+    }
+
+    /** "Alle Freitage": the whole series as a choice. */
+    fun wholeSeries(kind: String, date: String): String = when (kind) {
+        "daily" -> "Alle Tage"
+        "weekly" -> "Alle ${weekdayLong(date)}e"
+        else -> "Alle Termine der Serie"
+    }
+
+    /** "45 Min", "1 Std", "1 Std 30 Min" */
+    fun length(minutes: Long): String = listOfNotNull(
+        (minutes / 60).takeIf { it > 0 }?.let { "$it Std" },
+        (minutes % 60).takeIf { it > 0 || minutes == 0L }?.let { "$it Min" },
+    ).joinToString(" ")
+
+    /** "am Vorabend", "am Tag", "nie" */
+    fun noticeDay(on: String): String = when (on) {
+        "eve" -> "am Vorabend"
+        "day" -> "am Tag"
+        else -> "nie"
+    }
+
+    /**
+     * The line under the title of a reminder: "10:00–11:00 · Marktplatz 1", "Sa, 19.12.". Never "morgen": the
+     * message may still stand there the day after.
+     */
+    fun noticeText(m: NoticeMessage, today: String): String = listOfNotNull(
+        if (m.date != today) shortDate(m.date) else if (m.slot == null) "Heute" else null,
+        m.slot?.let { if (it.start == it.end) it.start else "${it.start}–${it.end}" },
+        m.place.lineSequence().first().trim().ifEmpty { null },
+    ).joinToString(" · ")
+
+    /** On a lock screen that hides contents. */
+    fun noticePublic(m: NoticeMessage): String = when {
+        m.birthday -> "Geburtstag"
+        m.slot != null -> "Termin um ${m.slot.start}"
+        else -> "Ganztägiger Termin"
+    }
+
+    /** Under an appointment of the day: "bis 15:30 · Marktplatz 1"; a birthday says it in its title. */
+    fun below(a: AgendaEntry, today: String): String = listOfNotNull(
+        when {
+            a.calendar == null && a.slot == null -> null
+            a.slot == null -> "ganztägig" + (a.later?.let { " bis ${dayAndMonth(it.date, today)}" } ?: "")
+            a.later != null -> "bis ${dayAndMonth(a.later.date, today)}, ${a.later.time}"
+            a.slot.start == a.slot.end -> null
+            else -> "bis ${a.slot.end}"
+        },
+        a.place.lineSequence().first().trim().ifEmpty { null },
+        if (a.paused) "pausiert, du hast frei" else null,
+    ).joinToString(" · ")
+
+    /** The days of an entry: "Mo 21. Dez – So 3. Jan", or the one day. */
+    fun spanDays(s: AbsenceSpan, today: String): String =
+        if (s.until == s.date) dayAndMonth(s.date, today) else "${dayAndMonth(s.date, today)} – ${dayAndMonth(s.until, today)}"
+
+    /** What was said about an entry. */
+    fun absence(free: Boolean, away: Boolean): String = when {
+        free && away -> "frei und weg"
+        free -> "frei"
+        away -> "weg"
+        else -> "weder frei noch weg"
+    }
+}

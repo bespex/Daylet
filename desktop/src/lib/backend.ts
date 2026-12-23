@@ -16,6 +16,7 @@ import type {
   EventTime,
   NotifySettings,
   Offer,
+  Outlook,
   PlaceOffers,
   Room,
   Target,
@@ -40,6 +41,23 @@ export function getDay(date?: string): Promise<Day> {
 /** The days of the month a date lies in, with their free time. */
 export function getMonth(date: string): Promise<DayChoice[]> {
   return inTauri ? call<DayChoice[]>("month", { date }) : Promise.resolve(mock.month(date));
+}
+
+/** Whole weeks from the one `start` lies in, for the planner. */
+export function getOutlook(start: string, weeks: number): Promise<Outlook> {
+  return inTauri ? call<Outlook>("outlook", { start, weeks }) : Promise.resolve(mock.outlook(start, weeks));
+}
+
+/** Open the planner window on a day, or bring it to the front. */
+export function openPlanner(date: string | null): Promise<void> {
+  return inTauri ? call("open_planner", { date }) : Promise.resolve(mock.openPlanner(date));
+}
+
+/** Called in the planner when it is asked for again, on another day. */
+export async function onPlannerDay(fn: (date: string) => void): Promise<void> {
+  if (!inTauri) return;
+  const { listen } = await import("@tauri-apps/api/event");
+  await listen<string>("planner-day", (e) => fn(e.payload));
 }
 
 /** Tick or untick a preparation. */

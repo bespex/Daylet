@@ -1,5 +1,6 @@
 import { mount } from "svelte";
 import App from "./App.svelte";
+import Planner from "./Planner.svelte";
 import "./app.css";
 import { apply, normalize } from "@bespex/themes";
 
@@ -10,4 +11,5 @@ if (!target) throw new Error("missing #app element");
 // dark system. No picker yet (Einstellungen is a placeholder).
 apply(normalize({ theme: "auto" }));
 
-mount(App, { target });
+// one page for both windows: the planner is opened with `#planner` (src-tauri/src/planner.rs)
+mount(/^#planner(\/|$)/.test(location.hash) ? Planner : App, { target });

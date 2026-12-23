@@ -3,7 +3,7 @@
   "productName": "Daylet",
   "mainBinaryName": "daylet",
   "version": "0.3.0",
-  "identifier": "eu.spex.daylet",
+  "identifier": "run.bespex.daylet",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1440",

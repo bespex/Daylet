@@ -1,6 +1,6 @@
 # TODO
 
-<!-- Nächste Kennungen: T41, I10. -->
+<!-- Nächste Kennungen: T46, I10. -->
 
 ## Offene Punkte
 <!-- Fragestellungen, offene Entscheidungen, notwendige Abklärungen -->
@@ -51,6 +51,25 @@
   - [ ] Tipp auf einen Tag zeigt seine Termine, mit *Tag öffnen* und *Termin hier*.
   - [ ] Umschalten auf einen kompakten Monat: Punkte je Termin, darunter der gewählte Tag.
   - Siehe: app-beschreibung.md#android (zu klären: ob das Datum oben dann auch dorthin führt)
+- [ ] T41 Kern: Ausblick und Tageszeiten rechnen
+  - Warum: Android rechnet beides in Kotlin; der Desktop braucht dasselbe.
+  - Fertig, wenn: `outlook()` die Wochen mit freien Fenstern und Besonderem liefert, der Tag seine Tageszeiten kennt,
+    Tests im Kern laufen und Android dieselben Felder benutzt.
+  - Stand (2026-12-22): gebaut, im Emulator angesehen. Freie Tage (Urlaub) zählen bei „Wann passt es?“ mit.
+  - Siehe: .scratch/desktop-plan/plan.md §2
+- [ ] T42 Desktop: Zoomstufen W und M im Popover
+  - Stand (2026-12-22): gebaut, in der Browser-Vorschau geprüft, nicht in der App mit echten Daten.
+  - Siehe: .scratch/desktop-plan/plan.md §4
+- [ ] T43 Desktop: Stufe T mit Tageszeiten und Farbstimmungen (hell und dunkel)
+  - Stand (2026-12-22): wie T42.
+  - Siehe: .scratch/desktop-plan/plan.md §4
+- [ ] T44 Desktop: Planer-Fenster mit Horizont, Zeitachse 1/3/7 Tage, gewähltem Tag und Filtern
+  - Stand (2026-12-22): gebaut, in der App unter X11 gegen Radicale geprüft; Wayland nicht.
+  - Siehe: .scratch/desktop-plan/plan.md §3, §5
+- [ ] T45 Desktop: Planer bedienen (Hover-Kärtchen, Ziehen zum Verschieben, Tastatur, rechte Maustaste)
+  - Stand (2026-12-22): wie T44; ein gezogener Termin steht im Server, Rückgängig auch.
+  - Siehe: .scratch/desktop-plan/plan.md §5
+
 ## Ideen
 <!-- Entwürfe. Nicht ohne ausdrückliche Freigabe umsetzen. -->
 - I2 Termin aus einer Frei-Zeile anlegen

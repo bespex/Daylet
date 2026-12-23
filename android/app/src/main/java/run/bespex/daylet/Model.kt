@@ -1,0 +1,969 @@
+package run.bespex.daylet
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import android.app.Application
+import android.util.Log
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import run.bespex.daylet.core.changeDraft
+import run.bespex.daylet.core.suggestPlaces
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import java.time.LocalDate
+
+// What the core hands over for one day: the JSON of `crates/daylet-view` (DayDto), the same the
+// desktop's webview reads (`desktop/src/lib/types.ts`). Dates are YYYY-MM-DD, times HH:MM, sun
+// times minutes since midnight.
+
+@Serializable
+data class Slot(val start: String, val end: String)
+
+@Serializable
+enum class Lead {
+    @SerialName("sameDay") SameDay,
+    @SerialName("dayBefore") DayBefore,
+    @SerialName("threeDays") ThreeDays,
+    @SerialName("oneWeek") OneWeek,
+}
+
+@Serializable
+sealed interface Hint {
+    @Serializable @SerialName("none") data object None : Hint
+    @Serializable @SerialName("intended") data class Intended(val date: String) : Hint
+    @Serializable @SerialName("dueOnDay") data object DueOnDay : Hint
+    @Serializable @SerialName("possible") data object Possible : Hint
+    @Serializable @SerialName("lead") data class ByLead(val lead: Lead) : Hint
+}
+
+@Serializable
+sealed interface Phrase {
+    @Serializable @SerialName("wholeDay") data object WholeDay : Phrase
+    @Serializable @SerialName("mostlyFree") data object MostlyFree : Phrase
+    @Serializable @SerialName("freeFrom") data class FreeFrom(val from: String, val part: String) : Phrase
+    @Serializable @SerialName("freeUntil") data class FreeUntil(val until: String, val part: String) : Phrase
+    @Serializable @SerialName("freeBetween")
+    data class FreeBetween(val from: String, val until: String, val part: String) : Phrase
+    @Serializable @SerialName("busy") data object Busy : Phrase
+    @Serializable @SerialName("dayOver") data object DayOver : Phrase
+}
+
+@Serializable
+data class Sun(
+    val frameStart: Int,
+    val frameEnd: Int,
+    val busy: List<List<Int>>,
+    val freePercent: Int,
+    val phrase: Phrase,
+)
+
+@Serializable
+data class WeekDay(
+    val date: String,
+    val sun: Sun,
+    val open: Int,
+    val agenda: List<String>,
+    /** A day off; the bracket under such days begins and ends here. */
+    val free: Boolean = false,
+    val freeBegins: Boolean = false,
+    val freeEnds: Boolean = false,
+    /** The day in the week list: appointments, free stretches, today the line for now. */
+    val entries: List<SheetEntry> = emptyList(),
+    /** Which windows of the day are still free, for the outlook. */
+    val fits: Fits = Fits(),
+)
+
+@Serializable
+data class Fits(
+    val morning: Boolean = false,
+    val afternoon: Boolean = false,
+    val evening: Boolean = false,
+    val wholeDay: Boolean = false,
+)
+
+/** A part of the day with its free stretches, as the core counts them. */
+@Serializable
+data class PhaseFree(val kind: String, val calm: Boolean, val gaps: List<Gap>)
+
+/** Minutes since midnight; [before] is the index in the agenda, `null` after the last appointment. */
+@Serializable
+data class Gap(val before: Int? = null, val from: Int, val until: Int)
+
+/** Several weeks for the outlook, and the titles that are nothing special among them. */
+@Serializable
+data class OutlookData(
+    val weeks: List<List<WeekDay>> = emptyList(),
+    val routine: Set<String> = emptySet(),
+    val windows: List<OutlookWindow> = emptyList(),
+)
+
+/** The span of a time filter, as the core has it. */
+@Serializable
+data class OutlookWindow(val kind: String, val from: String, val until: String, val suggest: String)
+
+@Serializable
+sealed interface SheetEntry {
+    @Serializable @SerialName("event")
+    data class Event(
+        val uid: String,
+        val title: String,
+        val slot: Slot? = null,
+        /** `#rrggbb` of its calendar, if known. */
+        val color: String? = null,
+        val birthday: Boolean = false,
+        val open: Int = 0,
+        val past: Boolean = false,
+        /** Its calendar rests because the user is free. */
+        val paused: Boolean = false,
+    ) : SheetEntry
+
+    @Serializable @SerialName("free") data class Free(val from: String, val until: String) : SheetEntry
+    @Serializable @SerialName("now") data class Now(val time: String) : SheetEntry
+}
+
+@Serializable
+data class AgendaEntry(
+    val uid: String = "",
+    /** The day it begins and its times there: they name the occurrence. */
+    val date: String,
+    val own: Slot? = null,
+    val calendar: String? = null,
+    val title: String,
+    /** The part of it on this day. */
+    val slot: Slot? = null,
+    val place: String = "",
+    val later: Later? = null,
+    val past: Boolean,
+    /** Its calendar rests because the user is free. */
+    val paused: Boolean = false,
+    /** `morning`, `afternoon` or `evening`: where it stands in the zoomed-in day. */
+    val phase: String = "morning",
+)
+
+/** An entry the user can place: are they free, are they away (`SpanDto`)? [until] is its last day. */
+@Serializable
+data class AbsenceSpan(
+    val uid: String,
+    val date: String,
+    val until: String,
+    val title: String,
+    val answered: Boolean,
+    val free: Boolean,
+    val away: Boolean,
+)
+
+/** When an event ends that runs into a later day. */
+@Serializable
+data class Later(val date: String, val time: String)
+
+@Serializable
+data class DueEntry(
+    val id: String,
+    /** UID of its event. */
+    val uid: String = "",
+    val title: String,
+    val done: Boolean,
+    val event: String,
+    val eventDate: String,
+    val intended: Boolean,
+)
+
+@Serializable
+data class AheadPrep(val id: String, val title: String, val done: Boolean, val hint: Hint)
+
+@Serializable
+data class AheadGroup(
+    val uid: String,
+    val calendar: String? = null,
+    /** Ask in passing whether to remember this event as a type. */
+    val learn: Boolean,
+    /** The user is away then. */
+    val away: Boolean = false,
+    val title: String,
+    val date: String,
+    val slot: Slot? = null,
+    val open: Int,
+    val preparations: List<AheadPrep>,
+)
+
+@Serializable
+sealed interface Reason {
+    @Serializable @SerialName("contacts") data object Contacts : Reason
+    @Serializable @SerialName("calendar") data class Calendar(val calendar: String) : Reason
+    @Serializable @SerialName("keyword") data class Keyword(val word: String) : Reason
+}
+
+@Serializable
+data class TypePrep(val title: String, val lead: Lead)
+
+@Serializable
+data class Suggestion(
+    val uid: String,
+    val date: String,
+    val title: String,
+    val typeName: String,
+    val reason: Reason,
+    val preparations: List<TypePrep>,
+)
+
+@Serializable
+data class Day(
+    /** Where the events come from: `example` or `phone`. */
+    val source: String = "example",
+    val date: String,
+    val today: String,
+    val weekNumber: Int,
+    val week: List<WeekDay>,
+    val agenda: List<AgendaEntry>,
+    val due: List<DueEntry>,
+    val ahead: List<AheadGroup>,
+    val open: Int,
+    val sun: Sun,
+    /** The entry to ask about; it comes before the suggestion. */
+    val question: AbsenceSpan? = null,
+    /** The entries of this day that can be placed. */
+    val spans: List<AbsenceSpan> = emptyList(),
+    val suggestion: Suggestion? = null,
+    val phases: List<PhaseFree> = emptyList(),
+)
+
+@Serializable
+data class EventType(val id: String, val name: String, val cues: List<String>, val preparations: List<TypePrep>)
+
+@Serializable
+data class Types(val own: List<EventType>, val catalog: List<EventType>)
+
+/** A calendar of the phone and whether it counts (*Kalender, die zählen*). */
+@Serializable
+data class PhoneCalendar(
+    val address: String,
+    val name: String,
+    val account: String = "",
+    val color: Long? = null,
+    val chosen: Boolean,
+    /** It rests while the user is free. */
+    val paused: Boolean = false,
+)
+
+@Serializable
+data class Calendars(val source: String, val calendars: List<PhoneCalendar>)
+
+/** When all-day events or birthdays are announced: `eve`, `day` or `never`, at `HH:MM`. */
+@Serializable
+data class DayRule(val on: String, val at: String)
+
+/** *Einstellungen → Benachrichtigungen*; [timed] in minutes before, `null` for none. */
+@Serializable
+data class NotifySettings(val enabled: Boolean, val timed: Int?, val allDay: DayRule, val birthday: DayRule)
+
+/** A day to choose and how much of it is free. */
+@Serializable
+data class DayChoice(val date: String, val freePercent: Int)
+
+/** The day an event is being placed on (`RoomDto`); minutes since midnight. */
+@Serializable
+data class Room(val start: Int, val end: Int, val taken: List<List<Int>>, val clashes: List<String>, val week: List<DayChoice>)
+
+/** What an event with such a title usually needs. */
+@Serializable
+data class Offer(val name: String, val preparations: List<TypePrep>)
+
+/** Where an event could be: [contact]'s address, or where one of this title was before. */
+@Serializable
+data class PlaceOffer(val place: String, val contact: String? = null)
+
+/** Best first; unless [sure], the user has to choose. */
+@Serializable
+data class PlaceOffers(val offers: List<PlaceOffer>, val sure: Boolean)
+
+@Serializable
+data class EventPrep(val id: String, val title: String, val done: Boolean)
+
+internal val json = Json {
+    classDiscriminator = "kind"
+    ignoreUnknownKeys = true
+}
+
+/** The views of the app. Back leads to [parent]; the parts of the settings belong to their overview. */
+enum class Page(private val above: Page? = null) {
+    Day, Week, Outlook, Search, Types, Settings, Connections(Settings), Notify(Settings), Display(Settings);
+
+    val parent: Page get() = above ?: Day
+}
+
+/** The three semantic zoom levels of the main view, ordered T · W · M (closest to widest). */
+enum class Zoom { Day, Week, Month }
+
+/** The three semantic zoom levels of the Outlook view, ordered Tage · Wochen · Monate. */
+enum class OutlookZoom(val short: String, val title: String, val sub: String) {
+    Days("Tage", "Tage", "3-Tage-Blick"),
+    Weeks("Wochen", "Wochen", "3 Wochen"),
+    Months("Monate", "Monate", "3 Monate"),
+}
+
+/** Time-of-day filter for Outlook's "Wann passt es?" bar. */
+enum class OutlookFilter(val label: String, private val kind: String) {
+    Morning("Morgen", "morning"),
+    Afternoon("Nachmittag", "afternoon"),
+    Evening("Abend", "evening"),
+    WholeDay("Ganzer Tag", "wholeDay");
+
+    fun fits(day: WeekDay): Boolean = when (this) {
+        Morning -> day.fits.morning
+        Afternoon -> day.fits.afternoon
+        Evening -> day.fits.evening
+        WholeDay -> day.fits.wholeDay
+    }
+
+    fun window(all: List<OutlookWindow>): OutlookWindow? = all.firstOrNull { it.kind == kind }
+}
+
+/** The three time-of-day phases in the zoomed-in day view. */
+enum class DayPhase(
+    val label: String,
+    val mood: String,
+    val rangeLabel: String,
+    val fromMin: Int,
+    val toMin: Int,
+) {
+    Morning("Morgens", "Morgensonne", "04–12", 4 * 60, 12 * 60),
+    Afternoon("Nachmittags", "Abendsonne", "12–18", 12 * 60, 18 * 60),
+    Evening("Abends", "Nacht & Mond", "18–04", 18 * 60, 28 * 60);
+
+    companion object {
+        fun forMinute(minute: Int): DayPhase = when {
+            minute < 4 * 60 -> Evening
+            minute < 12 * 60 -> Morning
+            minute < 18 * 60 -> Afternoon
+            else -> Evening
+        }
+    }
+}
+
+/** A short notice at the bottom, with an undo where there is one. */
+data class Notice(
+    val text: String,
+    /** Runs when it has gone, by itself or for another one. */
+    val gone: (() -> Unit)? = null,
+    val undo: (() -> Unit)? = null,
+)
+
+/**
+ * The app's state over the core: the viewed day, the page, the notice. Every change goes to the
+ * core and the day is read anew, so the phone shows exactly what the desktop would.
+ */
+class DayletModel(app: Application) : AndroidViewModel(app) {
+    private val daylet = app as DayletApp
+    private val core = daylet.core
+
+    var day by mutableStateOf<Day?>(null)
+        private set
+    var types by mutableStateOf<Types?>(null)
+        private set
+    var page by mutableStateOf(Page.Day)
+
+    /** Current zoom level on the main view: Week is the default standard level. */
+    var zoom by mutableStateOf(Zoom.Week)
+
+    /** Current zoom level on the Outlook view: Weeks is the default standard level. */
+    var outlookZoom by mutableStateOf(OutlookZoom.Weeks)
+
+    /** Active time-of-day filter on the Outlook view, or null for overview mode. */
+    var outlookFilter by mutableStateOf<OutlookFilter?>(null)
+
+    /** Additional weekend-only modifier on the Outlook view. */
+    var outlookWeekendOnly by mutableStateOf(false)
+
+    /** Active time-of-day phase when zoomed into [Zoom.Day]. */
+    var phase by mutableStateOf(
+        DayPhase.forMinute(java.time.LocalTime.now().let { it.hour * 60 + it.minute }),
+    )
+
+    /** First day (YYYY-MM-01) of the month currently shown in [Zoom.Month]. */
+    var shownMonth by mutableStateOf(LocalDate.now().withDayOfMonth(1).toString())
+    private var shownNotice by mutableStateOf<Notice?>(null)
+    var notice: Notice?
+        get() = shownNotice
+        set(new) {
+            val old = shownNotice
+            shownNotice = new
+            if (old !== new) old?.gone?.invoke()
+        }
+
+    /** Grows with every [load]: what the core worked out before is out of date. */
+    var version by mutableIntStateOf(0)
+        private set
+
+    /** The month over the day, opened from the date in the head. */
+    var choosingDay by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
+        private set
+
+    private var viewed: String? = null
+
+    /** Whether the events come from the phone (not the example in memory). */
+    val usesPhone get() = daylet.usesPhone
+
+    /** Whether Daylet may read calendars and contacts; `null` until asked. */
+    var access by mutableStateOf<Boolean?>(null)
+        private set
+    var calendars by mutableStateOf<Calendars?>(null)
+        private set
+    var notify by mutableStateOf<NotifySettings?>(null)
+        private set
+
+    /** Whether Android lets Daylet send messages. */
+    var mayNotify by mutableStateOf(false)
+        private set
+
+    /** The event a reminder led to: shown and marked for a moment on its day. */
+    var focus by mutableStateOf<String?>(null)
+
+    init {
+        load()
+        daylet.openError?.let { error = it }
+    }
+
+    /**
+     * Read the phone's calendars and contacts anew (at start, when the app comes back, after the
+     * permission was granted). Reading happens off the main thread.
+     */
+    fun refreshPhone() {
+        if (!usesPhone) return
+        access = hasPhoneAccess(daylet)
+        loadNotify()
+        viewModelScope.launch {
+            try {
+                daylet.readPhone()
+                attempt {
+                    load()
+                    loadCalendars()
+                }
+                daylet.remind()
+            } catch (e: Exception) {
+                error = e.message ?: e.toString()
+            }
+        }
+    }
+
+    fun loadCalendars() = attempt { calendars = json.decodeFromString<Calendars>(core.calendars()) }
+
+    fun choose(address: String, chosen: Boolean) = attempt {
+        core.chooseCalendar(address, chosen)
+        loadCalendars()
+        load()
+        daylet.remind()
+    }
+
+    /** Let a calendar rest while the user is free, or not. */
+    fun pause(address: String, paused: Boolean) = attempt {
+        core.pauseCalendar(address, paused)
+        loadCalendars()
+        load()
+        daylet.remind()
+    }
+
+    /** What was said about the event on the sheet; `null` if it is no whole day or longer. */
+    fun absence(e: EventEdit): AbsenceSpan? =
+        e.key?.let { (uid, date) -> quietly { json.decodeFromString<AbsenceSpan?>(core.absence(uid, date)) } }
+
+    /** Free, away? Kept for this one entry; [quiet] on its own sheet, else with a way back. */
+    fun answer(s: AbsenceSpan, free: Boolean, away: Boolean, quiet: Boolean = false) = attempt {
+        core.answerAbsence(s.uid, s.date, free, away, s.until)
+        load()
+        daylet.remind()
+        if (quiet) return@attempt
+        notice = Notice("${s.title}: ${Words.absence(free, away)}.") {
+            attempt {
+                if (s.answered) core.answerAbsence(s.uid, s.date, s.free, s.away, s.until) else core.forgetAbsence(s.uid, s.date)
+                load()
+                daylet.remind()
+            }
+        }
+    }
+
+    fun loadNotify() = attempt {
+        mayNotify = mayNotify(daylet)
+        notify = json.decodeFromString<NotifySettings>(core.notifySettings())
+    }
+
+    /** Reminders on this phone on or off. */
+    fun notifyHere(on: Boolean) = attempt {
+        core.notifyOnDevice(on)
+        loadNotify()
+        daylet.remind()
+    }
+
+    fun changeNotify(new: NotifySettings) = attempt {
+        core.setNotifySettings(json.encodeToString(new))
+        loadNotify()
+        daylet.remind()
+    }
+
+    /** The event on the sheet, if there is one. */
+    var editing by mutableStateOf<EventEdit?>(null)
+        private set
+
+    /** Being written to the calendar: nothing is sent twice. */
+    private var writing = false
+
+    /** Open an event of [date]. A birthday from the contacts has no [calendar]: there is only its sheet. */
+    fun openEvent(calendar: String?, uid: String, date: String, slot: Slot?, title: String) {
+        val key = uid to date
+        if (!usesPhone) return
+        if (calendar == null) {
+            val time = EventTime(date, date, "09:00", "10:00", true)
+            editing = EventEdit(null, key, EventContent(title, time, "", "", emptyList()), Step.View)
+            return
+        }
+        calendar({ EventStore.find(daylet, calendar, uid, date, slot?.start) }) { found ->
+            if (found == null) {
+                notice = Notice("Der Termin ist nicht mehr da.")
+                return@calendar
+            }
+            editing = EventEdit(found, key, found.content, Step.View)
+            if (found.content.place.isBlank()) loadPlaces()
+        }
+    }
+
+    /** *+*: a new event on the viewed day, laid on the next free hour. */
+    fun newEvent() = attempt {
+        if (page != Page.Day && page != Page.Week) page = Page.Day
+        val date = day?.date ?: return@attempt
+        val time = json.decodeFromString<EventTime>(core.newEvent(date))
+        editing = EventEdit(null, null, EventContent("", time, "", "", emptyList()), Step.New)
+        loadPlaces()
+    }
+
+    /** Open the new-event sheet for a specific [date], optionally pre-placed at [from] (`HH:MM`). */
+    fun newEventAt(date: String, from: String? = null) = attempt {
+        var time = json.decodeFromString<EventTime>(core.newEvent(date))
+        if (from != null) {
+            val change = JsonObject(mapOf("kind" to JsonPrimitive("from"), "time" to JsonPrimitive(from))).toString()
+            time = json.decodeFromString<EventTime>(changeDraft(json.encodeToString(time), change))
+        }
+        editing = EventEdit(null, null, EventContent("", time, "", "", emptyList()), Step.New)
+        loadPlaces()
+    }
+
+    /** [count] weeks from the week of [startMonday] on, as the core sees the outlook. */
+    suspend fun outlook(startMonday: LocalDate, count: Int): OutlookData = withContext(Dispatchers.IO) {
+        quietly { json.decodeFromString<OutlookData>(core.outlook(startMonday.toString(), count.toUInt())) }
+            ?: OutlookData()
+    }
+
+    /** What the phone knows about places, read anew for every sheet that may offer one. */
+    private var places by mutableStateOf<String?>(null)
+
+    private fun loadPlaces() {
+        viewModelScope.launch {
+            places = withContext(Dispatchers.IO) { quietly { readPlaces(daylet) } }
+        }
+    }
+
+    /** Where an event called [title] could be; `null` for no idea. */
+    fun placesFor(title: String): PlaceOffers? {
+        val known = places ?: return null
+        if (title.isBlank()) return null
+        return quietly { json.decodeFromString<PlaceOffers>(suggestPlaces(title, known)) }?.takeIf { it.offers.isNotEmpty() }
+    }
+
+    fun room(e: EventEdit): Room? = quietly {
+        json.decodeFromString<Room>(core.room(json.encodeToString(e.new.time), e.key?.first, e.key?.second))
+    }
+
+    fun preparations(e: EventEdit): List<EventPrep> =
+        e.key?.let { (uid, date) -> quietly { json.decodeFromString<List<EventPrep>>(core.eventPreparations(uid, date)) } }.orEmpty()
+
+    fun offer(title: String): Offer? = if (title.isBlank()) null else quietly { json.decodeFromString<Offer?>(core.offer(title)) }
+
+    /** The days of the month [date] lies in. */
+    fun month(date: String): List<DayChoice> = quietly { json.decodeFromString<List<DayChoice>>(core.month(date)) }.orEmpty()
+
+    private fun <T> quietly(block: () -> T): T? = try {
+        block()
+    } catch (e: Exception) {
+        Log.w("DayletEvents", e)
+        null
+    }
+
+    /** Read the phone as far as [date]: a day beyond must not look free only because nobody looked. */
+    fun reach(date: String) {
+        if (!usesPhone || access != true || !daylet.reach(LocalDate.parse(date))) return
+        viewModelScope.launch {
+            try {
+                daylet.readPhone()
+                load()
+            } catch (e: Exception) {
+                error = e.message ?: e.toString()
+            }
+        }
+    }
+
+    /** One change of day or time; what follows from it, the core works out. */
+    fun change(kind: String, field: Pair<String, Any>) = attempt {
+        val e = editing ?: return@attempt
+        val value = when (val v = field.second) {
+            is Boolean -> JsonPrimitive(v)
+            is Number -> JsonPrimitive(v)
+            else -> JsonPrimitive(v.toString())
+        }
+        val change = JsonObject(mapOf("kind" to JsonPrimitive(kind), field.first to value)).toString()
+        val time = json.decodeFromString<EventTime>(changeDraft(json.encodeToString(e.new.time), change))
+        // a reminder chosen for a time means something else for a whole day
+        val reminders = if (time.allDay == e.new.time.allDay) e.new.reminders
+        else if (time.allDay == e.content.time.allDay) e.content.reminders else emptyList()
+        e.new = e.new.copy(time = time, reminders = reminders)
+        if (time.first != e.content.time.first) reach(time.first)
+    }
+
+    /** The sheet was pushed away: what was typed can be brought back. */
+    fun closeEdit() {
+        val e = editing ?: return
+        editing = null
+        if (if (e.fresh) e.new.title.isNotBlank() else e.changed) {
+            notice = Notice(if (e.fresh) "Termin nicht angelegt." else "Änderungen nicht gesichert.") { editing = e }
+        }
+    }
+
+    fun addPreparation(e: EventEdit, title: String) = attempt {
+        val (uid, date) = e.key ?: return@attempt
+        core.addPreparation(uid, date, title)
+        load()
+        daylet.remind()
+    }
+
+    /** *Sichern*: a series asks what is meant, if both are possible. */
+    fun save(e: EventEdit) {
+        val event = e.event ?: return create(e)
+        when {
+            !e.changed -> e.back()
+            e.mayOne && e.mayAll -> { e.deleting = false; e.go(Step.Which) }
+            else -> saveEvent(e, whole = !e.mayOne && event.series)
+        }
+    }
+
+    fun saveEvent(e: EventEdit, whole: Boolean) {
+        val event = e.event ?: return
+        val (old, new) = event.key to event.keyOf(e.new)
+        calendar({ EventStore.save(daylet, event, e.new, whole) }) { undo ->
+            editing = null
+            moved(old, new, whole)
+            val t = e.new.time
+            val text = when {
+                EventStore.sameTime(event.content.time, t) -> "Gesichert"
+                whole -> "${Words.wholeSeries(event.repeat.orEmpty(), old.second)} geändert"
+                else -> "Verschoben auf ${Words.dayAndMonth(t.first, LocalDate.now().toString())}${if (t.allDay) "" else ", ${t.from}"}"
+            }
+            notice = Notice(text) {
+                calendar({ EventStore.restore(daylet, undo) }) { moved(new, old, whole) }
+            }
+        }
+    }
+
+    /** The calendars a new event can go into, the last used one first. */
+    var targets by mutableStateOf<List<Pair<Long, Calendar>>>(emptyList())
+        private set
+    private val prefs = app.getSharedPreferences("daylet", Application.MODE_PRIVATE)
+
+    fun loadTargets() {
+        val counted = calendars?.calendars?.filter { it.chosen }?.map { it.address }?.toSet()
+        val all = quietly { EventStore.writable(daylet) }.orEmpty()
+        // what does not count would not be seen in Daylet once it is made
+        targets = all.filterValues { counted == null || it.address in counted }.toList()
+    }
+
+    /** The calendar for [e]: chosen on the sheet, else the last used, else the only one there is. */
+    fun target(e: EventEdit): Pair<Long, Calendar>? {
+        val last = prefs.getString("calendar", null)
+        return targets.find { it.first == e.target } ?: targets.find { it.second.address == last } ?: targets.singleOrNull()
+    }
+
+    private fun create(e: EventEdit) {
+        if (e.new.title.isBlank()) return
+        loadTargets()
+        if (targets.isEmpty()) {
+            e.problem = "Kein Kalender auf dem Handy nimmt Termine an."
+            return
+        }
+        val (id, calendar) = target(e) ?: return e.go(Step.Where)
+        calendar({ EventStore.create(daylet, id, e.new, e.rule) }) { (row, uid) ->
+            prefs.edit().putString("calendar", calendar.address).apply()
+            editing = null
+            val date = e.new.time.first
+            daylet.readPhone()
+            if (e.offerTaken) quietly { core.takeOffer(uid, date, e.new.title) }
+            if (e.asks && (e.free || e.away)) quietly { core.answerAbsence(uid, date, e.free, e.away, e.new.time.last) }
+            open(date, uid)
+            daylet.remind()
+            notice = Notice("${e.new.title.trim()} angelegt") {
+                calendar({ EventStore.remove(daylet, row) }) { refreshPhone() }
+            }
+        }
+    }
+
+    private class Deleted(val event: PhoneEvent, val whole: Boolean, val hidden: Hidden)
+
+    private var deleted: Deleted? = null
+
+    /** *Termin löschen*: guests may hear of it, a series asks which. Else it goes, with a way back. */
+    fun delete(e: EventEdit) {
+        val event = e.event ?: return
+        e.deleting = true
+        when {
+            event.guests > 0 && e.step != Step.Guests -> e.go(Step.Guests)
+            event.series -> e.go(Step.Which)
+            else -> deleteEvent(e, whole = false)
+        }
+    }
+
+    /**
+     * Daylet stops showing the event at once; the calendar deletes it when the notice has gone
+     * ([settle]). So the undo brings back the very same event, with its guests and history.
+     */
+    fun deleteEvent(e: EventEdit, whole: Boolean) {
+        val event = e.event ?: return
+        settle()
+        editing = null
+        val hidden = Hidden(event.id, event.begin.takeIf { event.series && !whole })
+        deleted = Deleted(event, whole, hidden)
+        daylet.hidden += hidden
+        refreshPhone()
+        val text = when {
+            whole -> "${Words.wholeSeries(event.repeat.orEmpty(), event.content.time.first)} gelöscht"
+            event.series -> "${event.content.title} am ${Words.dayAndMonth(event.content.time.first, LocalDate.now().toString())} gelöscht"
+            else -> "${event.content.title} gelöscht"
+        }
+        notice = Notice(text, gone = ::settle) {
+            deleted = null
+            daylet.hidden -= hidden
+            refreshPhone()
+        }
+    }
+
+    /** What was deleted is now deleted in the calendar, too. */
+    fun settle() {
+        val gone = deleted ?: return
+        val event = gone.event
+        deleted = null
+        if (notice?.gone != null) notice = null
+        daylet.scope.launch(Dispatchers.IO) {
+            val failed = try {
+                EventStore.delete(daylet, event, gone.whole)
+                false
+            } catch (e: Exception) {
+                Log.w("DayletEvents", e)
+                true
+            }
+            withContext(Dispatchers.Main) {
+                daylet.hidden -= gone.hidden
+                if (failed) notice = Notice("${event.content.title} ließ sich nicht löschen.")
+                refreshPhone()
+            }
+        }
+    }
+
+    /** Daylet changed an event: its preparations go along, and the day it is on now comes into view. */
+    private suspend fun moved(from: Pair<String, String>, to: Pair<String, String>, whole: Boolean) {
+        if (!whole) core.moveEvent(from.first, from.second, to.first, to.second)
+        daylet.readPhone()
+        open(to.second, to.first)
+        daylet.remind()
+    }
+
+    /** Work on the phone's calendar off the main thread; what goes wrong is said, the sheet stays. */
+    private fun <T> calendar(work: () -> T, then: suspend (T) -> Unit) {
+        if (writing) return
+        writing = true
+        editing?.problem = null
+        viewModelScope.launch {
+            try {
+                then(withContext(Dispatchers.IO) { work() })
+            } catch (e: SecurityException) {
+                Log.w("DayletEvents", e)
+                refused("Daylet darf den Kalender nicht ändern.")
+            } catch (e: IllegalStateException) {
+                refused(e.message ?: e.toString())
+            } catch (e: Exception) {
+                Log.w("DayletEvents", e)
+                refused("Der Kalender hat die Änderung nicht angenommen.")
+            } finally {
+                writing = false
+            }
+        }
+    }
+
+    /** Said on the sheet while it is open, it would cover a notice. */
+    private fun refused(text: String) {
+        val e = editing
+        if (e != null) e.problem = text else notice = Notice(text)
+    }
+
+    /** A reminder was tapped: its day, with the event in view. */
+    fun open(date: String, uid: String?) {
+        page = Page.Day
+        load(date.takeIf { it != LocalDate.now().toString() })
+        focus = uid
+    }
+
+    private fun attempt(block: () -> Unit) {
+        try {
+            block()
+            error = null
+        } catch (e: Exception) {
+            error = e.message ?: e.toString()
+        }
+    }
+
+    /** Read the viewed day anew (`date` changes it; `null` keeps it). */
+    fun load(date: String? = viewed) = attempt {
+        viewed = date
+        date?.let { reach(it) }
+        val loaded = json.decodeFromString<Day>(core.day(date))
+        day = loaded
+        shownMonth = LocalDate.parse(loaded.date).withDayOfMonth(1).toString()
+        version++
+    }
+
+    fun select(date: String) {
+        load(date)
+        if (page == Page.Week) page = Page.Day
+    }
+
+    fun zoomTo(target: Zoom) {
+        zoom = target
+        if (page == Page.Week) page = Page.Day
+        day?.date?.let { shownMonth = LocalDate.parse(it).withDayOfMonth(1).toString() }
+    }
+
+    fun zoomIn() {
+        zoomTo(
+            when (zoom) {
+                Zoom.Month -> Zoom.Week
+                Zoom.Week -> Zoom.Day
+                Zoom.Day -> Zoom.Day
+            },
+        )
+    }
+
+    fun zoomOut() {
+        zoomTo(
+            when (zoom) {
+                Zoom.Day -> Zoom.Week
+                Zoom.Week -> Zoom.Month
+                Zoom.Month -> Zoom.Month
+            },
+        )
+    }
+
+    fun outlookZoomIn() {
+        outlookZoom = when (outlookZoom) {
+            OutlookZoom.Months -> OutlookZoom.Weeks
+            OutlookZoom.Weeks -> OutlookZoom.Days
+            OutlookZoom.Days -> OutlookZoom.Days
+        }
+    }
+
+    fun outlookZoomOut() {
+        outlookZoom = when (outlookZoom) {
+            OutlookZoom.Days -> OutlookZoom.Weeks
+            OutlookZoom.Weeks -> OutlookZoom.Months
+            OutlookZoom.Months -> OutlookZoom.Months
+        }
+    }
+
+    /** Move the month band in [Zoom.Month] by [months] and select a week inside it. */
+    fun stepMonth(months: Long) {
+        val nextFirst = LocalDate.parse(shownMonth).plusMonths(months).withDayOfMonth(1)
+        shownMonth = nextFirst.toString()
+        val today = LocalDate.now()
+        val target = if (nextFirst.year == today.year && nextFirst.monthValue == today.monthValue) {
+            today
+        } else {
+            nextFirst.plusDays(7)
+        }
+        load(target.toString())
+        shownMonth = nextFirst.toString()
+    }
+
+    /** Move the time-of-day phase in [Zoom.Day], rolling seamlessly into the previous or next day. */
+    fun stepPhase(delta: Int) {
+        val phases = DayPhase.entries
+        val next = phase.ordinal + delta
+        when {
+            next < 0 -> {
+                step(-1)
+                phase = DayPhase.Evening
+            }
+            next >= phases.size -> {
+                step(1)
+                phase = DayPhase.Morning
+            }
+            else -> phase = phases[next]
+        }
+    }
+
+    fun step(days: Long) {
+        val d = day ?: return
+        load(Dates.shift(d.date, days))
+    }
+
+    fun toggle(id: String) = attempt {
+        core.togglePreparation(id)
+        load()
+        daylet.remind()
+    }
+
+    /** ↑ to the viewed day, or ↓ back to *Voraus* (`date` null). */
+    fun intend(id: String, date: String?) = attempt {
+        core.intendPreparation(id, date)
+        load()
+    }
+
+    fun accept(s: Suggestion, chosen: List<Int>) = attempt {
+        core.acceptSuggestion(s.uid, s.date, chosen.map { it.toUInt() })
+        load()
+        daylet.remind()
+        notice = Notice("Übernommen.")
+    }
+
+    fun dismiss(s: Suggestion) = attempt {
+        core.dismissSuggestion(s.uid, s.date, true)
+        load()
+        notice = Notice("Vorschlag ausgeblendet") {
+            attempt {
+                core.dismissSuggestion(s.uid, s.date, false)
+                load()
+            }
+        }
+    }
+
+    fun learn(group: AheadGroup) = attempt {
+        core.learnType(group.uid, group.date)
+        load()
+        notice = Notice("Als Typ „${group.title}“ gemerkt.")
+    }
+
+    fun loadTypes() = attempt { types = json.decodeFromString<Types>(core.types()) }
+
+    private fun edit(kind: String, id: String, vararg more: Pair<String, Any>) = attempt {
+        val fields = mutableMapOf("kind" to JsonPrimitive(kind), "id" to JsonPrimitive(id))
+        for ((k, v) in more) fields[k] = if (v is Number) JsonPrimitive(v) else JsonPrimitive(v.toString())
+        core.editType(JsonObject(fields).toString())
+        loadTypes()
+        load()
+    }
+
+    fun cycleLead(type: String, index: Int) = edit("cycleLead", type, "index" to index)
+    fun removePrep(type: String, index: Int) = edit("remove", type, "index" to index)
+    fun addPrep(type: String, title: String) = edit("add", type, "title" to title)
+    fun copyType(type: String) = edit("copy", type)
+}

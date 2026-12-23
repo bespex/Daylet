@@ -195,6 +195,7 @@ async fn writing<T: Send + 'static>(
 ) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let result = work(&app);
+        account::wrote(&app);
         if matches!(&result, Err(e) if e == CONFLICT) {
             account::read_again(app.clone());
         }

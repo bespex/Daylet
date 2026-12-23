@@ -1,0 +1,96 @@
+package run.bespex.daylet
+
+import android.app.Application
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import run.bespex.daylet.core.Daylet
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.time.LocalDate
+
+/**
+ * One core per process: the app's pages and the reminders (which also run without a page) share it,
+ * so both see the same data.
+ */
+class DayletApp : Application() {
+    private val configurationReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            DayletWidget.updateAll(context)
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        registerReceiver(
+            configurationReceiver,
+            IntentFilter(Intent.ACTION_CONFIGURATION_CHANGED),
+            Context.RECEIVER_NOT_EXPORTED,
+        )
+    }
+
+    /** Why the stored data could not be opened; the app then runs on the example in memory. */
+    var openError: String? = null
+        private set
+
+    /** Daylet's own data live in the app's files. */
+    val core: Daylet by lazy {
+        try {
+            Daylet.open(File(filesDir, "data").absolutePath)
+        } catch (e: Exception) {
+            openError = e.message ?: e.toString()
+            Daylet.example()
+        }
+    }
+
+    /** Whether the events come from the phone (not the example in memory). */
+    val usesPhone: Boolean get() = core.let { openError == null }
+
+    /** Whether the core has the phone's events; a process woken by an alarm starts without them. */
+    @Volatile
+    var phoneRead = false
+        private set
+
+    /** A day further away was viewed: the events are read up to there, and a bit beyond. */
+    private var earliest: LocalDate? = null
+    private var latest: LocalDate? = null
+
+    /** See [Hidden]. */
+    @Volatile
+    var hidden: Set<Hidden> = emptySet()
+
+    private fun from() = listOfNotNull(LocalDate.now().minusDays(DAYS_BACK), earliest).min()
+    private fun to() = listOfNotNull(LocalDate.now().plusDays(DAYS_AHEAD), latest).max()
+
+    /** Let the next [readPhone] reach [day] and the weeks around it; whether it did not so far. */
+    @Synchronized
+    fun reach(day: LocalDate): Boolean {
+        val (a, b) = day.minusDays(MARGIN) to day.plusDays(MARGIN)
+        val further = a < from() && day < LocalDate.now() || b > to()
+        if (a < from()) earliest = a
+        if (b > to()) latest = b
+        return further
+    }
+
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** Hand the phone's calendars and contacts to the core, as they are now. */
+    suspend fun readPhone() = withContext(Dispatchers.IO) {
+        core.setPhone(readPhone(this@DayletApp, from(), to(), hidden))
+        phoneRead = true
+    }
+
+    /** Bring the reminders up to date in the background. */
+    fun remind() {
+        scope.launch { Reminders.update(this@DayletApp) }
+    }
+
+    private companion object {
+        const val MARGIN = 45L
+    }
+}

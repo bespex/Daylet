@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for the popover",
-  "windows": ["popover"],
+  "description": "Capability for the popover and the planner",
+  "windows": ["popover", "planner"],
   "permissions": ["core:default"]
 }

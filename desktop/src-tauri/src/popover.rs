@@ -187,7 +187,7 @@ pub fn setup(app: &AppHandle) {
             let handle = handle.clone();
             std::thread::spawn(move || {
                 std::thread::sleep(BLUR_SETTLE);
-                if active_window_is_ours() == Some(true) {
+                if active_window_is_ours() == Some(true) && !crate::planner::focused(&handle) {
                     return;
                 }
                 let app = handle.clone();
@@ -294,6 +294,13 @@ pub fn hide(app: &AppHandle) {
         let _ = w.hide();
         set_opacity(app, &w, 1.0);
         let _ = app.emit_to(LABEL, "popover-hidden", ());
+    }
+}
+
+/// Another window of Daylet opens: a popover goes, a pinned one and the sidebar stay.
+pub fn make_way(app: &AppHandle) {
+    if !is_sidebar(app) && !app.state::<PopoverState>().pinned.load(Ordering::Relaxed) {
+        hide(app);
     }
 }
 
@@ -441,7 +448,7 @@ pub fn sidebar_position(area: (i32, i32, i32, i32), width: i32, left: bool) -> (
 /// Window managers refuse the focus to windows of background programs, and a tray click does not
 /// count as a user action. Without the focus the popover would not hide when clicking elsewhere;
 /// activate it the way a pager does (Tasqlet's `activate_x11`).
-fn activate_x11(w: &WebviewWindow) {
+pub fn activate_x11(w: &WebviewWindow) {
     if !crate::platform::is_x11() {
         return;
     }

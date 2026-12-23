@@ -24,6 +24,8 @@ pub enum Request {
     Show,
     /// Show the popover, or hide it if it is open (`--toggle`).
     Toggle,
+    /// Open the planner window (`--planner`).
+    Planner,
     /// A question of an AI assistant (`daylet mcp`).
     Ai { ask: daylet_view::assist::Ask },
     /// What the user has confirmed in Spex (`daylet mcp --spex`).

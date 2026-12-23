@@ -1,10 +1,11 @@
 //! The Tauri commands: the webview asks, `daylet-view` answers (the same data the Android app
-//! gets). Changes that touch *Heute* refresh the tray dot.
+//! gets). Changes are told to every window (`events-changed`) and to the
+//! tray dot.
 
 use chrono::{Local, NaiveDateTime};
 use daylet_view::absence::SpanDto;
 use daylet_view::edit::DayChoiceDto;
-use daylet_view::{Absence, Data, DayDto, TypeEdit, TypesDto, key, parse_date};
+use daylet_view::{Absence, Data, DayDto, OutlookDto, TypeEdit, TypesDto, key, parse_date};
 use tauri::{AppHandle, Manager};
 
 fn now() -> NaiveDateTime {
@@ -28,11 +29,18 @@ pub fn month(app: AppHandle, date: String) -> Result<Vec<DayChoiceDto>, String> 
     Ok(app.state::<Data>().month(parse_date(&date)?, now()))
 }
 
+/// `weeks` weeks from the one `start` lies in, for the planner.
+#[tauri::command]
+pub fn outlook(app: AppHandle, start: String, weeks: u32) -> Result<OutlookDto, String> {
+    let start = parse_date(&start)?;
+    Ok(app.state::<Data>().outlook(start, weeks.min(53), now()))
+}
+
 /// Tick or untick a preparation.
 #[tauri::command]
 pub fn toggle_preparation(app: AppHandle, id: String) -> Result<(), String> {
     app.state::<Data>().preparation(&id, |p| p.done = !p.done)?;
-    crate::tray::refresh(&app);
+    crate::account::tell(&app);
     Ok(())
 }
 
@@ -45,7 +53,7 @@ pub fn intend_preparation(app: AppHandle, id: String, date: Option<String>) -> R
     };
     app.state::<Data>()
         .preparation(&id, |p| p.intended = intended)?;
-    crate::tray::refresh(&app);
+    crate::account::tell(&app);
     Ok(())
 }
 
@@ -59,7 +67,7 @@ pub fn accept_suggestion(
 ) -> Result<(), String> {
     app.state::<Data>()
         .accept(&key(uid, &date)?, &chosen, now().date())?;
-    crate::tray::refresh(&app);
+    crate::account::tell(&app);
     Ok(())
 }
 
@@ -115,7 +123,7 @@ pub fn add_preparation(
 ) -> Result<(), String> {
     app.state::<Data>()
         .add_preparation(&key(uid, &date)?, &title)?;
-    crate::tray::refresh(&app);
+    crate::account::tell(&app);
     Ok(())
 }
 

@@ -94,6 +94,7 @@
   let {
     event: ref,
     newOn,
+    newAt = null,
     first = "view",
     resume,
     today,
@@ -106,6 +107,8 @@
     event?: EventRef;
     /** A new event on that day. */
     newOn?: string;
+    /** … beginning then (HH:MM), else where the core lays it. */
+    newAt?: string | null;
     first?: SheetStart;
     resume?: SheetResume;
     today: string;
@@ -215,7 +218,8 @@
         placeable = !!a;
         if (a) said = { free: a.free, away: a.away };
       } else {
-        const time = await newTime(newOn ?? today);
+        let time = await newTime(newOn ?? today);
+        if (newAt) time = await changeTime(time, { kind: "from", time: newAt });
         content = { ...empty(time.first), time };
       }
     } catch (e) {

@@ -460,3 +460,80 @@ fn unchanged_calendars_keep_their_events() {
     let (data, _) = read_events(&account, day(12, 1), day(12, 31), &[], &mut held).unwrap();
     assert_eq!(titles(&data), ["Meeting", "Yoga", "Zahnarzt"]);
 }
+
+/// What was read is kept in a file: the next start shows it without the server, and the days moving
+/// on do not make every calendar be read again.
+#[test]
+fn the_last_state_survives_a_restart() {
+    use daylet_view::saved::Saved;
+
+    let Some(server) = radicale() else { return };
+    let client = Client::new(&server.url, USER, PASSWORD).unwrap();
+    let homes = client.discover().unwrap();
+    let home = homes.calendars.clone().unwrap();
+    let privat = client.make_calendar(&home, "Privat", &["VEVENT"]).unwrap();
+    let book = client
+        .make_address_book(homes.address_books.as_ref().unwrap_or(&home), "Kontakte")
+        .unwrap();
+    put(
+        &client,
+        &privat.url,
+        "a.ics",
+        Kind::Calendar,
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\nUID:a\r\n\
+         DTSTAMP:20261201T000000Z\r\nSUMMARY:Zahnarzt\r\nDTSTART:20261218T100000\r\n\
+         DURATION:PT1H\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+    );
+    put(
+        &client,
+        &book.url,
+        "lea.vcf",
+        Kind::AddressBook,
+        "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:lea\r\nFN:Lea Meier\r\nN:Meier;Lea;;;\r\n\
+         BDAY:1990-12-20\r\nEND:VCARD\r\n",
+    );
+    let account = Account {
+        address: server.url.clone(),
+        contacts: None,
+        user: USER.into(),
+        password: PASSWORD.into(),
+    };
+    let day = |d| NaiveDate::from_ymd_opt(2026, 12, d).unwrap();
+    let (mut held, mut cards) = (Events::default(), Cards::default());
+    let (data, _) = read_events(&account, day(1), day(20), &[], &mut held).unwrap();
+    read_cards(&account, &mut cards).unwrap();
+
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("cache.json");
+    let at = day(18).and_hms_opt(14, 5, 0).unwrap();
+    Saved::new(&account, &data, held, cards, at)
+        .write(&file)
+        .unwrap();
+    assert!(!std::fs::read_to_string(&file).unwrap().contains(PASSWORD));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&file).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+
+    // another account's, or a broken one, is not shown
+    assert!(Saved::load(&file, &server.url, "jemand").is_none());
+    let broken = dir.path().join("broken.json");
+    std::fs::write(&broken, "{").unwrap();
+    assert!(Saved::load(&broken, &server.url, USER).is_none());
+
+    let mut saved = Saved::load(&file, &server.url, USER).unwrap();
+    assert_eq!(saved.read_at, at);
+    let shown = saved.source(day(1), day(20));
+    assert_eq!(shown.calendars, data.calendars);
+    assert_eq!(shown.objects, data.objects);
+    assert_eq!(shown.events.len(), 1);
+    assert_eq!(shown.birthdays.len(), 1);
+
+    // ten days later nothing changed: what was asked for then is still what is held
+    let before = serde_json::to_value(&saved.events).unwrap();
+    let (data, _) = read_events(&account, day(11), day(30), &[], &mut saved.events).unwrap();
+    assert_eq!(data.events.len(), 1);
+    assert_eq!(serde_json::to_value(&saved.events).unwrap(), before);
+}

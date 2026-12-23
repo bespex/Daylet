@@ -10,12 +10,12 @@ plugins {
 }
 
 android {
-    namespace = "eu.spex.daylet"
+    namespace = "run.bespex.daylet"
     compileSdk = 36
     ndkVersion = "28.2.13676358"
 
     defaultConfig {
-        applicationId = "eu.spex.daylet"
+        applicationId = "run.bespex.daylet"
         minSdk = 33
         targetSdk = 36
         versionCode = 1

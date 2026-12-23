@@ -1,7 +1,8 @@
 //! The CalDAV/CardDAV account (app-beschreibung.md §8, *Verbindungen*): set up in the popover, its
 //! password in the system's keyring, address and user name in `account.json` in the data folder.
 //! A thread of its own reads the account at the start, every [`REREAD`] and when asked to; each read
-//! replaces the events and tells the webview (`events-changed`).
+//! replaces the events and tells the webview (`events-changed`). What was read is kept in
+//! `account-cache.json` ([`Saved`]): the next start shows it at once and asks only for what changed.
 //!
 //! For development the account can come from `DAYLET_DAV_ADDRESS`, `DAYLET_DAV_USER` and
 //! `DAYLET_DAV_PASSWORD`; then nothing is stored and the popover cannot change it.
@@ -10,8 +11,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
-use chrono::{Days, Local, NaiveDate};
+use chrono::{Days, Local, NaiveDate, NaiveDateTime};
 use daylet_view::dav::{self, Account, Error};
+use daylet_view::saved::{self, Saved};
 use daylet_view::{CalendarsDto, Data};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
@@ -20,8 +22,12 @@ use tauri::{AppHandle, Emitter, Manager};
 const REREAD: Duration = Duration::from_secs(15 * 60);
 const RETRY: Duration = Duration::from_secs(2 * 60);
 /// The service name of the password in the keyring.
-const SERVICE: &str = "eu.spex.daylet";
+const SERVICE: &str = "run.bespex.daylet";
+/// Its name before; a password found there is copied. It stays until the account is forgotten.
+const OLD_SERVICE: &str = "eu.spex.daylet";
 const FILE: &str = "account.json";
+/// Appointments and contacts as read last; goes with the account.
+const CACHE: &str = "account-cache.json";
 
 /// What is kept in [`FILE`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -85,6 +91,10 @@ struct Inner {
     reading_contacts: bool,
     /// When it was read last, `HH:MM` and the day.
     read_at: Option<(NaiveDate, String)>,
+    /// What is shown comes from the last run; the server was not read yet.
+    saved: bool,
+    /// Counts the events written from here: a read begun before one does not know it.
+    writes: u64,
     problem: Option<Problem>,
     /// Counts the changes of the account: a read begun before one no longer matters.
     version: u64,
@@ -174,8 +184,26 @@ fn remove_login(dir: &Path) -> Result<(), String> {
 
 /// The password's place in the keyring: one per user and server.
 fn secret(login: &Login) -> Result<keyring::Entry, Problem> {
-    keyring::Entry::new(SERVICE, &format!("{} {}", login.user, login.address))
+    entry(SERVICE, login)
+}
+
+fn entry(service: &str, login: &Login) -> Result<keyring::Entry, Problem> {
+    keyring::Entry::new(service, &format!("{} {}", login.user, login.address))
         .map_err(keyring_problem)
+}
+
+/// The password at its place, or taken over from the old one.
+fn password(new: &keyring::Entry, old: &keyring::Entry) -> Result<String, keyring::Error> {
+    match new.get_password() {
+        Err(keyring::Error::NoEntry) => {
+            let found = old.get_password()?;
+            if let Err(e) = new.set_password(&found) {
+                eprintln!("daylet: keyring: the password stays at its old place: {e}");
+            }
+            Ok(found)
+        }
+        other => other,
+    }
 }
 
 fn keyring_problem(e: keyring::Error) -> Problem {
@@ -184,10 +212,14 @@ fn keyring_problem(e: keyring::Error) -> Problem {
 }
 
 fn forget_secret(login: &Login) -> Result<(), Problem> {
-    match secret(login)?.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(e) => Err(keyring_problem(e)),
+    // the old place first: left alone, it would bring the password back
+    for service in [OLD_SERVICE, SERVICE] {
+        match entry(service, login)?.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => {}
+            Err(e) => return Err(keyring_problem(e)),
+        }
     }
+    Ok(())
 }
 
 fn folder() -> Result<PathBuf, Problem> {
@@ -243,9 +275,71 @@ pub fn reach(app: AppHandle, date: String) -> Result<(), String> {
     Ok(())
 }
 
+fn stamp(at: NaiveDateTime) -> Option<(NaiveDate, String)> {
+    Some((at.date(), at.format("%H:%M").to_string()))
+}
+
 fn read_now_stamp() -> Option<(NaiveDate, String)> {
-    let now = Local::now();
-    Some((now.date_naive(), now.format("%H:%M").to_string()))
+    stamp(Local::now().naive_local())
+}
+
+/// Shows what the last run read, until the server has answered.
+fn show_saved(app: &AppHandle) {
+    let state = app.state::<AccountState>();
+    let login = {
+        let st = state.lock();
+        st.login.clone().filter(|_| !st.from_env)
+    };
+    let (Some(login), Some(dir)) = (login, crate::data_dir()) else {
+        return;
+    };
+    let Some(saved) = Saved::load(&dir.join(CACHE), &login.address, &login.user) else {
+        return;
+    };
+    let (from, to) = range(None, None);
+    let source = saved.source(from, to);
+    let mut st = state.lock();
+    if st.login.as_ref() != Some(&login) || st.read_at.is_some() {
+        return;
+    }
+    if let Err(e) = app.state::<Data>().set_source(source) {
+        eprintln!("daylet: the last state is not shown: {e}");
+        return;
+    }
+    st.read_at = stamp(saved.read_at);
+    st.events = saved.events;
+    st.cards = saved.cards;
+    st.saved = true;
+    drop(st);
+    eprintln!("daylet: showing the state of {}", saved.read_at);
+    changed(app);
+}
+
+/// Keeps what was read for the next start. An account changed meanwhile takes its file along.
+fn save(app: &AppHandle, version: u64, saved: &Saved) {
+    let Some(file) = crate::data_dir().map(|d| d.join(CACHE)) else {
+        return;
+    };
+    let state = app.state::<AccountState>();
+    let current = || {
+        let st = state.lock();
+        st.version == version && !st.from_env
+    };
+    if !current() {
+        return;
+    }
+    if let Err(e) = saved.write(&file) {
+        eprintln!("daylet: {CACHE} not written: {e}");
+    }
+    if !current() {
+        forget_saved();
+    }
+}
+
+fn forget_saved() {
+    if let Some(Err(e)) = crate::data_dir().map(|d| saved::remove(&d.join(CACHE))) {
+        eprintln!("daylet: {CACHE} not removed: {e}");
+    }
 }
 
 fn changed(app: &AppHandle) {
@@ -257,9 +351,10 @@ fn changed(app: &AppHandle) {
 /// Reads the account, again and again, as long as the app runs.
 pub fn follow(app: AppHandle) {
     std::thread::spawn(move || {
+        show_saved(&app);
         loop {
             let state = app.state::<AccountState>();
-            let (login, access, version, days, mut held) = {
+            let (login, access, version, writes, days, mut held) = {
                 let mut st = state.lock();
                 while st.login.is_none() {
                     st = state.wake.wait(st).unwrap_or_else(|e| e.into_inner());
@@ -268,68 +363,106 @@ pub fn follow(app: AppHandle) {
                 st.reading = true;
                 let days = range(st.earliest, st.latest);
                 let held = st.events.clone();
-                (st.login.clone(), st.access.clone(), st.version, days, held)
+                (
+                    st.login.clone(),
+                    st.access.clone(),
+                    st.version,
+                    st.writes,
+                    days,
+                    held,
+                )
             };
             changed(&app);
             // first the events, so the day shows them; then the contacts, only what changed
+            let begin = std::time::Instant::now();
             let events = access_for(login, access).and_then(|a| {
+                {
+                    // what was kept can be changed while the server is still being read
+                    let mut st = state.lock();
+                    if st.version == version {
+                        st.access = Some(a.clone());
+                    }
+                }
                 let chosen = app.state::<Data>().chosen_calendars();
                 let read = dav::read_events(&a, days.0, days.1, &chosen, &mut held)?;
                 Ok((a, read))
             });
+            let read_at = Local::now().naive_local();
+            eprintln!(
+                "daylet: calendars done after {:.1} s",
+                begin.elapsed().as_secs_f32()
+            );
             let mut st = state.lock();
-            let mut cards = None;
+            let mut done = None;
             if st.version == version {
                 match events {
                     Ok((account, (mut source, missed))) => {
                         source.birthdays = st.cards.birthdays();
-                        st.access = Some(account.clone());
                         st.events = held;
                         st.missed = names(missed);
-                        match app.state::<Data>().set_source(source.clone()) {
-                            Ok(()) => cards = Some((account, source, st.cards.clone())),
+                        // an event written meanwhile is shown already, but may be missing in what
+                        // was read: keep the view and read again (its calendar changed)
+                        let shown = if st.writes == writes {
+                            app.state::<Data>().set_source(source.clone())
+                        } else {
+                            st.asked = true;
+                            Ok(())
+                        };
+                        match shown {
+                            Ok(()) => {
+                                done = Some((account, source, st.events.clone(), st.cards.clone()))
+                            }
                             Err(e) => st.problem = Some(storage(e)),
                         }
                     }
                     Err(p) => {
                         eprintln!("daylet: reading the calendars failed: {p:?}");
+                        // a password changed in the keyring is asked for again
+                        if p == Problem::Unauthorized && !st.from_env {
+                            st.access = None;
+                        }
                         st.problem = Some(p);
                     }
                 }
             }
             drop(st);
-            if let Some((account, mut source, mut known)) = cards {
+            if let Some((account, source, held, mut known)) = done {
                 {
                     let mut st = state.lock();
                     st.reading = false;
                     st.reading_contacts = true;
                     if st.version == version {
-                        st.read_at = read_now_stamp();
+                        st.read_at = stamp(read_at);
+                        st.saved = false;
                     }
                 }
                 changed(&app);
                 crate::sync::wake(&app);
+                let mut keep = Saved::new(&account, &source, held, known.clone(), read_at);
+                save(&app, version, &keep);
                 let read = dav::read_cards(&account, &mut known);
-                let mut st = state.lock();
-                if st.version == version {
+                let fresh = {
+                    let mut st = state.lock();
                     match read {
+                        _ if st.version != version => false,
                         Ok(missed) => {
                             st.missed.extend(names(missed));
-                            source.birthdays = known.birthdays();
-                            st.cards = known;
-                            match app.state::<Data>().set_source(source) {
-                                Ok(()) => {
-                                    st.problem = None;
-                                    st.read_at = read_now_stamp();
-                                }
-                                Err(e) => st.problem = Some(storage(e)),
-                            }
+                            app.state::<Data>().set_birthdays(known.birthdays());
+                            st.cards = known.clone();
+                            st.problem = None;
+                            st.read_at = read_now_stamp();
+                            true
                         }
                         Err(e) => {
                             eprintln!("daylet: reading the contacts failed: {e}");
                             st.problem = Some(e.into());
+                            false
                         }
                     }
+                };
+                if fresh {
+                    keep.cards = known;
+                    save(&app, version, &keep);
                 }
             }
             let mut st = state.lock();
@@ -355,7 +488,8 @@ fn access_for(login: Option<Login>, access: Option<Account>) -> Result<Account, 
     Ok(match (access, login) {
         (Some(a), _) => a,
         (None, Some(login)) => Account {
-            password: secret(&login)?.get_password().map_err(keyring_problem)?,
+            password: password(&secret(&login)?, &entry(OLD_SERVICE, &login)?)
+                .map_err(keyring_problem)?,
             address: login.address,
             contacts: login.contacts,
             user: login.user,
@@ -381,6 +515,8 @@ pub struct Connection {
     /// The last successful read: day and time.
     read_on: Option<NaiveDate>,
     read_at: Option<String>,
+    /// What is shown was read by the last run; the server has not answered yet.
+    saved: bool,
     problem: Option<Problem>,
     /// Calendars and address books that did not answer at the last read: they show what they held.
     missed: Vec<String>,
@@ -402,6 +538,7 @@ pub fn connection(app: AppHandle) -> Connection {
         reading_contacts: st.reading_contacts,
         read_on: st.read_at.as_ref().map(|r| r.0),
         read_at: st.read_at.as_ref().map(|r| r.1.clone()),
+        saved: st.saved,
         problem: st.problem.clone(),
         missed: st.missed.clone(),
         sync,
@@ -471,8 +608,10 @@ pub async fn connect(
         st.missed.clear();
         st.problem = None;
         st.read_at = None;
+        st.saved = false;
         st.version += 1;
         drop(st);
+        forget_saved();
         if let Some(old) = before.filter(|l| *l != login) {
             let _ = forget_secret(&old);
         }
@@ -505,6 +644,7 @@ pub async fn disconnect(app: AppHandle) -> Result<(), Problem> {
         };
         app.state::<Data>().disconnect(Local::now().date_naive());
         drop(st);
+        forget_saved();
         crate::sync::forget(&app);
         state.wake.notify_all();
         changed(&app);
@@ -530,6 +670,11 @@ pub(crate) fn cards(app: &AppHandle) -> dav::Cards {
 /// The account with its password, to write to it; `None` while it is not read yet.
 pub(crate) fn access(app: &AppHandle) -> Option<Account> {
     app.state::<AccountState>().lock().access.clone()
+}
+
+/// An event was written from here ([`follow`] must not show an older read over it).
+pub(crate) fn wrote(app: &AppHandle) {
+    app.state::<AccountState>().lock().writes += 1;
 }
 
 /// Something changed on the server: let the webview and the tray know.
@@ -564,6 +709,23 @@ pub fn choose_birthdays(app: AppHandle, shown: bool) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_password_at_the_old_place_is_taken_over() {
+        let place = || {
+            let empty = keyring::mock::MockCredential::default();
+            keyring::Entry::new_with_credential(Box::new(empty))
+        };
+        let (new, old) = (place(), place());
+        assert!(matches!(password(&new, &old), Err(keyring::Error::NoEntry)));
+        old.set_password("one").unwrap();
+        assert_eq!(password(&new, &old).unwrap(), "one");
+        assert_eq!(new.get_password().unwrap(), "one");
+        assert_eq!(old.get_password().unwrap(), "one");
+        // from then on only the new place counts
+        new.set_password("two").unwrap();
+        assert_eq!(password(&new, &old).unwrap(), "two");
+    }
 
     #[test]
     fn a_day_far_away_widens_the_reading_once() {

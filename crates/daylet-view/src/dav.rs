@@ -4,16 +4,17 @@
 
 use calcard::common::PartialDateTime;
 use calcard::common::timezone::Tz;
-use calcard::icalendar::dates::TimeOrDelta;
+use calcard::icalendar::dates::{CalendarExpand, TimeOrDelta};
 use calcard::icalendar::{
     ICalendar, ICalendarComponent, ICalendarComponentType, ICalendarParameterName,
     ICalendarParameterValue, ICalendarParticipationStatus, ICalendarProperty, ICalendarStatus,
     ICalendarValue,
 };
 use calcard::vcard::{VCard, VCardProperty, VCardValue};
-use chrono::{DateTime, Days, Local, NaiveDate, NaiveDateTime};
+use chrono::{DateTime, Datelike, Days, Local, NaiveDate, NaiveDateTime};
 pub use daylet_dav::Error;
 use daylet_dav::{Client, Kind, Url};
+use serde::{Deserialize, Serialize};
 
 use std::collections::HashMap;
 
@@ -23,6 +24,44 @@ use crate::source::{CalendarObject, SourceBirthday, SourceCalendar, SourceData, 
 
 /// How many occurrences one event may unfold into (a daily series over decades stays below).
 const EXPAND_LIMIT: usize = 50_000;
+
+/// How far beyond the days wanted a series is unfolded: a change of one occurrence *and all that
+/// follow* may bring later ones forward.
+const UNFOLD_MARGIN: Days = Days::new(40);
+
+/// Unfolds the series of `cal` up to `to`. Without that end a series that never ends (a birthday)
+/// would be worked out over thousands of years, which takes up to a second each.
+pub(crate) fn unfold_until(cal: &ICalendar, to: NaiveDate) -> CalendarExpand {
+    let end = to + UNFOLD_MARGIN;
+    let end = PartialDateTime {
+        year: u16::try_from(end.year()).ok(),
+        month: u8::try_from(end.month()).ok(),
+        day: u8::try_from(end.day()).ok(),
+        hour: Some(23),
+        minute: Some(59),
+        second: Some(59),
+        ..PartialDateTime::default()
+    };
+    let key = |d: &PartialDateTime| (d.year, d.month, d.day);
+    let mut cal = cal.clone();
+    for value in cal
+        .components
+        .iter_mut()
+        // the rules of time zones stay whole
+        .filter(|c| c.component_type == ICalendarComponentType::VEvent)
+        .flat_map(|c| &mut c.entries)
+        .flat_map(|e| &mut e.values)
+    {
+        if let ICalendarValue::RecurrenceRule(rule) = value
+            // one that counts its occurrences ends by itself
+            && rule.count.is_none()
+            && rule.until.as_ref().is_none_or(|u| key(u) > key(&end))
+        {
+            rule.until = Some(end.clone());
+        }
+    }
+    cal.expand_dates(Tz::Floating, EXPAND_LIMIT)
+}
 
 /// The access to an account.
 #[derive(Clone, PartialEq, Eq)]
@@ -216,6 +255,24 @@ fn tag(c: &daylet_dav::Collection) -> Option<String> {
     c.sync_token.clone().or_else(|| c.ctag.clone())
 }
 
+/// Notes in the log which calendar was asked for its events and how long the answer took.
+fn asked<T>(
+    c: &daylet_dav::Collection,
+    ask: impl FnOnce() -> Result<Vec<T>, Error>,
+) -> Result<Vec<T>, Error> {
+    let begin = std::time::Instant::now();
+    let answer = ask();
+    if let Ok(entries) = &answer {
+        eprintln!(
+            "daylet: calendar {} read in {:.1} s ({} entries)",
+            c.name.as_deref().unwrap_or(c.url.path()),
+            begin.elapsed().as_secs_f32(),
+            entries.len()
+        );
+    }
+    answer
+}
+
 /// Only the sign-in fails the whole read; any other error of one collection is that one's.
 fn own(error: Error, c: &daylet_dav::Collection, missed: &mut Vec<Missed>) -> Result<(), Error> {
     match error {
@@ -234,17 +291,54 @@ fn own(error: Error, c: &daylet_dav::Collection, missed: &mut Vec<Missed>) -> Re
 /// The events of the calendars as read, by address with the tag and days they were read for, so
 /// that the next read asks only calendars that changed: a large calendar or a computed one (the
 /// birthdays at Open-Xchange) can take a minute to answer.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Events {
     known: HashMap<String, Held>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct Held {
     tag: Option<String>,
+    /// The days that were asked for.
     from: NaiveDate,
     to: NaiveDate,
-    entries: Vec<daylet_dav::Entry>,
+    entries: Vec<HeldEntry>,
+}
+
+/// A calendar object as it was read.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct HeldEntry {
+    url: String,
+    etag: Option<String>,
+    body: String,
+}
+
+/// How many days more than needed are asked for: the days needed move on every day, and without a
+/// reserve every calendar would have to be read whole again each morning.
+const RESERVE: Days = Days::new(30);
+
+impl Events {
+    /// Adds what is held of a calendar to `data`, for the days `from` to `to`.
+    pub(crate) fn unfold(
+        &self,
+        calendar: &str,
+        from: NaiveDate,
+        to: NaiveDate,
+        user: &str,
+        data: &mut SourceData,
+    ) {
+        for entry in self.known.get(calendar).iter().flat_map(|h| &h.entries) {
+            let events = events_from_ics(&entry.body, calendar, from, to, user);
+            data.objects.push(CalendarObject {
+                calendar: calendar.into(),
+                url: entry.url.clone(),
+                etag: entry.etag.clone(),
+                uid: events.first().map(|e| e.uid.clone()).unwrap_or_default(),
+                body: entry.body.clone(),
+            });
+            data.events.extend(events);
+        }
+    }
 }
 
 /// The calendars with their events for the days `from` to `to`, without the contacts: what the day
@@ -267,8 +361,9 @@ pub fn read_events(
         ..SourceData::default()
     };
     let mut missed = Vec::new();
-    let mut now = HashMap::new();
-    let (start, end) = (utc_stamp(from), utc_stamp(to + Days::new(1)));
+    let mut now = Events::default();
+    let far = to + RESERVE;
+    let (start, end) = (utc_stamp(from), utc_stamp(far + Days::new(1)));
     if let Some(home) = &calendars {
         for c in client.collections(home)? {
             if c.kind != Kind::Calendar || !c.accepts("VEVENT") {
@@ -279,60 +374,48 @@ pub fn read_events(
                 data.read_only.push(address.clone());
             }
             data.calendars.push(source_calendar(&c, account));
+            let before = held.known.get(&address).cloned();
             if !chosen.is_empty() && !chosen.contains(&address) {
                 // what it held stays, for when it counts again
-                if let Some(h) = held.known.remove(&address) {
-                    now.insert(address, h);
+                if let Some(h) = before {
+                    now.known.insert(address, h);
                 }
                 continue;
             }
             let tag = tag(&c);
-            let before = held.known.get(&address);
-            let entries = match before {
-                Some(h) if tag.is_some() && h.tag == tag && h.from <= from && h.to >= to => {
-                    Some(h.entries.clone())
-                }
-                _ => match client.events_between(&c.url, &start, &end) {
-                    Ok(entries) => Some(entries),
+            let kept = match before {
+                Some(h) if tag.is_some() && h.tag == tag && h.from <= from && h.to >= to => h,
+                before => match asked(&c, || client.events_between(&c.url, &start, &end)) {
+                    Ok(entries) => Held {
+                        tag,
+                        from,
+                        to: far,
+                        entries: entries
+                            .into_iter()
+                            .map(|e| HeldEntry {
+                                url: e.url.to_string(),
+                                etag: e.etag,
+                                body: e.body,
+                            })
+                            .collect(),
+                    },
                     Err(e) => {
                         own(e, &c, &mut missed)?;
-                        None
+                        // asked again next time
+                        Held {
+                            tag: None,
+                            from,
+                            to,
+                            entries: before.map(|h| h.entries).unwrap_or_default(),
+                        }
                     }
                 },
             };
-            let kept = match entries {
-                Some(entries) => Held {
-                    tag,
-                    from,
-                    to,
-                    entries,
-                },
-                // asked again next time
-                None => before
-                    .cloned()
-                    .map(|h| Held { tag: None, ..h })
-                    .unwrap_or(Held {
-                        tag: None,
-                        from,
-                        to,
-                        entries: Vec::new(),
-                    }),
-            };
-            for entry in &kept.entries {
-                let events = events_from_ics(&entry.body, &address, from, to, &account.user);
-                data.objects.push(CalendarObject {
-                    calendar: address.clone(),
-                    url: entry.url.to_string(),
-                    etag: entry.etag.clone(),
-                    uid: events.first().map(|e| e.uid.clone()).unwrap_or_default(),
-                    body: entry.body.clone(),
-                });
-                data.events.extend(events);
-            }
-            now.insert(address, kept);
+            now.known.insert(address.clone(), kept);
+            now.unfold(&address, from, to, &account.user, &mut data);
         }
     }
-    held.known = now;
+    *held = now;
     Ok((data, missed))
 }
 
@@ -340,14 +423,14 @@ pub fn read_events(
 /// the next read lists only books that changed and fetches only cards that are new or changed:
 /// address books can hold thousands of cards (Open-Xchange collects every address one wrote to),
 /// and reading them whole takes minutes.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Cards {
     books: HashMap<String, Book>,
     /// Whether they were read at least once.
     pub read: bool,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct Book {
     tag: Option<String>,
     /// address → (ETag, vCard)
@@ -563,7 +646,7 @@ pub fn events_from_ics(
     let Ok(cal) = ICalendar::parse(paired.as_deref().unwrap_or(ics)) else {
         return Vec::new();
     };
-    let expanded = cal.expand_dates(Tz::Floating, EXPAND_LIMIT);
+    let expanded = unfold_until(&cal, to);
     let mut events = Vec::new();
     for occurrence in expanded.events {
         let Some(comp) = cal.component_by_id(occurrence.comp_id) else {
@@ -784,6 +867,38 @@ mod tests {
                 .iter()
                 .all(|e| e.uid == "sync" && e.calendar == "/cal/arbeit/")
         );
+    }
+
+    #[test]
+    fn a_series_is_unfolded_only_as_far_as_needed() {
+        // without an end: a birthday since 1950, and a weekly one whose far occurrence was moved here
+        let ics = cal(
+            "BEGIN:VEVENT\r\nUID:geb\r\nDTSTAMP:20261201T000000Z\r\nSUMMARY:Geburtstag\r\n\
+             DTSTART;VALUE=DATE:19501220\r\nRRULE:FREQ=YEARLY\r\nEND:VEVENT\r\n\
+             BEGIN:VEVENT\r\nUID:yoga\r\nDTSTAMP:20261201T000000Z\r\nSUMMARY:Yoga\r\n\
+             DTSTART:20270601T180000\r\nDURATION:PT1H\r\nRRULE:FREQ=WEEKLY\r\nEND:VEVENT\r\n\
+             BEGIN:VEVENT\r\nUID:yoga\r\nDTSTAMP:20261201T000000Z\r\nSUMMARY:Yoga (vorgezogen)\r\n\
+             RECURRENCE-ID:20270608T180000\r\nDTSTART:20261221T180000\r\nDURATION:PT1H\r\n\
+             END:VEVENT\r\n",
+        );
+        let parsed = ICalendar::parse(&ics).unwrap();
+        assert!(unfold_until(&parsed, d(12, 31)).events.len() < 100);
+        let titles: Vec<_> = events_from_ics(&ics, "c", d(12, 14), d(12, 31), "")
+            .into_iter()
+            .map(|e| format!("{} {}", e.date, e.title))
+            .collect();
+        assert_eq!(
+            titles,
+            ["2026-12-20 Geburtstag", "2026-12-21 Yoga (vorgezogen)"]
+        );
+        // a series that ends earlier, or counts, keeps its own end
+        for rule in ["UNTIL=20261216T235959Z", "COUNT=2"] {
+            let ics = cal(&format!(
+                "BEGIN:VEVENT\r\nUID:k\r\nDTSTAMP:20261201T000000Z\r\nSUMMARY:Kurs\r\n\
+                 DTSTART:20261215T100000\r\nRRULE:FREQ=DAILY;{rule}\r\nEND:VEVENT\r\n"
+            ));
+            assert_eq!(events_from_ics(&ics, "c", d(12, 1), d(12, 31), "").len(), 2);
+        }
     }
 
     #[test]

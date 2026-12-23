@@ -13,7 +13,9 @@ mod events;
 mod hotkey;
 mod instance;
 mod mcp;
+mod moved;
 mod places;
+mod planner;
 mod platform;
 mod popover;
 mod providers;
@@ -33,11 +35,12 @@ use tauri::{Manager, RunEvent};
 /// The argument a desktop binds to a key: show or hide the popover.
 pub const TOGGLE: &str = "--toggle";
 
-const USAGE: &str = "Usage: daylet [--toggle | --show]
+const USAGE: &str = "Usage: daylet [--toggle | --show | --planner]
 
   (none)     start Daylet in the tray, or show the popover of the running one
   --toggle   show or hide the popover (for a key of the desktop)
   --show     start with the popover open
+  --planner  open the planner window
   --version  print the version
   mcp        let an AI assistant read the appointments (MCP over stdio)
 ";
@@ -75,6 +78,7 @@ pub fn run() {
     let request = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         [] | ["--show"] => Request::Show,
         [TOGGLE] => Request::Toggle,
+        ["--planner"] => Request::Planner,
         ["mcp", ref more @ ..] if more.is_empty() || more == ["--spex"] => {
             let key = instance::key(&data_dir().unwrap_or_default());
             if let Err(e) = ai::serve(instance::runtime_dir(), key, !more.is_empty()) {
@@ -115,8 +119,10 @@ pub fn run() {
             None
         }
     };
-    // a plain start stays in the tray; `--show` and `--toggle` open the popover at once
-    let show_at_start = !args.is_empty();
+    // a plain start stays in the tray; `--show` and `--toggle` open the popover at once, `--planner`
+    // its window
+    let planner_at_start = request == Request::Planner;
+    let show_at_start = !args.is_empty() && !planner_at_start;
     let today = Local::now().date_naive();
     let account = account::AccountState::load();
     let events = if account.known() {
@@ -124,6 +130,7 @@ pub fn run() {
     } else {
         daylet_view::Events::Example
     };
+    moved::take_over();
     let app = tauri::Builder::default()
         .plugin(hotkey::plugin())
         .manage(open_data(today, events))
@@ -136,6 +143,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             view::day,
             view::month,
+            view::outlook,
             view::toggle_preparation,
             view::intend_preparation,
             view::accept_suggestion,
@@ -183,6 +191,7 @@ pub fn run() {
             account::calendars,
             account::choose_calendar,
             account::choose_birthdays,
+            planner::open_planner,
             popover::hide_popover,
             popover::set_pinned,
             popover::window_form,
@@ -211,6 +220,7 @@ pub fn run() {
                     let _ = handle.run_on_main_thread(move || match request {
                         Request::Show => popover::show(&app, None),
                         Request::Toggle => popover::toggle_by_key(&app),
+                        Request::Planner => planner::show(&app, None),
                         Request::Ai { .. } | Request::Order { .. } => {}
                     });
                     Ok(String::new())
@@ -218,6 +228,9 @@ pub fn run() {
             }
             if show_at_start {
                 popover::show(&handle, None);
+            }
+            if planner_at_start {
+                planner::show(&handle, None);
             }
             // keep the lock and the socket for the life of the app
             app.manage(InstanceGuard {
@@ -228,13 +241,12 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building Daylet");
 
-    app.run(|_app, event| {
+    app.run(|app, event| match event {
         // The popover only hides; the app lives on in the tray until "Beenden".
-        if let RunEvent::ExitRequested {
+        RunEvent::ExitRequested {
             code: None, api, ..
-        } = event
-        {
-            api.prevent_exit();
-        }
+        } => api.prevent_exit(),
+        RunEvent::ExitRequested { .. } => planner::keep(app),
+        _ => {}
     });
 }

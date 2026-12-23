@@ -202,6 +202,10 @@ mod tests {
         assert_eq!(day["agenda"][0]["date"], "2026-12-21");
         assert_eq!(day["agenda"][0]["later"]["date"], "2026-12-29");
         assert_eq!(day["agenda"][1]["paused"], true);
+        // a day off is a day to put something on; what rests does not take its morning
+        assert_eq!(day["week"][1]["free"], true);
+        assert_eq!(day["week"][1]["fits"]["morning"], true);
+        assert_eq!(day["week"][1]["fits"]["wholeDay"], true);
         // the bracket begins on the Monday and goes on in the next week
         assert_eq!(day["week"][0]["freeBegins"], true);
         assert_eq!(day["week"][6]["freeEnds"], false);

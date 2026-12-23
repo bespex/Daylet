@@ -5,15 +5,10 @@
   // Katalog. Esc closes the menu, goes back, and on the main view hides the popover.
   import { onMount } from "svelte";
   import {
-    acceptSuggestion,
-    addPreparation,
-    answerAbsence,
-    dismissSuggestion,
     getConnection,
     getDay,
     hidePopover,
-    intendPreparation,
-    learnType,
+    openPlanner,
     onEventsChanged,
     onSynced,
     onOpenDay,
@@ -21,16 +16,20 @@
     onHidden,
     setPinned,
     reach,
-    togglePreparation,
   } from "./lib/backend";
-  import type { AbsenceSpan, Connection, Day } from "./lib/types";
-  import { absenceWords, connectionShort, headDate, shift, weekRange, weekdayLong } from "./lib/words";
+  import type { Connection, Day, PartOfDay } from "./lib/types";
+  import { PHASES, connectionShort, headDate, phaseAt, shift, shiftMonth, weekRange, weekdayLong } from "./lib/words";
+  import { Desk } from "./lib/desk.svelte";
   import Logo from "./lib/ui/Logo.svelte";
+  import DeskLayer from "./lib/ui/DeskLayer.svelte";
   import MonthPicker from "./lib/ui/MonthPicker.svelte";
   import SunBand from "./lib/ui/SunBand.svelte";
+  import ZoomPills, { ZOOMS, type Zoom } from "./lib/ui/ZoomPills.svelte";
+  import PhaseBand from "./lib/ui/PhaseBand.svelte";
+  import MonthBand from "./lib/ui/MonthBand.svelte";
+  import MonthPreps from "./lib/ui/MonthPreps.svelte";
   import WeekList from "./lib/ui/WeekList.svelte";
-  import DayList, { type EventRef } from "./lib/ui/DayList.svelte";
-  import EventSheet, { type SheetResume, type SheetStart } from "./lib/ui/EventSheet.svelte";
+  import DayList from "./lib/ui/DayList.svelte";
   import ConnectionsView from "./lib/ui/ConnectionsView.svelte";
   import TypesView from "./lib/ui/TypesView.svelte";
   import SettingsView from "./lib/ui/SettingsView.svelte";
@@ -48,16 +47,20 @@
   /** The account's form holds something: stay there when the popover is shown again. */
   let connecting = $state(false);
   let selected = $state<string | undefined>(undefined);
-  // `#search`, `#week`, `#types`, `#month` … open that view at once (browser preview, screenshots).
+  // `#search`, `#week`, `#types`, `#month`, `#phases`, `#month-zoom` … open that view at once (browser
+  // preview, screenshots).
   const start = location.hash.slice(1);
   let view = $state<View>(start === "week" || start in PAGES ? (start as View) : "day");
+  /** How close the day view looks: the parts of the day, the day, the month. */
+  let zoom = $state<Zoom>(start === "phases" ? "t" : start === "month-zoom" ? "m" : "w");
+  let phase = $state<PartOfDay>(phaseAt(minutesNow()));
+  /** The first of the month at zoom level M; a week of the month before does not turn it. */
+  let shownMonth = $state("");
   /** The month under the date in the head, to choose any day. */
   let menuOpen = $state(false);
   let choosing = $state(start === "month");
-  let toast = $state<{ text: string; undo?: () => void; action?: string } | null>(null);
-  /** The event on the sheet, or a new one. */
-  let sheet = $state<{ event?: EventRef; newOn?: string; first?: SheetStart; resume?: SheetResume } | null>(null);
-  let toastTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The sheet, the note at the bottom and what is done to a day: the same as in the planner. */
+  const desk = new Desk(() => day, load);
   let query = $state("");
   let error = $state("");
   let nowMinutes = $state(minutesNow());
@@ -77,136 +80,92 @@
       const [d, c] = await Promise.all([getDay(selected), getConnection()]);
       if (mine !== loads) return;
       [day, connection] = [d, c];
+      shownMonth ||= firstOfMonth(d.date);
       error = "";
     } catch (e) {
       if (mine === loads) error = String(e);
     }
   }
 
+  function firstOfMonth(date: string): string {
+    return date.slice(0, 8) + "01";
+  }
+
+  function setZoom(to: Zoom): void {
+    if (!day) return;
+    choosing = false;
+    if (to === "m") shownMonth = firstOfMonth(day.date);
+    if (to === "t" && zoom !== "t") phase = day.date === day.today ? phaseAt(nowMinutes) : "morning";
+    view = "day";
+    zoom = to;
+  }
+
+  /** One level closer (-1) or farther (1). */
+  function zoomBy(by: number): void {
+    const to = ZOOMS[ZOOMS.findIndex((z) => z.id === zoom) + by];
+    if (to) setZoom(to.id);
+  }
+
+  /** The part of the day before or after, on into the next day. */
+  function stepPhase(by: number): void {
+    const parts = Object.keys(PHASES) as PartOfDay[];
+    const next = parts.indexOf(phase) + by;
+    phase = parts[(next + parts.length) % parts.length];
+    if (next < 0) step(-1);
+    else if (next >= parts.length) step(1);
+  }
+
+  /** At zoom level M another month: today if it holds it, else its first. */
+  function stepMonth(by: number): void {
+    if (!day) return;
+    shownMonth = shiftMonth(shownMonth, by);
+    selected = shownMonth === firstOfMonth(day.today) ? day.today : shownMonth;
+    void load();
+  }
+
+  function openDay(date: string): void {
+    zoom = "w";
+    select(date);
+  }
+
+  /** Strg and the wheel zoom, not the page. */
+  let zoomUntil = 0;
+  function onzoomwheel(e: WheelEvent): void {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    const now = performance.now();
+    if (desk.sheet || view !== "day" || Math.abs(e.deltaY) < 1 || now < zoomUntil) return;
+    zoomUntil = now + 250;
+    zoomBy(e.deltaY < 0 ? -1 : 1);
+  }
+
   /** Days later or earlier (-7, 7: the same weekday in another week); the view stays (day or week). */
   function step(days: number): void {
     if (!day) return;
     selected = shift(day.date, days);
+    if (zoom === "m") shownMonth = firstOfMonth(selected);
     void load();
   }
 
   function select(date: string): void {
     selected = date;
+    if (date) shownMonth = firstOfMonth(date);
     choosing = false;
-    if (view === "week") view = "day";
+    if (view === "week") [view, zoom] = ["day", "w"];
     void load();
-  }
-
-  async function toggle(id: string): Promise<void> {
-    await togglePreparation(id);
-    await load();
-  }
-
-  async function intend(id: string, date: string | null): Promise<void> {
-    await intendPreparation(id, date);
-    await load();
-  }
-
-  function show(text: string, undo?: () => void, action = "Rückgängig"): void {
-    toast = { text, undo, action };
-    keepToast(false);
-  }
-
-  /** The note stays while the mouse is on it, then a while longer. */
-  function keepToast(hold: boolean): void {
-    clearTimeout(toastTimer);
-    if (!hold) toastTimer = setTimeout(() => (toast = null), toast?.undo ? 8000 : 4000);
-  }
-
-  function openEvent(event: EventRef, first?: SheetStart): void {
-    toast = null;
-    sheet = { event, first };
   }
 
   function newEvent(): void {
     if (!day) return;
-    toast = null;
     choosing = false;
     menuOpen = false;
-    sheet = { newOn: day.date };
-  }
-
-  /** Written: the sheet goes, the day is read again, and the change can be taken back. */
-  function written(text: string, undo: () => Promise<void>): void {
-    sheet = null;
-    void load();
-    show(text, async () => {
-      toast = null;
-      try {
-        await undo();
-        show("Rückgängig gemacht.");
-      } catch (e) {
-        show(String(e));
-      }
-      await load();
-    });
-  }
-
-  function closed(lost: { text: string; resume: SheetResume } | null): void {
-    const was = sheet;
-    sheet = null;
-    if (lost && was)
-      show(
-        lost.text,
-        () => {
-          toast = null;
-          sheet = { ...was, resume: lost.resume };
-        },
-        "Zurückholen",
-      );
+    desk.newEvent(day.date);
   }
 
   function open(v: View): void {
     view = v;
     menuOpen = false;
-    toast = null;
-  }
-
-  async function accept(chosen: number[]): Promise<void> {
-    const s = day?.suggestion;
-    if (!s) return;
-    await acceptSuggestion(s.uid, s.date, chosen);
-    await load();
-    show("Übernommen.");
-  }
-
-  async function dismiss(): Promise<void> {
-    const s = day?.suggestion;
-    if (!s) return;
-    await dismissSuggestion(s.uid, s.date, true);
-    await load();
-    show("Vorschlag ausgeblendet", async () => {
-      await dismissSuggestion(s.uid, s.date, false);
-      toast = null;
-      await load();
-    });
-  }
-
-  /** Free, away? Kept for this one entry; the answer before can be had back. */
-  async function answer(s: AbsenceSpan, free: boolean, away: boolean): Promise<void> {
-    await answerAbsence(s.uid, s.date, { free, away });
-    await load();
-    show(`${s.title}: ${absenceWords(free, away)}.`, async () => {
-      await answerAbsence(s.uid, s.date, s.answered ? { free: s.free, away: s.away } : null);
-      toast = null;
-      await load();
-    });
-  }
-
-  async function add(uid: string, date: string, title: string): Promise<void> {
-    await addPreparation(uid, date, title);
-    await load();
-  }
-
-  async function learn(uid: string, date: string, title: string): Promise<void> {
-    await learnType(uid, date);
-    await load();
-    show(`Als Typ „${title}“ gemerkt.`);
+    desk.toast = null;
   }
 
   /** Typing in a field: the keys are the field's. */
@@ -223,24 +182,36 @@
   }
 
   function onkey(e: KeyboardEvent): void {
-    if (sheet) return;
-    if (e.key === "z" && e.ctrlKey && !typing(e) && toast?.undo) {
+    if (desk.sheet) return;
+    if (e.key === "z" && e.ctrlKey && !typing(e) && desk.toast?.undo) {
       e.preventDefault();
-      toast.undo();
+      desk.toast.undo();
       return;
     }
     if (e.key === "Escape") {
       if (choosing) choosing = false;
       else if (menuOpen) menuOpen = false;
       else if (view !== "day") view = "day";
+      else if (zoom !== "w") zoom = "w";
       else void hidePopover();
       return;
     }
     if (typing(e) || e.ctrlKey || e.altKey || e.metaKey || choosing || menuOpen) return;
     if (view !== "day" && view !== "week") return;
+    const sideways = (by: number) => {
+      if (view === "week" || e.shiftKey) step(by * 7);
+      else if (zoom === "t") stepPhase(by);
+      else if (zoom === "m") stepMonth(by);
+      else step(by);
+    };
     const keys: Record<string, () => void> = {
-      ArrowLeft: () => step(e.shiftKey || view === "week" ? -7 : -1),
-      ArrowRight: () => step(e.shiftKey || view === "week" ? 7 : 1),
+      ArrowLeft: () => sideways(-1),
+      ArrowRight: () => sideways(1),
+      "1": () => setZoom("t"),
+      "2": () => setZoom("w"),
+      "3": () => setZoom("m"),
+      "+": () => zoomBy(-1),
+      "-": () => zoomBy(1),
       PageUp: () => step(-7),
       PageDown: () => step(7),
       Home: () => select(day?.today ?? ""),
@@ -248,6 +219,7 @@
       w: () => (view = view === "week" ? "day" : "week"),
       m: () => (choosing = true),
       n: newEvent,
+      p: () => void openPlanner(day?.date ?? null),
     };
     const act = keys[e.key];
     if (!act) return;
@@ -266,8 +238,8 @@
     void onSynced(async () => (connection = await getConnection()));
     // a click on a reminder: its day, the event in view
     void onOpenDay(async (date, uid) => {
-      sheet = null;
-      view = "day";
+      desk.sheet = null;
+      [view, zoom] = ["day", "w"];
       menuOpen = false;
       choosing = false;
       selected = date;
@@ -282,15 +254,19 @@
       // Each time the popover opens: today, fresh.
       if (!(view === "connections" && connecting)) {
         selected = undefined;
-        view = "day";
+        [view, zoom, shownMonth] = ["day", "w", ""];
         menuOpen = false;
         choosing = false;
       }
       nowMinutes = minutesNow();
       void load();
     });
+    window.addEventListener("wheel", onzoomwheel, { passive: false });
     const timer = setInterval(() => (nowMinutes = minutesNow()), 60_000);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("wheel", onzoomwheel);
+    };
   });
 
   /** An account, but nothing of it yet: an empty day would look like a free one. */
@@ -325,6 +301,7 @@
           {#if day.date !== day.today}
             <button class="to-today" title="Zurück zu heute (T)" onclick={() => select(day!.today)}>Heute</button>
           {/if}
+          {#if view === "day"}<ZoomPills {zoom} onzoom={setZoom} />{/if}
           {#if choosing}
             <MonthPicker chosen={day.date} today={day.today} onpick={select} onclose={() => (choosing = false)} />
           {/if}
@@ -335,6 +312,14 @@
       <span class="view-title">{PAGES[view]}</span>
     {/if}
     {#if view === "day" || view === "week"}
+      <button
+        class="menu-btn"
+        aria-label="Planer"
+        title="Planer öffnen (P)"
+        onclick={() => openPlanner(day?.date ?? null)}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v15H4zM4 10h16M9.5 10v10M15 10v10" /></svg>
+      </button>
       <button class="menu-btn" aria-label="Neuer Termin" title="Neuer Termin (N)" onclick={newEvent}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
       </button>
@@ -401,7 +386,7 @@
   {:else if day && view === "week"}
     <SunBand {day} {nowMinutes} week onselect={select} onstep={step} onweek={() => (view = "day")} />
     <main class="scroll flush">
-      <WeekList {day} onselect={select} onopen={openEvent} />
+      <WeekList {day} onselect={select} onopen={desk.openEvent} />
     </main>
   {:else if day && unread}
     <SunBand {day} {nowMinutes} unread onselect={select} onstep={step} onweek={() => (view = "week")} />
@@ -411,65 +396,78 @@
         {#if connection?.problem}<button onclick={() => open("connections")}>Verbindungen</button>{/if}
       </p>
     </main>
-  {:else if day}
-    <SunBand {day} {nowMinutes} onselect={select} onstep={step} onweek={() => (view = "week")} onanswer={answer} />
+  {:else if day && zoom === "m"}
+    <MonthBand
+      {day}
+      shown={shownMonth}
+      onpick={(d) => ((selected = d), void load())}
+      onopen={openDay}
+      onstep={stepMonth}
+    />
     <main class="scroll flush">
-      <DayList
-        {day}
-        onaccept={accept}
-        ondismiss={dismiss}
-        onanswer={answer}
-        ontoggle={toggle}
-        onintend={intend}
-        onadd={add}
-        onlearn={learn}
-        onselect={select}
-        onopen={openEvent}
-        onconnect={() => open("connections")}
-      />
+      <MonthPreps {day} ontoggle={desk.toggle} />
+      <WeekList {day} onselect={openDay} onopen={desk.openEvent} />
     </main>
+  {:else if day}
+    {#if zoom === "w"}
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div ondblclick={(e) => (e.target as Element).closest(".cell") && setZoom("t")}>
+        <SunBand
+          {day}
+          {nowMinutes}
+          onselect={select}
+          onstep={step}
+          onweek={() => (view = "week")}
+          onanswer={desk.answer}
+        />
+      </div>
+    {/if}
+    <div class="stage" data-phase={zoom === "t" ? phase : undefined}>
+      {#if zoom === "t"}
+        <PhaseBand {day} {phase} onphase={(p) => (phase = p)} onstep={stepPhase} />
+      {/if}
+      <main class="scroll flush">
+        <DayList
+          {day}
+          onaccept={desk.accept}
+          ondismiss={desk.dismiss}
+          onanswer={desk.answer}
+          ontoggle={desk.toggle}
+          onintend={desk.intend}
+          onadd={desk.add}
+          onlearn={desk.learn}
+          onselect={select}
+          onopen={desk.openEvent}
+          onconnect={() => open("connections")}
+          phase={zoom === "t" ? phase : null}
+        />
+      </main>
+    </div>
   {:else if error}
     <p class="empty">{error}</p>
   {/if}
 
-  {#if toast}
-    <div class="toast" role="status" onpointerenter={() => keepToast(true)} onpointerleave={() => keepToast(false)}>
-      <span>{toast.text}</span>
-      {#if toast.undo}<button
-          onclick={toast.undo}
-          title={toast.action === "Rückgängig" ? "Rückgängig (Strg+Z)" : undefined}
-        >
-          {toast.action}
-        </button>{/if}
-    </div>
-  {/if}
-
-  {#if sheet && day}
-    {#key sheet}
-      <EventSheet
-        event={sheet.event}
-        newOn={sheet.newOn}
-        first={sheet.first}
-        resume={sheet.resume}
-        today={day.today}
-        onclose={closed}
-        ondone={written}
-        onshow={(date) => {
-          if (date !== day?.date) selected = date;
-        }}
-        onchanged={load}
-      />
-    {/key}
+  {#if day}
+    <DeskLayer
+      {desk}
+      today={day.today}
+      onshow={(date) => {
+        if (date !== day?.date) selected = date;
+      }}
+      onchanged={load}
+    />
   {/if}
 
   <footer class="foot sx-chrome">
     <button class="link" title="Verbindungen" onclick={() => open("connections")}>
       <i class="dot" class:ok={!!connection?.readAt && !connection.problem} class:bad={!!connection?.problem}
-      ></i>{connectionShort(connection)}
+      ></i>{connectionShort(connection, day?.today)}
     </button>
     <span class="hint">
       {view === "day"
-        ? "←/→ Tag · Bild ↑/↓ Woche · W Woche · M Monat · N neu · Esc schließt"
+        ? zoom === "w"
+          ? "←/→ Tag · 1 2 3 Zoom · W Woche · P Planer · N neu · Esc schließt"
+          : `←/→ ${zoom === "t" ? "Tageszeit" : "Monat"} · Bild ↑/↓ Woche · Esc zurück`
         : view === "week"
           ? "←/→ Woche · W oder Esc zurück zum Tag"
           : "Esc zurück"}
@@ -618,28 +616,6 @@
     color: var(--sx-ink-3);
     font-size: 12px;
   }
-  .toast {
-    position: absolute;
-    left: 50%;
-    bottom: 40px;
-    transform: translateX(-50%);
-    display: flex;
-    gap: 14px;
-    align-items: center;
-    padding: 8px 14px;
-    border-radius: var(--sx-radius-l);
-    background: var(--sx-inv, var(--sx-ink));
-    color: var(--sx-on-inv, var(--sx-bg));
-    box-shadow: var(--sx-shadow-2);
-    white-space: nowrap;
-  }
-  .toast button {
-    border: 0;
-    background: none;
-    color: var(--sx-accent-inv, var(--sx-accent));
-    font-weight: 700;
-    cursor: pointer;
-  }
   .scroll {
     flex: 1;
     overflow-y: auto;
@@ -650,6 +626,30 @@
   }
   .flush {
     padding: 0;
+  }
+  .stage {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  /* Zoom level T: the list stands in the light of its part of the day. */
+  .stage[data-phase] {
+    --sx-bg: var(--dl-ph-canvas);
+    --sx-raised: var(--dl-ph-card);
+    --sx-field: var(--dl-ph-card);
+    --sx-overlay: var(--dl-ph-card);
+    --sx-line: var(--dl-ph-card-border);
+    --sx-line-strong: var(--dl-ph-ink-3);
+    --sx-hover: color-mix(in srgb, var(--dl-ph-ink) 8%, transparent);
+    --sx-ink: var(--dl-ph-ink);
+    --sx-ink-2: var(--dl-ph-ink-2);
+    --sx-ink-3: var(--dl-ph-ink-3);
+    --sx-accent: var(--dl-ph-accent);
+    --sx-accent-ink: var(--dl-ph-accent);
+    --sx-accent-soft: var(--dl-ph-accent-soft);
+    background: var(--sx-bg);
+    color: var(--sx-ink);
   }
   .search {
     width: 100%;

@@ -6,17 +6,20 @@ Svelte 5 + TypeScript (`src/`). Konzept: `../app-beschreibung.md`, Plan: `../ums
 Stand: erster Rahmen. Tray-Symbol (ksni) mit Punkt für offenen Schatten, Popover (eine Spalte) mit
 Logo, Datum im Kopf (Klick öffnet den Monat, `MonthPicker.svelte`), Sonnenband mit der Woche wie am Handy
 (`WeekStrip.svelte`, große ‹ ›, Mausrad blättert die Woche), *Heute* und *Voraus*, Wochenliste (Klick auf die KW, `W`),
-Tasten ←/→ Tag, Bild ↑/↓ Woche, `T` heute, `M` Monat; der Tag wie am Handy (`DayList.svelte`: Ende und Ort unter
+drei Zoomstufen wie am Handy (`ZoomPills.svelte`, `1` `2` `3`, `+` `-`, Strg+Mausrad, Doppelklick auf einen Tag der Leiste): T Tageszeiten (`PhaseBand.svelte`, Liste `DayList` mit `phase`), W der Tag, M Monat (`MonthBand.svelte`, `MonthPreps.svelte`, Wochenliste);
+Tasten ←/→ Tag (in T Tageszeit, in M Monat), Bild ↑/↓ Woche, `T` heute, `M` Monat; der Tag wie am Handy (`DayList.svelte`: Ende und Ort unter
 dem Termin, Vorbereitungen darunter), Aktionen beim Überfahren und im Menü der rechten Maustaste (`ContextMenu.svelte`),
 Vorschlagskarte, Vorbereitung ergänzen und als Typ merken, Menü mit drei Seiten; Termine im Blatt ansehen, verschieben, bearbeiten, anlegen und löschen (`EventSheet.svelte`,
 `PlaceBar.svelte`, `TimeField.svelte`; Bedienung in `../benutzerfuehrung.md#desktop`), geschrieben über CalDAV
 (`src-tauri/src/events.rs`, das Objekt ändert `daylet_view::ics`), Ortsvorschlag aus zwei Jahren Terminen und den
-Adressen des Adressbuchs (`src-tauri/src/places.rs`, gelesen beim ersten Blatt, sechs Stunden behalten); Daten aus dem Kern (`../crates/daylet-view`,
+Adressen des Adressbuchs (`src-tauri/src/places.rs`, gelesen beim ersten Blatt, sechs Stunden behalten); Planer (`src/Planner.svelte`, eigenes Fenster `planner` aus `src-tauri/src/planner.rs`, dieselbe Seite mit `#planner/JJJJ-MM-TT`; Knopf im Kopf, `P`, `daylet --planner`): drei Monate als Sonnenbalken (`PlannerMonths`), Zeitachse 1/3/7 Tage (`TimeAxis`, Ziehen verschiebt) oder Wochen (`PlannerWeeks`), gewählter Tag, Filter „Wann passt es?“, Kärtchen beim Überfahren (`DayCard`). Blatt, Hinweis mit Rückgängig und die Aktionen am Tag teilen sich beide Fenster (`src/lib/desk.svelte.ts`, `DeskLayer.svelte`); jede Änderung meldet Rust mit `events-changed` an beide; Daten aus dem Kern (`../crates/daylet-view`,
 dieselben wie in der Android-App; `src-tauri/src/view.rs` sind nur die Befehle). Termine und Geburtstage kommen von
 einem CalDAV/CardDAV-Konto (`../crates/daylet-view/src/dav.rs`, gelesen beim Start und alle 15 Minuten,
-danach Ereignis `events-changed`). Eingerichtet wird es unter *Verbindungen* (`src-tauri/src/account.rs`,
+danach Ereignis `events-changed`). Was gelesen wurde, liegt in `account-cache.json` im Datenordner
+(`../crates/daylet-view/src/saved.rs`, Rechte nur für den Benutzer, kein Passwort, geht mit dem Konto): der nächste Start zeigt es sofort
+(Fußzeile „Stand …, wird aktualisiert“) und fragt nur Kalender ab, die sich geändert haben. Eingerichtet wird es unter *Verbindungen* (`src-tauri/src/account.rs`,
 `ConnectionsView.svelte`; Anbieter aus `bespex/Data` `dav-providers/v1` über `src-tauri/src/providers.rs`, die
-mitgelieferte Kopie erneuert `tools/update-data.sh`): Passwort im Schlüsselbund (Dienst `eu.spex.daylet`), Adresse und Benutzer in
+mitgelieferte Kopie erneuert `tools/update-data.sh`): Passwort im Schlüsselbund (Dienst `run.bespex.daylet`), Adresse und Benutzer in
 `account.json` neben der Datenbank. Zum Entwickeln gehen auch `DAYLET_DAV_ADDRESS`, `DAYLET_DAV_USER`,
 `DAYLET_DAV_PASSWORD` (dann fest vorgegeben). Ohne Konto Beispieldaten. Daylets eigene Daten (Vorbereitungen, Typen, ignorierte Vorschläge) liegen in
 `../crates/daylet-store`, Datei `~/.local/share/daylet/daylet.db` (anderer Ordner: `DAYLET_DATA_DIR`). Erinnerungen über die Meldungen des Systems (`src-tauri/src/reminders.rs`, aus, bis man sie einschaltet) und
@@ -57,7 +60,8 @@ dort eine KI eingerichtet ist.
 - Theme ist „Automatisch“ aus dem Kit: **Sonne** (hell) und **Venus** (dunkel). Die dunklen Werte der
   `--dl-*` stehen in `src/app.css` unter `prefers-color-scheme: dark`. Nach einem Update von
   `@bespex/themes` schreibt `node tools/themes.mjs` die Handy-Farben (`../android/.../Palette.gen.kt`)
-  neu und prüft die Regeln des Sonnenbalkens.
+  neu und prüft die Regeln des Sonnenbalkens. Dort stehen auch die Farben der Tageszeiten; daraus entstehen
+  `src/phases.gen.css` und `Phases.gen.kt`.
 - Vorlagen aus `../../Tasqlet/desktop` (Tray, Popover, Logo) übernehmen statt neu erfinden.
 - Code, Kommentare, Commits: Englisch. Konzept und Gespräch: Deutsch.
 - Commits ohne KI-Hinweise (kein `Co-Authored-By`, kein „Generated with“).
@@ -65,7 +69,7 @@ dort eine KI eingerichtet ist.
 ## Bauen und prüfen
 
 ```sh
-npm run dev          # Browser-Vorschau mit Mock: http://localhost:1440 (#search, #week, #types … öffnen die Ansicht)
+npm run dev          # Browser-Vorschau mit Mock: http://localhost:1440 (#search, #week, #types … öffnen die Ansicht, #planner/2026-12-16 den Planer)
 ./run.sh --show      # Desktop-App mit Hot Reload, Popover gleich offen (auch ../run.sh im Hauptordner)
 npm run check        # svelte-check + prettier --check
 npm test             # vitest

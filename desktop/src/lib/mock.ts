@@ -4,6 +4,7 @@
 // the page reloads.
 
 import type {
+  PartOfDay,
   AbsenceSpan,
   Calendars,
   Connection,
@@ -19,6 +20,7 @@ import type {
   EventType,
   NotifySettings,
   Offer,
+  Outlook,
   PlaceOffers,
   Problem,
   Room,
@@ -27,11 +29,14 @@ import type {
   TimeChange,
   TypeEdit,
   Types,
+  WeekDay,
 } from "./types";
 
 const TODAY = "2026-12-16";
 const WORK = "#3f51b5";
 const HOME = "#2e8b57";
+
+import { PHASES, phaseAt } from "./words";
 
 function ev(
   uid: string,
@@ -392,7 +397,36 @@ export function month(date: string): DayChoice[] {
   });
 }
 
+/** The parts of the day and their free stretches, as the core's `Phase::free` (simplified). */
+function withPhases(d: Day): Day {
+  for (const a of d.agenda) {
+    const start = a.slot ? minutes(a.slot.start) : null;
+    a.phase = start === null ? "morning" : phaseAt(start);
+  }
+  d.phases = (Object.keys(PHASES) as PartOfDay[]).map((kind) => {
+    const open = { morning: 480, afternoon: 720, evening: 1080 }[kind];
+    const close = { morning: 720, afternoon: 1080, evening: 1380 }[kind];
+    const gaps: { before: number | null; from: number; until: number }[] = [];
+    let cursor = open;
+    let here = false;
+    d.agenda.forEach((a, i) => {
+      if (a.phase !== kind) return;
+      here = true;
+      if (!a.slot) return;
+      if (minutes(a.slot.start) >= cursor + 60) gaps.push({ before: i, from: cursor, until: minutes(a.slot.start) });
+      cursor = Math.max(cursor, minutes(a.slot.end));
+    });
+    if (here && close >= cursor + 60) gaps.push({ before: null, from: cursor, until: close });
+    return { kind, calm: !here, gaps };
+  });
+  return d;
+}
+
 export function day(date?: string): Day {
+  return withPhases(exampleDay(date));
+}
+
+function exampleDay(date?: string): Day {
   const copy: Day = structuredClone(snapshot);
   const seen = date ?? TODAY;
   if (!copy.week.some((d) => d.date === seen)) {
@@ -407,12 +441,82 @@ export function day(date?: string): Day {
     copy.open = 0;
   }
   copy.date = date;
-  copy.agenda = [];
+  copy.agenda = placedOn(date).map(agendaOf);
   copy.due = [];
   copy.open = 0;
   copy.ahead = copy.ahead.filter((g) => g.date > date);
   if (!entry) copy.sun = { ...copy.sun, busy: [], freePercent: 100, phrase: { kind: "wholeDay" } };
   return withHoliday(copy);
+}
+
+/** The events of the sheet that lie on a day, by time: those moved in the preview stand where they are now. */
+function placedOn(date: string): EventDetail[] {
+  const key = (d: EventDetail) => (d.content.time.allDay ? "" : d.content.time.from);
+  return Object.values(details)
+    .filter((d) => d.content.time.first === date)
+    .sort((a, b) => key(a).localeCompare(key(b)));
+}
+
+function agendaOf(d: EventDetail): Day["agenda"][number] {
+  const t = d.content.time;
+  return {
+    uid: d.uid,
+    calendar: d.calendar,
+    title: d.content.title,
+    slot: t.allDay ? null : { start: t.from, end: t.until },
+    place: d.content.place || undefined,
+    past: t.first < TODAY || (t.first === TODAY && !t.allDay && t.until <= "12:00"),
+  };
+}
+
+/** Whole weeks as the core's `outlook`: sun and windows follow the events. */
+export function outlook(start: string, weeks: number): Outlook {
+  const windows: Outlook["windows"] = [
+    { kind: "morning", from: "07:00", until: "12:00", suggest: "09:00" },
+    { kind: "afternoon", from: "12:00", until: "18:00", suggest: "14:00" },
+    { kind: "evening", from: "18:00", until: "22:00", suggest: "18:30" },
+    { kind: "wholeDay", from: "07:00", until: "22:00", suggest: "10:00" },
+  ];
+  const place = (w: WeekDay): WeekDay => {
+    const others = w.entries.filter((e) => e.kind === "event" && details[e.uid]?.content.title !== e.title);
+    const own = placedOn(w.date).map((d) => {
+      const a = agendaOf(d);
+      const color = d.calendar === "work" ? WORK : HOME;
+      return {
+        ...ev(d.uid, a.title, a.slot?.start ?? null, a.slot?.end ?? null, { color, past: a.past }),
+        date: w.date,
+      };
+    });
+    const events = [...others, ...own].filter((e) => e.kind === "event");
+    events.sort((a, b) => (a.slot?.start ?? "").localeCompare(b.slot?.start ?? ""));
+    const busy = events
+      .filter((e) => e.slot && !e.paused)
+      .map((e) => [minutes(e.slot!.start), minutes(e.slot!.end)] as [number, number]);
+    const free = (from: string, until: string) =>
+      w.date >= TODAY && !busy.some(([a, b]) => a < minutes(until) && b > minutes(from));
+    const taken = busy.reduce((sum, [a, b]) => sum + b - a, 0);
+    return {
+      ...w,
+      entries: events,
+      agenda: events.map((e) => (e.slot ? `${e.slot.start} ${e.title}` : e.title)),
+      sun: {
+        ...FREE,
+        busy,
+        freePercent: Math.max(0, Math.round(100 - taken / 9)),
+        phrase: { kind: busy.length ? "mostlyFree" : "wholeDay" },
+      },
+      fits: Object.fromEntries(windows.map((x) => [x.kind, free(x.from, x.until)])) as WeekDay["fits"],
+    };
+  };
+  return {
+    weeks: Array.from({ length: weeks }, (_, i) => day(plusDays(start, i * 7)).week.map(place)),
+    routine: [],
+    windows,
+  };
+}
+
+export function openPlanner(date: string | null): void {
+  window.open(`#planner${date ? `/${date}` : ""}`, "_blank");
 }
 
 export function toggle(id: string): void {
@@ -603,6 +707,7 @@ const account: Connection = {
   missed: [],
   readOn: null,
   readAt: null,
+  saved: false,
   problem: null,
   sync: { on: null, at: null, problem: null, waiting: 0 },
 };

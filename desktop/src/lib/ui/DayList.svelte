@@ -15,9 +15,9 @@
   // its own, then *Voraus* with the day in the column of the times. A click on an appointment shows
   // it. The desktop adds what a mouse offers: actions on hover (+ for a preparation, ↑/↓) and the same
   // and more in the menu of the right mouse button.
-  import type { AbsenceSpan, Day } from "../types";
+  import type { AbsenceSpan, Day, PartOfDay } from "../types";
   import type { SheetStart } from "./EventSheet.svelte";
-  import { below, dayAndMonth, dayName, dayOfMonth, hint, shift, weekday } from "../words";
+  import { below, dayAndMonth, dayName, dayOfMonth, hint, phaseCalm, phaseFree, shift, weekday } from "../words";
   import AbsenceCard from "./AbsenceCard.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
   import PrepRow from "./PrepRow.svelte";
@@ -35,8 +35,11 @@
     onselect,
     onopen,
     onconnect,
+    phase = null,
   }: {
     day: Day;
+    /** Zoom level T: only this part of the day, with its free stretches. */
+    phase?: PartOfDay | null;
     onaccept: (chosen: number[]) => void;
     ondismiss: () => void;
     /** Free, away? The answer to the question card. */
@@ -59,7 +62,10 @@
   const own = $derived(
     day.due.filter((d) => d.eventDate === day.date && day.agenda.some((a) => a.uid && a.uid === d.uid)),
   );
-  const others = $derived(day.due.filter((d) => !own.includes(d)));
+  const others = $derived(phase ? [] : day.due.filter((d) => !own.includes(d)));
+  const ahead = $derived(phase ? [] : day.ahead);
+  const free = $derived(day.phases?.find((p) => p.kind === phase));
+  const shown = (a: Day["agenda"][number]) => !phase || (a.phase ?? "morning") === phase;
 
   /** The event a preparation is being added to: `uid date`. */
   let adding = $state<string | null>(null);
@@ -145,6 +151,11 @@
   }
 </script>
 
+{#snippet island(gap: { from: number; until: number }, last: boolean)}
+  {@const [bold, rest] = phaseFree(phase!, gap.from, gap.until, last)}
+  <p class="island"><span aria-hidden="true">{phase === "evening" ? "☾" : "☀"}</span> <b>{bold}</b> · {rest}</p>
+{/snippet}
+
 {#snippet addRow(uid: string, date: string)}
   {#if adding === `${uid} ${date}`}
     <form class="add" style:margin-left={`${TIME}px`} onsubmit={(e) => add(uid, date, e)}>
@@ -162,7 +173,12 @@
 {/snippet}
 
 <div class="list">
-  {#if day.question}
+  {#if phase}
+    {#if free?.calm}
+      {@const [title, text] = phaseCalm(phase)}
+      <div class="calm"><strong>{title}</strong><span>{text}</span></div>
+    {/if}
+  {:else if day.question}
     {@const q = day.question}
     {#key `${q.uid} ${q.date}`}
       <div class="card"><AbsenceCard span={q} today={day.today} onanswer={(f, a) => onanswer(q, f, a)} /></div>
@@ -180,50 +196,59 @@
       slot: a.own === undefined ? a.slot : a.own,
     }}
     {@const text = below(a, day.today)}
-    <div class="event" class:past={a.past || a.paused} class:paused={a.paused} data-uid={a.uid}>
-      <button
-        class="event-row"
-        class:inert={!onopen}
-        title={onopen ? "Termin ansehen" : undefined}
-        onclick={() => onopen?.(ev)}
-        oncontextmenu={(e) => {
-          if (!a.uid) return;
-          e.preventDefault();
-          eventMenu(e, ev);
-        }}
-      >
-        <span class="time" style:width={`${TIME}px`}>{a.slot?.start ?? ""}</span>
-        <span class="what">
-          <span class="title">{a.title}</span>
-          {#if text}<span class="below">{text}</span>{/if}
-        </span>
-      </button>
-      {#if a.uid && mayPrepare(ev)}
+    {@const gap = free?.gaps.find((g) => g.before === i)}
+    {#if shown(a)}
+      {#if gap}{@render island(gap, false)}{/if}
+      <div class="event" class:past={a.past || a.paused} class:paused={a.paused} data-uid={a.uid}>
         <button
-          class="plus"
-          title="Vorbereitung hinzufügen"
-          aria-label={`Vorbereitung für ${a.title}`}
-          onclick={() => startAdding(ev.uid, ev.date)}
+          class="event-row"
+          class:inert={!onopen}
+          title={onopen ? "Termin ansehen" : undefined}
+          onclick={() => onopen?.(ev)}
+          oncontextmenu={(e) => {
+            if (!a.uid) return;
+            e.preventDefault();
+            eventMenu(e, ev);
+          }}
         >
-          +
+          <span class="time" style:width={`${TIME}px`}>{a.slot?.start ?? ""}</span>
+          <span class="what">
+            <span class="title">{a.title}</span>
+            {#if text}<span class="below">{text}</span>{/if}
+          </span>
         </button>
+        {#if a.uid && mayPrepare(ev)}
+          <button
+            class="plus"
+            title="Vorbereitung hinzufügen"
+            aria-label={`Vorbereitung für ${a.title}`}
+            onclick={() => startAdding(ev.uid, ev.date)}
+          >
+            +
+          </button>
+        {/if}
+      </div>
+      {#if day.agenda.findIndex((x) => x.uid === a.uid) === i}
+        {#each own.filter((d) => d.uid === a.uid) as p (p.id)}
+          <div style:margin-left={`${TIME}px`}>
+            <PrepRow
+              title={p.title}
+              done={p.done}
+              box={30}
+              ontoggle={() => ontoggle(p.id)}
+              onmenu={(e) => prepMenu(e, p, { title: a.title, date: day.date }, {})}
+            />
+          </div>
+        {/each}
+        {#if a.uid}{@render addRow(a.uid, ev.date)}{/if}
       {/if}
-    </div>
-    {#if day.agenda.findIndex((x) => x.uid === a.uid) === i}
-      {#each own.filter((d) => d.uid === a.uid) as p (p.id)}
-        <div style:margin-left={`${TIME}px`}>
-          <PrepRow
-            title={p.title}
-            done={p.done}
-            box={30}
-            ontoggle={() => ontoggle(p.id)}
-            onmenu={(e) => prepMenu(e, p, { title: a.title, date: day.date }, {})}
-          />
-        </div>
-      {/each}
-      {#if a.uid}{@render addRow(a.uid, ev.date)}{/if}
     {/if}
   {/each}
+
+  {#if phase}
+    {@const tail = free?.gaps.find((g) => g.before === null)}
+    {#if tail}{@render island(tail, true)}{/if}
+  {/if}
 
   {#each others as p (p.id)}
     {@const down = p.intended && p.eventDate !== day.date && !p.done}
@@ -239,11 +264,11 @@
     />
   {/each}
 
-  {#if day.ahead.length}
+  {#if ahead.length}
     {#if day.agenda.length || others.length}<hr />{/if}
     <h2 class="zone">Voraus</h2>
   {/if}
-  {#each day.ahead as g (g.uid + g.date)}
+  {#each ahead as g (g.uid + g.date)}
     {@const ev = { uid: g.uid, date: g.date, title: g.title, calendar: g.calendar ?? null, slot: g.slot }}
     <article class="group" class:clear={g.open === 0}>
       <div class="event" data-uid={g.uid}>
@@ -313,6 +338,34 @@
     display: flex;
     flex-direction: column;
     padding: 12px 10px 24px 16px;
+  }
+  .island {
+    margin: 6px 6px 6px 0;
+    padding: 9px 14px;
+    border: 1px dashed color-mix(in srgb, var(--sx-accent-ink) 48%, transparent);
+    border-radius: var(--sx-radius-l);
+    background: color-mix(in srgb, var(--sx-accent-soft) 34%, transparent);
+    color: var(--sx-ink-2);
+  }
+  .island b,
+  .island span {
+    color: var(--sx-ink);
+  }
+  .calm {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-right: 6px;
+    padding: 26px 20px;
+    border: 1px solid var(--sx-line);
+    border-radius: 20px;
+    background: var(--sx-raised);
+    text-align: center;
+    color: var(--sx-ink-2);
+  }
+  .calm strong {
+    font-size: 16px;
+    color: var(--sx-ink);
   }
   .card {
     margin: 0 6px 12px 0;

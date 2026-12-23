@@ -19,9 +19,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::edit::{DraftDto, repeat_name};
 
-/// How many occurrences one event may unfold into (as in [`crate::dav`]).
-const EXPAND_LIMIT: usize = 50_000;
-
 /// What can be changed of an event; `reminders` in minutes before the start (all-day: before the
 /// midnight it begins with), empty: the general ones apply.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -448,7 +445,7 @@ impl Object {
     }
 
     fn find(&self, date: NaiveDate, start: Option<NaiveTime>) -> Option<Found> {
-        let expanded = self.cal.expand_dates(Tz::Floating, EXPAND_LIMIT);
+        let expanded = crate::dav::unfold_until(&self.cal, date);
         let mut best: Option<Found> = None;
         for occurrence in expanded.events {
             let comp = self.cal.component_by_id(occurrence.comp_id)?;

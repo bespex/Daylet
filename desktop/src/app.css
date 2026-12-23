@@ -2,6 +2,7 @@
    nothing else. Daylet's own: the cool grey of shadow (app-beschreibung.md §7). */
 
 @import "@bespex/themes/sx.css";
+@import "./phases.gen.css";
 
 :root,
 [data-sx-theme] {

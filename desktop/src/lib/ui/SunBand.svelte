@@ -57,6 +57,7 @@
   // One step per turn of the wheel, however many events a touchpad sends for it.
   let wheelUntil = 0;
   function onwheel(e: WheelEvent): void {
+    if (e.ctrlKey) return; // zooms
     const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
     if (Math.abs(delta) < 4) return;
     e.preventDefault();

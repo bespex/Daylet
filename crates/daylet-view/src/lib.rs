@@ -16,9 +16,10 @@ use std::sync::Mutex;
 use chrono::{Days, NaiveDate, NaiveDateTime, NaiveTime, Timelike};
 use daylet_core::absence::is_free;
 use daylet_core::{
-    AheadHint, Cue, EventType, Lead, Occurrence, OccurrenceKey, Origin, PartOfDay, Phrase,
-    Preparation, Reason, SheetEntry, TypePreparation, When, accept, day_sheet, day_view,
-    offers_type, suggestions, sun_day, type_from_event, types::preparation_id,
+    AheadHint, Cue, EventType, Lead, Occurrence, OccurrenceKey, Origin, PartOfDay, Phase,
+    PhaseFree, Phrase, Preparation, Reason, SheetEntry, SunDay, TypePreparation, When, Window,
+    accept, day_sheet, day_view, offers_type, routine_titles, suggestions, sun_day,
+    type_from_event, types::preparation_id,
 };
 use daylet_store::{Kind, Record, Settings, Store, dismissed_id, fresh_id};
 use serde::{Deserialize, Serialize};
@@ -32,6 +33,7 @@ pub mod notify;
 pub mod order;
 pub mod place;
 pub mod providers;
+pub mod saved;
 pub mod server;
 pub mod source;
 pub mod sync;
@@ -130,6 +132,38 @@ impl State {
                 }
                 Record::Settings(s) => self.settings = s,
             }
+        }
+    }
+
+    /// A day as the week list and the outlook show it.
+    fn week_day(&self, d: NaiveDate, now: NaiveDateTime) -> WeekDayDto {
+        let (occurrences, preps) = (&self.occurrences, &self.preparations);
+        let frame = self.settings.frame;
+        let v = day_view(d, now, occurrences, preps);
+        let free = |d: Option<NaiveDate>| d.is_some_and(|d| is_free(d, occurrences));
+        let sun = sun_day(d, frame, now, occurrences);
+        let day_off = free(Some(d));
+        WeekDayDto {
+            free: day_off,
+            free_begins: day_off && !free(d.pred_opt()),
+            free_ends: day_off && !free(d.succ_opt()),
+            fits: FitsDto::of(&sun, d, now),
+            entries: day_sheet(d, now, frame, occurrences, preps)
+                .into_iter()
+                .map(|e| SheetDto::of(e, d, &self.source.calendars))
+                .collect(),
+            date: d.to_string(),
+            sun: SunDto::of(&sun),
+            open: v.open_count(),
+            agenda: v
+                .agenda
+                .iter()
+                .map(|a| match a.when {
+                    When::AllDay => a.title.clone(),
+                    When::Timed { .. } if a.occurrence.day < d => a.title.clone(),
+                    When::Timed { start, .. } => format!("{} {}", hhmm(start), a.title),
+                })
+                .collect(),
         }
     }
 
@@ -451,6 +485,15 @@ impl Data {
         Ok(())
     }
 
+    /// The birthdays of the contacts, read after the events; the events stay as they are.
+    pub fn set_birthdays(&self, birthdays: Vec<source::SourceBirthday>) {
+        let mut st = self.state();
+        if st.events != Events::Example {
+            st.source.birthdays = birthdays;
+            st.unfold();
+        }
+    }
+
     /// An account was connected and read: its events replace the example (or the account before).
     /// What was prepared for the example goes; a choice of calendars this account does not know
     /// would leave nothing, so then all count.
@@ -727,6 +770,28 @@ impl Data {
         st.save(record)
     }
 
+    /// `weeks` weeks from the one of `start` on, for the outlook.
+    pub fn outlook(&self, start: NaiveDate, weeks: u32, now: NaiveDateTime) -> OutlookDto {
+        let st = self.state();
+        let monday = start
+            .checked_sub_days(Days::new(start.weekday_from_monday()))
+            .unwrap_or(start);
+        let days: Vec<NaiveDate> = monday.iter_days().take(weeks as usize * 7).collect();
+        let routine = routine_titles(
+            st.occurrences
+                .iter()
+                .filter(|o| days.iter().any(|d| o.when_on(*d).is_some())),
+        );
+        OutlookDto {
+            weeks: days
+                .chunks(7)
+                .map(|week| week.iter().map(|d| st.week_day(*d, now)).collect())
+                .collect(),
+            routine: routine.into_iter().collect(),
+            windows: Window::ALL.into_iter().map(WindowDto::of).collect(),
+        }
+    }
+
     pub fn day(&self, day: NaiveDate, now: NaiveDateTime) -> DayDto {
         let suggestion = self.suggestion(now.date()).map(|s| SuggestionDto::of(&s));
         let st = self.state();
@@ -740,33 +805,14 @@ impl Data {
             .unwrap_or(day);
         let week = (0..7)
             .filter_map(|i| week_start.checked_add_days(Days::new(i)))
-            .map(|d| {
-                let v = day_view(d, now, occurrences, preps);
-                let free = |d: Option<NaiveDate>| d.is_some_and(|d| is_free(d, occurrences));
-                WeekDayDto {
-                    free: free(Some(d)),
-                    free_begins: free(Some(d)) && !free(d.pred_opt()),
-                    free_ends: free(Some(d)) && !free(d.succ_opt()),
-                    entries: day_sheet(d, now, frame, occurrences, preps)
-                        .into_iter()
-                        .map(|e| SheetDto::of(e, d, &st.source.calendars))
-                        .collect(),
-                    date: d.to_string(),
-                    sun: SunDto::of(&sun_day(d, frame, now, occurrences)),
-                    open: v.open_count(),
-                    agenda: v
-                        .agenda
-                        .iter()
-                        .map(|a| match a.when {
-                            When::AllDay => a.title.clone(),
-                            When::Timed { .. } if a.occurrence.day < d => a.title.clone(),
-                            When::Timed { start, .. } => format!("{} {}", hhmm(start), a.title),
-                        })
-                        .collect(),
-                }
-            })
+            .map(|d| st.week_day(d, now))
             .collect();
+        let timed: Vec<(When, bool)> = view.agenda.iter().map(|a| (a.when, !a.paused)).collect();
         DayDto {
+            phases: Phase::ALL
+                .into_iter()
+                .map(|p| PhaseDto::of(p, p.free(&timed)))
+                .collect(),
             source: source_name(st.events),
             date: day.to_string(),
             today: now.date().to_string(),
@@ -795,6 +841,7 @@ impl Data {
                             time: hhmm(at),
                         }),
                     past: a.past,
+                    phase: phase_name(Phase::of(a.when)),
                 })
                 .collect(),
             due: view
@@ -880,6 +927,8 @@ pub struct DayDto {
     pub week_number: u32,
     pub week: Vec<WeekDayDto>,
     pub agenda: Vec<AgendaDto>,
+    /// Morning, afternoon and evening with their free stretches.
+    pub phases: Vec<PhaseDto>,
     pub due: Vec<DueDto>,
     pub ahead: Vec<AheadDto>,
     /// Open preparations under *Heute*.
@@ -907,6 +956,109 @@ pub struct WeekDayDto {
     pub agenda: Vec<String>,
     /// The day in the week list: appointments, free stretches, today the line for now.
     pub entries: Vec<SheetDto>,
+    /// Which windows of the day are still free and not over. A day
+    /// off fits like any other: nothing that rests meanwhile takes its time.
+    pub fits: FitsDto,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FitsDto {
+    pub morning: bool,
+    pub afternoon: bool,
+    pub evening: bool,
+    pub whole_day: bool,
+}
+
+impl FitsDto {
+    fn of(sun: &SunDay, day: NaiveDate, now: NaiveDateTime) -> Self {
+        let ahead = |w: Window| day > now.date() || day == now.date() && w.is_ahead(now.time());
+        let fits = |w: Window| ahead(w) && w.is_free(&sun.busy);
+        Self {
+            morning: fits(Window::Morning),
+            afternoon: fits(Window::Afternoon),
+            evening: fits(Window::Evening),
+            whole_day: fits(Window::WholeDay),
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct PhaseDto {
+    pub kind: &'static str,
+    /// Nothing stands in it and nothing reaches into it.
+    pub calm: bool,
+    pub gaps: Vec<GapDto>,
+}
+
+#[derive(Serialize)]
+pub struct GapDto {
+    /// The index in `agenda` it stands before; `null` after the last one.
+    pub before: Option<usize>,
+    /// Minutes since midnight, past 1440 after midnight.
+    pub from: u32,
+    pub until: u32,
+}
+
+impl PhaseDto {
+    fn of(phase: Phase, free: PhaseFree) -> Self {
+        Self {
+            kind: phase_name(phase),
+            calm: free.calm,
+            gaps: free
+                .gaps
+                .into_iter()
+                .map(|g| GapDto {
+                    before: g.before,
+                    from: g.from,
+                    until: g.until,
+                })
+                .collect(),
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct OutlookDto {
+    /// Monday to Sunday each.
+    pub weeks: Vec<Vec<WeekDayDto>>,
+    /// Titles that occur so often here that they are nothing special.
+    pub routine: Vec<String>,
+    pub windows: Vec<WindowDto>,
+}
+
+#[derive(Serialize)]
+pub struct WindowDto {
+    /// `morning`, `afternoon`, `evening` or `wholeDay`, as in [`FitsDto`].
+    pub kind: &'static str,
+    pub from: String,
+    pub until: String,
+    /// Where *Termin hier* lays a new appointment.
+    pub suggest: String,
+}
+
+impl WindowDto {
+    fn of(w: Window) -> Self {
+        Self {
+            kind: match w {
+                Window::Morning => "morning",
+                Window::Afternoon => "afternoon",
+                Window::Evening => "evening",
+                Window::WholeDay => "wholeDay",
+            },
+            from: hhmm(w.span().start),
+            until: hhmm(w.span().end),
+            suggest: hhmm(w.suggest()),
+        }
+    }
+}
+
+fn phase_name(phase: Phase) -> &'static str {
+    match phase {
+        Phase::Morning => "morning",
+        Phase::Afternoon => "afternoon",
+        Phase::Evening => "evening",
+    }
 }
 
 /// One line of a day in the week list.
@@ -1026,6 +1178,8 @@ pub struct AgendaDto {
     /// When it ends, if that is on a later day; the slot then stops at midnight.
     pub later: Option<LaterDto>,
     pub past: bool,
+    /// `morning`, `afternoon` or `evening`.
+    pub phase: &'static str,
 }
 
 #[derive(Serialize)]
@@ -1557,6 +1711,35 @@ mod tests {
         let edit: TypeEdit =
             serde_json::from_str(r#"{"kind":"cycleLead","id":"t-doc","index":0}"#).unwrap();
         assert!(data.edit_type(edit).is_ok());
+    }
+
+    #[test]
+    fn the_outlook_covers_whole_weeks() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 16).unwrap();
+        let data = Data::example(today);
+        let noon = today.and_hms_opt(12, 0, 0).unwrap();
+        let json = serde_json::to_value(data.outlook(today, 3, noon)).unwrap();
+        assert_eq!(json["weeks"].as_array().unwrap().len(), 3);
+        assert_eq!(json["weeks"][0][0]["date"], "2026-12-14");
+        // over, so nothing fits any more
+        assert_eq!(json["weeks"][0][0]["fits"]["wholeDay"], false);
+        // the appointment at ten takes the morning, not the evening
+        assert_eq!(json["weeks"][0][2]["fits"]["morning"], false);
+        assert_eq!(json["weeks"][0][2]["fits"]["evening"], true);
+        // what is over today does not fit any more, free or not
+        let fits = |day: u32, hour| {
+            let now = today.and_hms_opt(hour, 30, 0).unwrap();
+            let json = serde_json::to_value(data.outlook(today, 1, now)).unwrap();
+            json["weeks"][0][day as usize - 14]["fits"].clone()
+        };
+        assert_eq!(fits(16, 21)["evening"], true);
+        assert_eq!(fits(16, 22)["evening"], false);
+        assert_eq!(fits(16, 22)["wholeDay"], false);
+        assert_eq!(fits(20, 22)["wholeDay"], true);
+        assert_eq!(json["windows"][2]["suggest"], "18:30");
+        assert!(json["routine"].is_array());
+        let day = serde_json::to_value(data.day(today, noon)).unwrap();
+        assert_eq!(day["agenda"][0]["phase"], "morning");
     }
 
     #[test]

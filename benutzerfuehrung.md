@@ -140,6 +140,19 @@ Maus und die Tastatur es bequemer machen, weicht der Desktop ab:
 - Ortsvorschlag wie am Handy; mehrere passende Orte öffnet *Wählen* als Liste mit ihrer Herkunft. Die früheren Orte
   liest der Desktop beim ersten Blatt aus zwei Jahren des Kontos und behält sie sechs Stunden.
 
+**Planer** (eigenes Fenster: Knopf im Kopf des Popovers, `P`, `daylet --planner`):
+
+- Links drei Monate als Sonnenbalken, in der Mitte 1, 3 oder 7 Tage (`1` `3` `7`) oder die Wochen (`W`), auch mit
+  Strg+Mausrad, rechts der gewählte Tag wie im Popover. Wird das Fenster schmal, fällt erst der Tag weg, dann die Monate.
+- *Morgen, Nachmittag, Abend, Ganzer Tag, Nur Wochenende* (`F` schaltet durch): passende Tage leuchten, die anderen
+  treten zurück. Freie Tage passen auch; eine Tageszeit, die heute vorbei ist, nicht.
+- Klick wählt einen Tag, Überfahren in Monaten und Wochen zeigt ein Kärtchen mit *Tag öffnen* und *Termin hier* (mit
+  Filter gleich zur passenden Zeit). Die rechte Maustaste bietet dasselbe, in der Zeitachse zur Uhrzeit unter der Maus.
+- Ziehen verschiebt einen Termin in Viertelstunden oder auf einen anderen Tag, Esc bricht ab. Ein einzelner Termin ist
+  sofort verschoben (*Rückgängig* im Hinweis, der auch Überschneidungen nennt); bei einer Serie oder mit Gästen
+  öffnet sich das Blatt mit der neuen Zeit, erst *Sichern* schreibt.
+- ←/→ Tag, Bild ↑/↓ Woche, ↑/↓ Termin, Enter öffnet, `V` `B` `Entf` wie im Blatt, `N` neu, `T` heute.
+
 ## 12. Offen
 
 - Am Handy mit DAVx⁵ prüfen: ein einzelner Termin und eine Serie, anlegen, verschieben, löschen.

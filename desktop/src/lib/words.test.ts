@@ -116,6 +116,7 @@ describe("words", () => {
       missed: [],
       readOn: "2026-12-18",
       readAt: "14:05",
+      saved: false,
       problem: null,
       sync: { on: null, at: null, problem: null, waiting: 0 },
     };
@@ -127,6 +128,10 @@ describe("words", () => {
     expect(connectionShort({ ...offline, readAt: null })).toBe("CalDAV · nicht geladen");
     expect(connectionShort({ ...c, address: null })).toBe("Beispieldaten · Kalender verbinden");
     expect(connectionShort({ ...c, provider: "mailbox.org" })).toBe("mailbox.org · aktuell");
+    const kept = { ...c, saved: true, reading: true };
+    expect(connectionShort(kept, "2026-12-18")).toBe("CalDAV · Stand 14:05 Uhr, wird aktualisiert …");
+    expect(connectionShort(kept, "2026-12-19")).toBe("CalDAV · Stand Fr, 18.12., 14:05 Uhr, wird aktualisiert …");
+    expect(connectionState(kept)).toContain("Du siehst den Stand von Fr, 18.12. um 14:05 Uhr.");
     const partly = { ...c, missed: ["Geburtstage", "Gesammelte Adressen"] };
     expect(connectionShort(partly)).toBe("CalDAV · nicht alles aktuell");
     expect(connectionState(partly)).toContain("bis auf „Geburtstage“ und „Gesammelte Adressen“:");

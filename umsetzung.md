@@ -247,6 +247,8 @@ Anwendungspasswort für CalDAV/CardDAV, Testliste danach gelöscht):
 - Es gibt einen nur lesbaren **Geburtstagskalender** aus den Kontakten (jährliche Ganztagstermine
   mit Verweis auf den Kontakt). Dort liefert `sync-collection` 403; Abgleich über ctag und ganze
   Abfrage. Daylet darf Geburtstage nicht doppelt zeigen, wenn es zusätzlich `BDAY` aus CardDAV liest.
+- Kalt braucht der Server für die Termine eines Kalenders über eine Minute (2026-12-22: 108 s und 73 s), auch bei wenigen
+  Einträgen. Daylet zeigt deshalb beim Start den Stand vom letzten Lesen und fragt nur geänderte Kalender ab.
 - Ratenbegrenzung laut Server: 500 Anfragen pro Minute, 2500 pro Stunde je Konto.
 
 Die Werte stehen als Eintrag `mailbox-org` in `bespex/Data/dav-providers/v1/`.
