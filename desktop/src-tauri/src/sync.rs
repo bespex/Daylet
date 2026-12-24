@@ -5,8 +5,8 @@
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
+use bespex_dav::Client;
 use chrono::{Local, NaiveDate, Utc};
-use daylet_dav::Client;
 use daylet_view::Data;
 use daylet_view::dav::Account;
 use daylet_view::sync::{Lists, SyncError, Synced};

@@ -397,7 +397,7 @@ pub fn follow(app: AppHandle) {
             if st.version == version {
                 match events {
                     Ok((account, (mut source, missed))) => {
-                        source.birthdays = st.cards.birthdays();
+                        source.birthdays = dav::birthdays(&st.cards);
                         st.events = held;
                         st.missed = names(missed);
                         // an event written meanwhile is shown already, but may be missing in what
@@ -440,14 +440,14 @@ pub fn follow(app: AppHandle) {
                 crate::sync::wake(&app);
                 let mut keep = Saved::new(&account, &source, held, known.clone(), read_at);
                 save(&app, version, &keep);
-                let read = dav::read_cards(&account, &mut known);
+                let read = known.refresh(&account);
                 let fresh = {
                     let mut st = state.lock();
                     match read {
                         _ if st.version != version => false,
                         Ok(missed) => {
                             st.missed.extend(names(missed));
-                            app.state::<Data>().set_birthdays(known.birthdays());
+                            app.state::<Data>().set_birthdays(dav::birthdays(&known));
                             st.cards = known.clone();
                             st.problem = None;
                             st.read_at = read_now_stamp();

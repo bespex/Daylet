@@ -81,7 +81,7 @@ impl Saved {
             to: Some(to),
             calendars: self.calendars.clone(),
             read_only: self.read_only.clone(),
-            birthdays: self.cards.birthdays(),
+            birthdays: crate::dav::birthdays(&self.cards),
             ..SourceData::default()
         };
         for c in &self.calendars {

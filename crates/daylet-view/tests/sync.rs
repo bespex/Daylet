@@ -1,9 +1,9 @@
 //! Two devices that sync Daylet's own data over a real server (a Radicale).
 
+use bespex_dav::testing::{PASSWORD, Radicale, USER, radicale};
+use bespex_dav::{Client, Kind, Precondition};
 use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
 use daylet_core::OccurrenceKey;
-use daylet_dav::testing::{PASSWORD, Radicale, USER, radicale};
-use daylet_dav::{Client, Kind, Precondition};
 use daylet_store::Store;
 use daylet_view::sync::{Lists, SyncError, Synced};
 use daylet_view::{Absence, Data, Events};
@@ -305,7 +305,7 @@ fn offline_the_changes_wait() {
     offline.data.add_preparation(&trip(), "Koffer").unwrap();
     assert!(matches!(
         offline.try_sync(16),
-        Err(SyncError::Server(daylet_dav::Error::Network(_)))
+        Err(SyncError::Server(bespex_dav::Error::Network(_)))
     ));
     assert_eq!(offline.preps().len(), 1);
     // back online

@@ -1,7 +1,11 @@
 //! The desktop's source (umsetzung.md §3.1): calendars, events and birthdays of a CalDAV/CardDAV
-//! account, read with `daylet-dav` and turned into the same [`SourceData`] the phone hands over.
+//! account, read with `bespex-dav` of the kit and turned into the same [`SourceData`] the phone hands over.
 //! Recurrences are expanded here with `calcard`, in the machine's time zone.
 
+use bespex_dav::contacts::one_line;
+use bespex_dav::providers::Provider;
+pub use bespex_dav::{Account, Cards, Error, Missed};
+use bespex_dav::{Collection, Kind};
 use calcard::common::PartialDateTime;
 use calcard::common::timezone::Tz;
 use calcard::icalendar::dates::{CalendarExpand, TimeOrDelta};
@@ -10,16 +14,12 @@ use calcard::icalendar::{
     ICalendarParameterValue, ICalendarParticipationStatus, ICalendarProperty, ICalendarStatus,
     ICalendarValue,
 };
-use calcard::vcard::{VCard, VCardProperty, VCardValue};
 use chrono::{DateTime, Datelike, Days, Local, NaiveDate, NaiveDateTime};
-pub use daylet_dav::Error;
-use daylet_dav::{Client, Kind, Url};
 use serde::{Deserialize, Serialize};
 
 use std::collections::HashMap;
 
 use crate::place::{ContactDto, KnownPlaces, PastDto};
-use crate::providers::Provider;
 use crate::source::{CalendarObject, SourceBirthday, SourceCalendar, SourceData, SourceEvent};
 
 /// How many occurrences one event may unfold into (a daily series over decades stays below).
@@ -63,49 +63,6 @@ pub(crate) fn unfold_until(cal: &ICalendar, to: NaiveDate) -> CalendarExpand {
     cal.expand_dates(Tz::Floating, EXPAND_LIMIT)
 }
 
-/// The access to an account.
-#[derive(Clone, PartialEq, Eq)]
-pub struct Account {
-    /// `https://dav.example.org/` or a deeper path.
-    pub address: String,
-    /// Where the address books are, if not at `address` (a provider with a CardDAV server of its
-    /// own, [`crate::providers`]).
-    pub contacts: Option<String>,
-    pub user: String,
-    pub password: String,
-}
-
-/// Without the password, so it never ends up in a log.
-impl std::fmt::Debug for Account {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Account({} at {})", self.user, self.address)
-    }
-}
-
-/// The addresses to try for what the user typed: as it is if it names a scheme, else over https,
-/// for a bare domain also its usual `dav.` host. Of an e-mail address the domain counts. A name and
-/// a password within the address are dropped: they have their own fields.
-pub fn addresses(typed: &str) -> Vec<String> {
-    let typed = typed.trim();
-    if typed.contains("://") {
-        let plain = Url::parse(typed).ok().and_then(|mut u| {
-            u.set_username("").ok()?;
-            u.set_password(None).ok()?;
-            Some(u.to_string())
-        });
-        return vec![plain.unwrap_or_else(|| typed.into())];
-    }
-    let host = typed.rsplit('@').next().unwrap_or(typed);
-    if host.is_empty() {
-        return Vec::new();
-    }
-    let mut all = vec![format!("https://{host}")];
-    if !host.contains(['/', ':']) && !host.starts_with("dav.") {
-        all.push(format!("https://dav.{host}"));
-    }
-    all
-}
-
 /// Looks for the account at what the user typed and reads it: at the provider's servers if one is
 /// known, else at the address. Gives the address that worked along, for the next time.
 pub fn find(
@@ -116,7 +73,7 @@ pub fn find(
     from: NaiveDate,
     to: NaiveDate,
 ) -> Result<(Account, SourceData), Error> {
-    locate(typed, provider, user, password, |a| read(a, from, to))
+    Account::find(typed, provider, user, password, |a| read(a, from, to))
 }
 
 /// Like [`find`], but only signs in and lists the calendars, without their events and the
@@ -127,48 +84,12 @@ pub fn check(
     user: &str,
     password: &str,
 ) -> Result<(Account, SourceData), Error> {
-    locate(typed, provider, user, password, calendars)
-}
-
-fn locate<T>(
-    typed: &str,
-    provider: Option<&Provider>,
-    user: &str,
-    password: &str,
-    attempt: impl Fn(&Account) -> Result<T, Error>,
-) -> Result<(Account, T), Error> {
-    let (addresses, contacts) = match provider {
-        Some(p) => (vec![p.caldav.url.clone()], p.contacts().map(String::from)),
-        None => (addresses(typed), None),
-    };
-    let mut failed: Option<Error> = None;
-    for address in addresses {
-        let account = Account {
-            address,
-            contacts: contacts.clone(),
-            user: user.into(),
-            password: password.into(),
-        };
-        match attempt(&account) {
-            Ok(found) => return Ok((account, found)),
-            // the right server, the wrong password
-            Err(Error::Unauthorized) => return Err(Error::Unauthorized),
-            // a host that does not exist says less than one that answered
-            Err(e) => {
-                if !matches!(e, Error::Network(_)) || failed.is_none() {
-                    failed = Some(e);
-                }
-            }
-        }
-    }
-    Err(failed.unwrap_or_else(|| Error::Address(typed.into())))
+    Account::find(typed, provider, user, password, calendars)
 }
 
 /// The calendars of the account, without events.
 fn calendars(account: &Account) -> Result<SourceData, Error> {
-    let Opened {
-        client, calendars, ..
-    } = open(account)?;
+    let (client, calendars) = account.calendars()?;
     let mut data = SourceData::default();
     if let Some(home) = &calendars {
         for c in client.collections(home)? {
@@ -184,45 +105,14 @@ fn calendars(account: &Account) -> Result<SourceData, Error> {
     Ok(data)
 }
 
-fn source_calendar(c: &daylet_dav::Collection, account: &Account) -> SourceCalendar {
+fn source_calendar(c: &Collection, account: &Account) -> SourceCalendar {
     let address = c.url.to_string();
     SourceCalendar {
-        name: c.name.clone().unwrap_or_else(|| last_segment(&address)),
+        name: c.label(),
         address,
         account: account.user.clone(),
         color: c.color.as_deref().and_then(argb),
     }
-}
-
-/// The account's servers: its calendars, and its address books where they are.
-struct Opened {
-    client: Client,
-    calendars: Option<Url>,
-    books: Option<(Client, Url)>,
-}
-
-fn open(account: &Account) -> Result<Opened, Error> {
-    let client = Client::new(&account.address, &account.user, &account.password)?;
-    let homes = client.discover()?;
-    let books = match &account.contacts {
-        Some(at) => {
-            let other = Client::new(at, &account.user, &account.password)?;
-            let home = other.discover()?.address_books;
-            home.map(|h| (other, h))
-        }
-        None => match homes.address_books {
-            Some(h) => Some((
-                Client::new(&account.address, &account.user, &account.password)?,
-                h,
-            )),
-            None => None,
-        },
-    };
-    Ok(Opened {
-        client,
-        calendars: homes.calendars,
-        books,
-    })
 }
 
 /// Everything the account holds for the days `from` to `to`: its calendars with events (task lists
@@ -234,32 +124,15 @@ pub fn read(account: &Account, from: NaiveDate, to: NaiveDate) -> Result<SourceD
         return Err(m.error);
     }
     let mut cards = Cards::default();
-    if let Some(m) = read_cards(account, &mut cards)?.into_iter().next() {
+    if let Some(m) = cards.refresh(account)?.into_iter().next() {
         return Err(m.error);
     }
-    data.birthdays = cards.birthdays();
+    data.birthdays = birthdays(&cards);
     Ok(data)
 }
 
-/// A calendar or address book that did not answer this time, by its name; what it held before is
-/// kept. The rest of the read went through.
-#[derive(Debug)]
-pub struct Missed {
-    pub name: String,
-    pub error: Error,
-}
-
-/// What a collection says about its state: its sync token, else its CTag. Unchanged, its entries are
-/// as last read; a server that says neither is asked each time.
-fn tag(c: &daylet_dav::Collection) -> Option<String> {
-    c.sync_token.clone().or_else(|| c.ctag.clone())
-}
-
 /// Notes in the log which calendar was asked for its events and how long the answer took.
-fn asked<T>(
-    c: &daylet_dav::Collection,
-    ask: impl FnOnce() -> Result<Vec<T>, Error>,
-) -> Result<Vec<T>, Error> {
+fn asked<T>(c: &Collection, ask: impl FnOnce() -> Result<Vec<T>, Error>) -> Result<Vec<T>, Error> {
     let begin = std::time::Instant::now();
     let answer = ask();
     if let Ok(entries) = &answer {
@@ -271,21 +144,6 @@ fn asked<T>(
         );
     }
     answer
-}
-
-/// Only the sign-in fails the whole read; any other error of one collection is that one's.
-fn own(error: Error, c: &daylet_dav::Collection, missed: &mut Vec<Missed>) -> Result<(), Error> {
-    match error {
-        Error::Unauthorized => Err(Error::Unauthorized),
-        error => {
-            let name = c
-                .name
-                .clone()
-                .unwrap_or_else(|| last_segment(c.url.as_str()));
-            missed.push(Missed { name, error });
-            Ok(())
-        }
-    }
 }
 
 /// The events of the calendars as read, by address with the tag and days they were read for, so
@@ -352,9 +210,7 @@ pub fn read_events(
     chosen: &[String],
     held: &mut Events,
 ) -> Result<(SourceData, Vec<Missed>), Error> {
-    let Opened {
-        client, calendars, ..
-    } = open(account)?;
+    let (client, calendars) = account.calendars()?;
     let mut data = SourceData {
         from: Some(from),
         to: Some(to),
@@ -382,7 +238,7 @@ pub fn read_events(
                 }
                 continue;
             }
-            let tag = tag(&c);
+            let tag = c.tag();
             let kept = match before {
                 Some(h) if tag.is_some() && h.tag == tag && h.from <= from && h.to >= to => h,
                 before => match asked(&c, || client.events_between(&c.url, &start, &end)) {
@@ -400,7 +256,7 @@ pub fn read_events(
                             .collect(),
                     },
                     Err(e) => {
-                        own(e, &c, &mut missed)?;
+                        missed.push(Missed::of(&c, e)?);
                         // asked again next time
                         Held {
                             tag: None,
@@ -419,106 +275,30 @@ pub fn read_events(
     Ok((data, missed))
 }
 
-/// The contacts of an account as read, by address book with its tag and per card its ETag, so that
-/// the next read lists only books that changed and fetches only cards that are new or changed:
-/// address books can hold thousands of cards (Open-Xchange collects every address one wrote to),
-/// and reading them whole takes minutes.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct Cards {
-    books: HashMap<String, Book>,
-    /// Whether they were read at least once.
-    pub read: bool,
+/// The birthdays of the contacts read so far.
+pub fn birthdays(cards: &Cards) -> Vec<SourceBirthday> {
+    let known = cards.contacts().into_iter().filter_map(|c| {
+        let date = c.birthday?;
+        Some(SourceBirthday {
+            uid: c.uid.unwrap_or_else(|| format!("{}@{date}", c.name)),
+            name: c.name,
+            date,
+        })
+    });
+    known.collect()
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-struct Book {
-    tag: Option<String>,
-    /// address → (ETag, vCard)
-    cards: HashMap<String, (Option<String>, String)>,
-}
-
-impl Cards {
-    fn all(&self) -> impl Iterator<Item = &str> {
-        self.books
-            .values()
-            .flat_map(|b| b.cards.values().map(|(_, vcf)| vcf.as_str()))
-    }
-
-    pub fn birthdays(&self) -> Vec<SourceBirthday> {
-        self.all().filter_map(birthday_from_vcard).collect()
-    }
-
-    /// The postal addresses of all contacts, for the place offers.
-    pub fn addresses(&self) -> Vec<ContactDto> {
-        self.all().flat_map(addresses_from_vcard).collect()
-    }
-
-    pub fn len(&self) -> usize {
-        self.books.values().map(|b| b.cards.len()).sum()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.len() == 0
-    }
-}
-
-/// Brings `cards` up to date with all address books of the account: a book whose tag is unchanged
-/// is left as it is; of the others the cards are listed (addresses and ETags) and only new or
-/// changed ones fetched, gone ones dropped. A book that fails keeps its cards and is named.
-pub fn read_cards(account: &Account, cards: &mut Cards) -> Result<Vec<Missed>, Error> {
-    let Opened { books, .. } = open(account)?;
-    let mut missed = Vec::new();
-    let mut before = cards.books.clone();
-    let mut now = HashMap::new();
-    if let Some((client, home)) = &books {
-        for book in client.collections(home)? {
-            if book.kind != Kind::AddressBook {
-                continue;
-            }
-            let address = book.url.to_string();
-            let old = before.remove(&address).unwrap_or_default();
-            let tag = tag(&book);
-            if cards.read && tag.is_some() && old.tag == tag {
-                now.insert(address, old);
-                continue;
-            }
-            match refresh(client, &book.url, &old.cards) {
-                Ok(fresh) => {
-                    now.insert(address, Book { tag, cards: fresh });
-                }
-                Err(e) => {
-                    own(e, &book, &mut missed)?;
-                    now.insert(address, Book { tag: None, ..old });
-                }
-            }
-        }
-    }
-    cards.books = now;
-    cards.read = true;
-    Ok(missed)
-}
-
-/// The cards of one address book, fetching only those not in `old` with the same ETag.
-fn refresh(
-    client: &Client,
-    book: &Url,
-    old: &HashMap<String, (Option<String>, String)>,
-) -> Result<HashMap<String, (Option<String>, String)>, Error> {
-    let mut now = HashMap::new();
-    let mut wanted = Vec::new();
-    for r in client.list(book)? {
-        let key = r.url.to_string();
-        match old.get(&key) {
-            Some((etag, vcf)) if etag.is_some() && *etag == r.etag => {
-                now.insert(key, (etag.clone(), vcf.clone()));
-            }
-            _ => wanted.push(r.url),
-        }
-    }
-    for card in client.get_many(book, Kind::AddressBook, &wanted)? {
-        now.insert(card.url.to_string(), (card.etag, card.body));
-    }
-    Ok(now)
+/// The postal addresses of the contacts read so far, for the place offers.
+fn addresses(cards: &Cards) -> Vec<ContactDto> {
+    let each = |c: bespex_dav::Contact| {
+        let (name, organization) = (c.name, c.organization);
+        c.addresses.into_iter().map(move |address| ContactDto {
+            name: name.clone(),
+            organization: organization.clone(),
+            address,
+        })
+    };
+    cards.contacts().into_iter().flat_map(each).collect()
 }
 
 /// What the account knows about places, for offers on the sheet ([`crate::place`]): where its
@@ -530,9 +310,7 @@ pub fn read_places(
     to: NaiveDate,
     cards: &Cards,
 ) -> Result<KnownPlaces, Error> {
-    let Opened {
-        client, calendars, ..
-    } = open(account)?;
+    let (client, calendars) = account.calendars()?;
     let mut latest: HashMap<(String, String), NaiveDate> = HashMap::new();
     let (start, end) = (utc_stamp(from), utc_stamp(to + Days::new(1)));
     if let Some(home) = &calendars {
@@ -571,65 +349,8 @@ pub fn read_places(
         contacts: Vec::new(),
     };
     known.past.sort_by_key(|p| std::cmp::Reverse(p.date));
-    known.contacts = cards.addresses();
+    known.contacts = addresses(cards);
     Ok(known)
-}
-
-/// The postal addresses of a contact, each on one line ("Marktplatz 1, 28195 Bremen"), with its
-/// name and organization.
-pub fn addresses_from_vcard(vcf: &str) -> Vec<ContactDto> {
-    let Ok(card) = VCard::parse(vcf) else {
-        return Vec::new();
-    };
-    let part = |v: &VCardValue| match v {
-        VCardValue::Text(t) => t.trim().to_string(),
-        VCardValue::Component(parts) => parts
-            .iter()
-            .map(|p| p.trim())
-            .filter(|p| !p.is_empty())
-            .collect::<Vec<_>>()
-            .join(", "),
-        _ => String::new(),
-    };
-    let first = |p: &VCardProperty| {
-        card.property(p)
-            .and_then(|e| e.values.first())
-            .map(part)
-            .unwrap_or_default()
-    };
-    let name = first(&VCardProperty::Fn);
-    let organization = first(&VCardProperty::Org);
-    card.properties(&VCardProperty::Adr)
-        .filter_map(|adr| {
-            // post office box; extended; street; locality; region; postal code; country
-            let at = |i: usize| adr.values.get(i).map(part).unwrap_or_default();
-            let town = [at(5), at(3)]
-                .into_iter()
-                .filter(|s| !s.is_empty())
-                .collect::<Vec<_>>()
-                .join(" ");
-            let address = [at(2), at(1), town, at(6)]
-                .into_iter()
-                .filter(|s| !s.is_empty())
-                .collect::<Vec<_>>()
-                .join(", ");
-            (!address.is_empty()).then(|| ContactDto {
-                name: name.clone(),
-                organization: organization.clone(),
-                address: one_line(&address),
-            })
-        })
-        .collect()
-}
-
-/// Lines and their spaces as one line: "Marktplatz 1\n28195 Bremen" → "Marktplatz 1, 28195 Bremen".
-fn one_line(s: &str) -> String {
-    s.lines()
-        .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
-        .map(|l| l.trim_matches(',').trim().to_string())
-        .filter(|l| !l.is_empty())
-        .collect::<Vec<_>>()
-        .join(", ")
 }
 
 /// The occurrences of the events in one calendar object between `from` and `to`, in local time.
@@ -751,40 +472,6 @@ fn declined(comp: &ICalendarComponent, me: &str) -> bool {
     })
 }
 
-/// The birthday of a contact, if its card has one (`BDAY`, with or without year).
-pub fn birthday_from_vcard(vcf: &str) -> Option<SourceBirthday> {
-    let card = VCard::parse(vcf).ok()?;
-    let text = |p: &VCardProperty| {
-        card.property(p)
-            .and_then(|e| e.values.first())
-            .and_then(|v| match v {
-                VCardValue::Text(t) => Some(t.trim().to_string()),
-                _ => None,
-            })
-            .filter(|t| !t.is_empty())
-    };
-    let date = match card.property(&VCardProperty::Bday)?.values.first()? {
-        VCardValue::PartialDateTime(d) => date_of(d)?,
-        VCardValue::Text(t) => t.trim().to_string(),
-        _ => return None,
-    };
-    let name = text(&VCardProperty::Fn)?;
-    let uid = card
-        .uid()
-        .map(String::from)
-        .unwrap_or_else(|| format!("{name}@{date}"));
-    Some(SourceBirthday { uid, name, date })
-}
-
-/// `yyyy-MM-dd`, or `--MM-dd` without a year.
-fn date_of(d: &PartialDateTime) -> Option<String> {
-    let (m, day) = (d.month?, d.day?);
-    Some(match d.year {
-        Some(y) => format!("{y:04}-{m:02}-{day:02}"),
-        None => format!("--{m:02}-{day:02}"),
-    })
-}
-
 /// A moment as seen here: floating times (and dates) stay as written, others move to local time.
 fn local(t: DateTime<Tz>) -> NaiveDateTime {
     if t.timezone().is_floating() {
@@ -809,15 +496,6 @@ fn utc_stamp(day: NaiveDate) -> String {
 fn argb(color: &str) -> Option<i64> {
     let rgb = u32::from_str_radix(color.strip_prefix('#')?.get(..6)?, 16).ok()?;
     Some(i64::from((0xff00_0000 | rgb) as i32))
-}
-
-fn last_segment(address: &str) -> String {
-    address
-        .trim_end_matches('/')
-        .rsplit('/')
-        .next()
-        .unwrap_or(address)
-        .to_string()
 }
 
 #[cfg(test)]
@@ -932,63 +610,6 @@ mod tests {
             .format("%H:%M")
             .to_string();
         assert_eq!(events[0].start.as_deref(), Some(expected.as_str()));
-    }
-
-    #[test]
-    fn a_card_gives_its_addresses_on_one_line() {
-        let found = addresses_from_vcard(
-            "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Dr. Berg\r\nORG:Praxis Berg;Zahnmedizin\r\n\
-             ADR;TYPE=work:;;Marktplatz 1;Bremen;;28195;\r\n\
-             ADR;TYPE=home:;Hinterhaus;Lange Str. 5\\nAufgang B;Oldenburg;;26122;Deutschland\r\n\
-             END:VCARD\r\n",
-        );
-        assert_eq!(found.len(), 2, "{found:?}");
-        assert_eq!(found[0].name, "Dr. Berg");
-        assert_eq!(found[0].organization, "Praxis Berg");
-        assert_eq!(found[0].address, "Marktplatz 1, 28195 Bremen");
-        assert_eq!(
-            found[1].address,
-            "Lange Str. 5, Aufgang B, Hinterhaus, 26122 Oldenburg, Deutschland"
-        );
-        assert!(
-            addresses_from_vcard("BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Ohne\r\nEND:VCARD\r\n")
-                .is_empty()
-        );
-    }
-
-    #[test]
-    fn birthdays_come_with_or_without_year() {
-        let lea = birthday_from_vcard(
-            "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:urn:uuid:lea\r\nFN:Lea Meier\r\nBDAY:19901220\r\nEND:VCARD\r\n",
-        )
-        .unwrap();
-        assert_eq!(
-            (lea.uid.as_str(), lea.name.as_str(), lea.date.as_str()),
-            ("urn:uuid:lea", "Lea Meier", "1990-12-20")
-        );
-        let tom = birthday_from_vcard(
-            "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:tom\r\nFN:Tom\r\nBDAY:--0301\r\nEND:VCARD\r\n",
-        )
-        .unwrap();
-        assert_eq!(tom.date, "--03-01");
-        assert!(
-            birthday_from_vcard("BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Ohne\r\nEND:VCARD\r\n").is_none()
-        );
-    }
-
-    #[test]
-    fn what_is_typed_becomes_addresses_to_try() {
-        assert_eq!(
-            addresses(" example.org "),
-            ["https://example.org", "https://dav.example.org"]
-        );
-        assert_eq!(addresses("ich@example.org"), addresses("example.org"));
-        assert_eq!(addresses("example.org/dav/"), ["https://example.org/dav/"]);
-        assert_eq!(
-            addresses("https://ich:geheim@dav.example.org/"),
-            ["https://dav.example.org/"]
-        );
-        assert!(addresses("  ").is_empty());
     }
 
     #[test]

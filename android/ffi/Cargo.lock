@@ -151,6 +151,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "bespex-dav"
+version = "0.1.0"
+source = "git+https://github.com/bespex/kit?tag=dav-v0.1.0#4ea42551ae3689a953bdaec6a4d33483b6de2e8c"
+dependencies = [
+ "calcard",
+ "quick-xml",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "webpki-root-certs",
+]
+
+[[package]]
 name = "bitflags"
 version = "2.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -395,15 +408,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "daylet-dav"
-version = "0.4.0"
-dependencies = [
- "quick-xml",
- "reqwest",
- "webpki-root-certs",
-]
-
-[[package]]
 name = "daylet-ffi"
 version = "0.1.0"
 dependencies = [
@@ -431,10 +435,10 @@ dependencies = [
 name = "daylet-view"
 version = "0.4.0"
 dependencies = [
+ "bespex-dav",
  "calcard",
  "chrono",
  "daylet-core",
- "daylet-dav",
  "daylet-store",
  "serde",
  "serde_json",

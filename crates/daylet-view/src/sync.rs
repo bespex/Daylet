@@ -4,10 +4,10 @@
 
 use std::fmt;
 
-use chrono::{DateTime, NaiveDate, Utc};
-use daylet_dav::{
+use bespex_dav::{
     Changes, Client, Collection, Deleted, Kind, Precondition, SyncState, Url, Written,
 };
+use chrono::{DateTime, NaiveDate, Utc};
 use daylet_store::{Incoming, List, Outgoing, Remote};
 
 use crate::{Data, Events};
@@ -41,7 +41,7 @@ pub struct Synced {
 
 #[derive(Debug)]
 pub enum SyncError {
-    Server(daylet_dav::Error),
+    Server(bespex_dav::Error),
     /// The server lets nobody create task lists: the user has to, named [`PREPARATIONS`] and
     /// [`TYPES`].
     NoLists,
@@ -61,8 +61,8 @@ impl fmt::Display for SyncError {
 
 impl std::error::Error for SyncError {}
 
-impl From<daylet_dav::Error> for SyncError {
-    fn from(e: daylet_dav::Error) -> Self {
+impl From<bespex_dav::Error> for SyncError {
+    fn from(e: bespex_dav::Error) -> Self {
         Self::Server(e)
     }
 }
@@ -90,7 +90,7 @@ fn read_state(state: Option<&str>) -> SyncState {
     }
 }
 
-fn remote(entry: daylet_dav::Entry) -> Remote {
+fn remote(entry: bespex_dav::Entry) -> Remote {
     Remote {
         url: entry.url.into(),
         etag: entry.etag,
@@ -105,7 +105,7 @@ impl Data {
         let home = client
             .discover()?
             .calendars
-            .ok_or_else(|| daylet_dav::Error::NotFound("calendars".into()))?;
+            .ok_or_else(|| bespex_dav::Error::NotFound("calendars".into()))?;
         let there: Vec<Collection> = client
             .collections(&home)?
             .into_iter()
@@ -121,7 +121,7 @@ impl Data {
                 Some(c) => c.url.clone(),
                 None => match client.make_calendar(&home, name, &["VTODO"]) {
                     Ok(made) => made.url,
-                    Err(daylet_dav::Error::Status {
+                    Err(bespex_dav::Error::Status {
                         status: 403 | 405 | 501,
                         ..
                     }) => return Err(SyncError::NoLists),
@@ -190,7 +190,7 @@ impl Data {
                 };
                 let url = match &out.url {
                     Some(u) => {
-                        Url::parse(u).map_err(|e| daylet_dav::Error::Address(e.to_string()))?
+                        Url::parse(u).map_err(|e| bespex_dav::Error::Address(e.to_string()))?
                     }
                     None => client.entry_url(home, &out.file_name())?,
                 };
@@ -200,7 +200,7 @@ impl Data {
                         done.sent += 1;
                     }
                     Ok(None) => again.push((out.list, url)),
-                    Err(e @ daylet_dav::Error::Status { .. }) => refused = Some(e),
+                    Err(e @ bespex_dav::Error::Status { .. }) => refused = Some(e),
                     Err(e) => return Err(e.into()),
                 }
             }
@@ -276,7 +276,7 @@ fn send(
     client: &Client,
     url: &Url,
     out: &Outgoing,
-) -> Result<Option<Option<String>>, daylet_dav::Error> {
+) -> Result<Option<Option<String>>, bespex_dav::Error> {
     let Some(ics) = &out.ics else {
         let gone = client.delete(url, out.etag.as_deref())?;
         return Ok((gone != Deleted::Conflict).then_some(None));

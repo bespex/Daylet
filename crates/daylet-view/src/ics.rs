@@ -1,6 +1,6 @@
 //! Events in a CalDAV calendar object (iCalendar, RFC 5545): what the sheet of an event shows, and the
 //! object after a change, after deleting one occurrence, or for a new event (`termine-bearbeiten.md`).
-//! The desktop writes the result back with `daylet-dav`; the phone uses its calendar provider instead.
+//! The desktop writes the result back with `bespex-dav`; the phone uses its calendar provider instead.
 //!
 //! Recurrences are unfolded with `calcard`, in the machine's time zone like [`crate::dav`]. Changes
 //! are made on the lines of the object, so whatever Daylet does not know (attendees, colours,

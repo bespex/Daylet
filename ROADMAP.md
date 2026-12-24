@@ -167,13 +167,13 @@ Die Brille unter dem Sonnenband und auf dem Terminblatt öffnet Spex mit diesem 
 
 ## E18: Gemeinsame Bausteine
 
-Status: in Arbeit
+Status: gebaut, Abnahme offen
 
 Ziel: Kalender- und Kontaktzugriff und die Verbindung zu den Geschwistern kommen aus dem Kit; für den Nutzer ändert sich nichts.
 
 Voraussetzung: Kit K7
 
-- [ ] T46 `daylet-dav` und das Lesen der Adressbücher ins Kit geben
+- [x] T46 `daylet-dav` und das Lesen der Adressbücher ins Kit geben
 - [x] T47 Auf den gemeinsamen Baustein `bespex-spexlet` umstellen
 
 Prüfung: Tests grün; Konto, Abgleich, `daylet mcp` und Spex laufen wie vorher.

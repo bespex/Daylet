@@ -10,8 +10,8 @@
 use std::hash::{BuildHasher, Hasher};
 use std::sync::Mutex;
 
+use bespex_dav::{Client, Deleted, Kind, Precondition, Url, Written};
 use chrono::{Local, NaiveDateTime, NaiveTime, Utc};
-use daylet_dav::{Client, Deleted, Kind, Precondition, Url, Written};
 use daylet_view::edit::{ChangeDto, DraftDto, EventPrepDto, OfferDto, RoomDto};
 use daylet_view::ics::{self, ContentDto, EventDto};
 use daylet_view::server::TargetDto;

@@ -1,74 +1,73 @@
-//! The list of calendar and contacts services ([`daylet_view::providers`]) for *Verbindungen*: the
+//! The list of calendar and contacts services (`bespex_dav::providers`) for *Verbindungen*: the
 //! shipped copy or the last good download at the start, a fresh one from `bespex/Data` once per
 //! start in the background. The address the user types is only searched here.
 
-use std::sync::{Arc, RwLock};
-
-use daylet_view::providers::{self, MAX_SIZE, PATH, ProviderDto, ProviderList};
+pub use bespex_dav::providers::Providers;
+use bespex_dav::providers::{Provider, Username};
+use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
-const BASE: &str = "https://raw.githubusercontent.com/bespex/Data/main/";
 /// The last good download, in the data folder.
-const CACHE: &str = "dav-providers-v1.json";
+const KEPT: &str = "dav-providers-v1.json";
 
-pub struct Providers(RwLock<Arc<ProviderList>>);
-
-fn cached() -> Option<String> {
-    let text = std::fs::read_to_string(crate::data_dir()?.join(CACHE)).ok()?;
-    (text.len() <= MAX_SIZE).then_some(text)
+/// Without network, for the start.
+pub fn load() -> Providers {
+    Providers::load(crate::data_dir().map(|d| d.join(KEPT)))
 }
 
-impl Providers {
-    /// Without network, for the start.
-    pub fn load() -> Self {
-        Self(RwLock::new(Arc::new(providers::newest(
-            None,
-            cached().as_deref(),
-        ))))
-    }
-
-    pub fn current(&self) -> Arc<ProviderList> {
-        self.0.read().unwrap_or_else(|e| e.into_inner()).clone()
-    }
-}
-
-/// Fetches the list once; a valid download is kept for the next start. Offline nothing changes.
+/// Fetches the list once; offline nothing changes.
 pub fn refresh(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
-        let fetched = match daylet_dav::fetch_text(&format!("{BASE}{PATH}"), MAX_SIZE) {
-            Ok(json) => match providers::parse(&json) {
-                Ok(_) => {
-                    if let Some(dir) = crate::data_dir()
-                        && let Err(e) = std::fs::create_dir_all(&dir)
-                            .and_then(|()| std::fs::write(dir.join(CACHE), &json))
-                    {
-                        eprintln!("daylet: {CACHE} not written: {e}");
-                    }
-                    Some(json)
-                }
-                Err(e) => {
-                    eprintln!("daylet: {PATH}: download rejected ({e})");
-                    None
-                }
-            },
-            Err(e) => {
-                eprintln!("daylet: {PATH}: not fetched ({e}), using the copy at hand");
-                None
-            }
-        };
-        let fresh = providers::newest(fetched.as_deref(), cached().as_deref());
-        *app.state::<Providers>()
-            .0
-            .write()
-            .unwrap_or_else(|e| e.into_inner()) = Arc::new(fresh);
+        if let Err(e) = app.state::<Providers>().refresh() {
+            eprintln!("daylet: provider list: {e}");
+        }
     });
+}
+
+/// A provider as the connection form shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderDto {
+    id: String,
+    name: String,
+    /// Its first domain, for a placeholder (`name@mailbox.org`).
+    domain: String,
+    /// It wants a password made for calendar and contacts, not the account's.
+    app_password: bool,
+    /// What to do on the provider's side first (German).
+    note: Option<String>,
+    app_password_link: Option<String>,
+    docs_link: Option<String>,
+    /// The login name for the typed e-mail address.
+    user: Option<String>,
+    /// The login name is the whole e-mail address (else the part before `@`).
+    by_address: bool,
+    /// Someone signed in and read and wrote with it.
+    tested: bool,
+}
+
+/// With the login name if `typed` is an e-mail address.
+fn dto(p: &Provider, typed: Option<&str>) -> ProviderDto {
+    ProviderDto {
+        id: p.id.clone(),
+        name: p.name.clone(),
+        domain: p.domains[0].clone(),
+        app_password: p.wants_app_password(),
+        note: p.note.as_ref().map(|n| n.de.clone()),
+        app_password_link: p.links.app_password.clone(),
+        docs_link: p.links.docs.clone(),
+        user: typed.and_then(|t| p.user_for(t)),
+        by_address: p.auth.username == Username::Address,
+        tested: p.tested,
+    }
 }
 
 /// All known services, for the choice in the form.
 #[tauri::command]
 pub fn providers(app: AppHandle) -> Vec<ProviderDto> {
-    app.state::<Providers>().current().offers()
+    let list = app.state::<Providers>().current();
+    list.by_name().into_iter().map(|p| dto(p, None)).collect()
 }
 
 /// The service of what is typed (an e-mail address or a domain), or the one chosen (`id`; also for
@@ -80,7 +79,7 @@ pub fn find_provider(app: AppHandle, typed: String, id: Option<String>) -> Optio
         Some(id) => list.by_id(&id),
         None => list.find(&typed),
     }
-    .map(|p| p.dto(Some(&typed)))
+    .map(|p| dto(p, Some(&typed)))
 }
 
 /// Opens a page of a provider in the browser: only the links of the list, nothing typed.
@@ -99,4 +98,19 @@ pub fn open_provider_link(app: AppHandle, id: String, page: String) -> Result<()
         .spawn()
         .map(drop)
         .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_form_gets_the_login_name_for_the_typed_address() {
+        let list = Providers::load(None).current();
+        let mailbox = list.by_id("mailbox-org").unwrap();
+        let shown = dto(mailbox, Some("anna@mailbox.org"));
+        assert_eq!(shown.user.as_deref(), Some("anna@mailbox.org"));
+        assert!(shown.app_password && shown.by_address);
+        assert_eq!(dto(mailbox, None).user, None);
+    }
 }

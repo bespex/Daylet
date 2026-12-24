@@ -143,7 +143,7 @@ pub fn run() {
         .manage(open_data(today, events))
         .manage(account)
         .manage(sync::SyncState::default())
-        .manage(providers::Providers::load())
+        .manage(providers::load())
         .manage(events::Undo::default())
         .manage(places::Places::default())
         .manage(reminders::Reminders::default())

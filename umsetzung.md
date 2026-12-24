@@ -43,8 +43,7 @@ Daylet/
 ├── crates/
 │   ├── daylet-core/   Domäne: Ereignis, Vorkommen, Typ, Vorbereitung, Schatten, Sonne, Vorschläge
 │   ├── daylet-store/  Daylets eigene Daten auf dem Gerät (SQLite), Warteschlange, Daylet-Block in `VTODO`
-│   ├── daylet-view/   Was beide Apps zeigen: Tag, Woche, Vorschlag, Typen als JSON
-│   └── daylet-dav/    CalDAV/CardDAV-Client: Erkennung, Sammlungen, Einträge mit ETag, Änderungen
+│   └── daylet-view/   Was beide Apps zeigen: Tag, Woche, Vorschlag, Typen als JSON
 ├── desktop/           Tauri-App (src-tauri/, src/)
 ├── android/           Android-App (app/, ffi/ mit UniFFI)
 └── docs/              Konzept, Entscheidungen, Clickdummy als Zielbild
@@ -69,12 +68,10 @@ Daylet/
 Der Kern kennt keine Oberfläche. Er wird mit Tests geprüft, die bei Tasqlet bewährt sind: Folgen
 beliebiger Aktionen halten alle Regeln ein, zwei Geräte gleichen ab und landen beim selben Stand.
 
-**`daylet-dav` weiß nichts von Daylet** (entschieden 2026-12-16). Der Crate kann Erkennung aus der
-Adresse, Anmeldung, Anbietereintrag aus `dav-providers`, PROPFIND/REPORT, Lesen und Schreiben von
-Einträgen mit ETag und Abgleich über `sync-collection` oder ctag. Was ein Daylet-Eintrag ist (der
-Daylet-Block in `DESCRIPTION`, die festen UIDs), steht in `daylet-core`. So kann der Crate später
-umziehen, wenn eine zweite App ihn braucht, etwa als `spex-dav` neben dem Kit; naheliegend ist
-CardDAV für Adressvorschläge in Maillet am Desktop.
+**`bespex-dav` weiß nichts von Daylet** (entschieden 2026-12-16; seit 2026-12-24 im Kit, vorher `daylet-dav` hier). Das
+Crate kann Erkennung aus der Adresse, Anmeldung, Anbieterliste `dav-providers`, PROPFIND/REPORT, Lesen und Schreiben von
+Einträgen mit ETag, Abgleich über `sync-collection` oder ctag und das Lesen der Kontakte. Was ein Daylet-Eintrag ist (der
+Daylet-Block in `DESCRIPTION`, die festen UIDs), steht in `daylet-core`. Maillet nutzt dasselbe Crate für seine Kontakte.
 
 **Abgrenzung zu Tasqlet:** Daylet nutzt Aufgabenlisten nur als Ablage für seine eigenen Daten. Es
 liest keine fremden Aufgabenlisten und ist keine Aufgaben-App. Tasqlet bleibt bei seinem Abgleich
@@ -253,7 +250,7 @@ Anwendungspasswort für CalDAV/CardDAV, Testliste danach gelöscht):
 
 Die Werte stehen als Eintrag `mailbox-org` in `bespex/Data/dav-providers/v1/`.
 
-**Radicale** (3.9, 2026-12-18) läuft in den Tests von `daylet-dav` (`tests/radicale.rs`, je Test ein
+**Radicale** (3.9, 2026-12-18) läuft in den Tests von `bespex-dav` (Kit, `dav/tests/`) und `daylet-view` (`tests/dav.rs`, `tests/sync.rs`; je Test ein
 eigener Server über `pipx run`): Erkennung über `/.well-known/caldav`, `MKCALENDAR` mit `VTODO` behält
 den Pfad, `If-Match`/`If-None-Match: *` werden mit 412 abgelehnt, `sync-collection` meldet Änderungen
 und Löschungen, ein unbekanntes Token wird abgelehnt (dann ganze Liste).
@@ -281,8 +278,8 @@ Wie in der Vision entschieden, zuerst Bedienung, dann Technik. Für die Technik:
    weg, wenn derselbe Name am selben Tag aus den Kontakten kommt. Das Konto richtet man am Desktop unter *Verbindungen* ein
    (`desktop/src-tauri/src/account.rs`): Anbieter (gewählt oder aus der Adresse erkannt), E-Mail-Adresse, Passwort
    (Schlüsselbund); nur bei einem anderen Anbieter Server und Benutzername.
-   Die Anbieterliste `dav-providers/v1` aus `bespex/Data` ist angebunden (`crates/daylet-view/src/providers.rs`, Kopie in
-   `crates/daylet-view/data/`, beim Start einmal von `main` geholt und im Datenordner behalten): Die Domain der Adresse
+   Die Anbieterliste `dav-providers/v1` aus `bespex/Data` ist angebunden (`bespex-dav` im Kit, samt
+   mitgelieferter Kopie; beim Start einmal von `main` geholt und im Datenordner behalten): Die Domain der Adresse
    wählt den Anbieter, er gibt Server, Benutzernamen und den Hinweis zum Anwendungspasswort vor; einen eigenen
    CardDAV-Server merkt sich das Konto (`contacts`). Ohne Eintrag versucht Daylet die Domain selbst und `dav.` davor.
 5. **Daylet-Sammlung schreiben und abgleichen**, offline mit Warteschlange. *Stand 2026-12-18:*

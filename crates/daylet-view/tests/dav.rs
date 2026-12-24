@@ -1,11 +1,11 @@
 //! The desktop's source against a real server: a Radicale with a calendar, a task list and an
 //! address book; what `dav::read` makes of them.
 
+use bespex_dav::testing::{PASSWORD, USER, radicale};
+use bespex_dav::{Client, Error, Kind, Precondition, Url};
 use chrono::NaiveDate;
-use daylet_dav::testing::{PASSWORD, USER, radicale};
-use daylet_dav::{Client, Error, Kind, Precondition, Url};
 use daylet_view::dav::{
-    Account, Cards, Events, check, find, read, read_cards, read_events, read_places,
+    Account, Cards, Events, birthdays, check, find, read, read_events, read_places,
 };
 
 fn put(client: &Client, collection: &Url, name: &str, kind: Kind, body: &str) {
@@ -140,8 +140,8 @@ fn an_account_is_found_and_a_wrong_password_said() {
 /// out, a stale write refused, and the series deleted.
 #[test]
 fn events_are_created_changed_and_deleted_on_the_server() {
+    use bespex_dav::{Deleted, Written};
     use chrono::{TimeZone, Utc};
-    use daylet_dav::{Deleted, Written};
     use daylet_view::edit::{ChangeDto, DraftDto};
     use daylet_view::ics::{self, ContentDto};
 
@@ -333,7 +333,7 @@ fn places_come_from_earlier_events_and_the_addresses_of_contacts() {
     let from = NaiveDate::from_ymd_opt(2025, 1, 1).unwrap();
     let to = NaiveDate::from_ymd_opt(2026, 12, 19).unwrap();
     let mut cards = Cards::default();
-    read_cards(&account, &mut cards).unwrap();
+    cards.refresh(&account).unwrap();
     let known = read_places(&account, from, to, &cards).unwrap();
     let past: Vec<_> = known
         .past
@@ -361,8 +361,8 @@ fn places_come_from_earlier_events_and_the_addresses_of_contacts() {
         Kind::AddressBook,
         "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:lea\r\nFN:Lea\r\nN:;Lea;;;\r\nBDAY:1990-12-20\r\nEND:VCARD\r\n",
     );
-    read_cards(&account, &mut cards).unwrap();
-    assert_eq!((cards.len(), cards.birthdays().len()), (2, 1));
+    cards.refresh(&account).unwrap();
+    assert_eq!((cards.len(), birthdays(&cards).len()), (2, 1));
     let berg = client
         .list(&book.url)
         .unwrap()
@@ -370,9 +370,9 @@ fn places_come_from_earlier_events_and_the_addresses_of_contacts() {
         .find(|r| r.url.path().ends_with("berg.vcf"))
         .unwrap();
     client.delete(&berg.url, None).unwrap();
-    read_cards(&account, &mut cards).unwrap();
+    cards.refresh(&account).unwrap();
     assert_eq!(cards.len(), 1);
-    assert!(cards.addresses().is_empty());
+    assert!(cards.contacts().iter().all(|c| c.addresses.is_empty()));
 }
 
 /// The calendars are asked again only when they changed or the days grew; what was read stays.
@@ -501,7 +501,7 @@ fn the_last_state_survives_a_restart() {
     let day = |d| NaiveDate::from_ymd_opt(2026, 12, d).unwrap();
     let (mut held, mut cards) = (Events::default(), Cards::default());
     let (data, _) = read_events(&account, day(1), day(20), &[], &mut held).unwrap();
-    read_cards(&account, &mut cards).unwrap();
+    cards.refresh(&account).unwrap();
 
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("cache.json");
