@@ -70,8 +70,6 @@
   - Warum: Maillet braucht dieselben Kontakte; der Code soll nur einmal da sein.
   - Fertig, wenn: Daylet das Crate `bespex-dav` nutzt (Kit K11), alle Tests gegen Radicale grün sind und sich für den Nutzer nichts ändert.
   - Siehe: ../../kit/docs/ZUSAMMENSPIEL.md §3.2
-- [ ] T47 Auf den gemeinsamen Baustein `bespex-spexlet` umstellen
-  - Fertig, wenn: `mcp.rs` und der Socket-Teil von `instance.rs` aus dem Kit kommen (K10). Daylet ist die erste App.
 - [ ] T48 Kontakte ganz lesen, Werkzeug `find_contact`
   - Warum: Daylet liest heute nur Geburtstag und Anschrift.
   - Fertig, wenn: Mailadressen und Telefon dabei sind und das Werkzeug zu einem Namen wenige passende Personen mit `UID` liefert, nie das ganze Adressbuch.

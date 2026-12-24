@@ -23,8 +23,8 @@ mitgelieferte Kopie erneuert `tools/update-data.sh`): Passwort im Schlüsselbund
 `account.json` neben der Datenbank. Zum Entwickeln gehen auch `DAYLET_DAV_ADDRESS`, `DAYLET_DAV_USER`,
 `DAYLET_DAV_PASSWORD` (dann fest vorgegeben). Ohne Konto Beispieldaten. Daylets eigene Daten (Vorbereitungen, Typen, ignorierte Vorschläge) liegen in
 `../crates/daylet-store`, Datei `~/.local/share/daylet/daylet.db` (anderer Ordner: `DAYLET_DATA_DIR`). Erinnerungen über die Meldungen des Systems (`src-tauri/src/reminders.rs`, aus, bis man sie einschaltet) und
-*Einstellungen* (`SettingsView.svelte`: Erinnerungen, Start beim Anmelden über `src-tauri/src/autostart.rs`). Eine Instanz je Datenordner (`src-tauri/src/instance.rs`, Sperre und Socket in
-`$XDG_RUNTIME_DIR/daylet/`): ein zweiter Start zeigt das Popover der laufenden, `daylet --toggle` zeigt oder versteckt es
+*Einstellungen* (`SettingsView.svelte`: Erinnerungen, Start beim Anmelden über `src-tauri/src/autostart.rs`). Eine Instanz je Datenordner (`src-tauri/src/instance.rs` über `bespex-spexlet` aus dem Kit, Socket
+`$XDG_RUNTIME_DIR/bespex/daylet.sock`, Format in `../../../kit/docs/interop.md`; die Sperre der Fassungen bis 0.9 in `$XDG_RUNTIME_DIR/daylet/` nimmt es mit, damit nach einem Update nie zwei auf denselben Daten laufen): ein zweiter Start zeigt das Popover der laufenden, `daylet --toggle` zeigt oder versteckt es
 (für eine Taste des Desktops); unter X11 auch eine eigene Taste aus *Einstellungen* (`src-tauri/src/hotkey.rs`, nur auf
 diesem Rechner gespeichert). Wie in Tasqlet öffnet Daylet als Popover oder als Seitenleiste (volle Höhe, Rand wählbar; *Einstellungen*, nur auf diesem Rechner) und lässt sich mit dem Pin im Kopf anheften (`src-tauri/src/popover.rs`). Daylets eigene Daten gleicht `src-tauri/src/sync.rs` mit den Listen „Daylet“ und „Daylet · Typen“ im Konto ab (angelegt beim ersten Mal): nach jedem Lesen des Kontos, kurz nach einer Änderung, nach einem Fehler alle zwei Minuten; der Stand steht unter *Verbindungen*. Es fehlen: Theme, Suche, i18n.
 
@@ -40,10 +40,10 @@ virtuellen Bildschirm hilft ein kleiner Dienst über Gio (Python), der `Notify` 
 
 `@tauri-apps/api` bleibt auf derselben Nebenversion wie die Tauri-Crates, sonst bricht `tauri build` ab.
 
-**KI-Assistenten** lesen Termine, Vorbereitungen und freie Zeit über `daylet mcp` (stdio, `src-tauri/src/mcp.rs` wie in
-Tasqlet, `src-tauri/src/ai.rs`): Fragen und Zeilen in `../crates/daylet-view/src/assist.rs`, jeder Aufruf geht über den
-Socket an das laufende Daylet (es wird sonst gestartet). Noch nicht gelesene Tage lädt es nach (`{"loading": true}`).
-Mit `--spex` kommt dazu, was der Mensch in Spex bestätigt hat (`../crates/daylet-view/src/order.rs`): Termin eintragen,
+**KI-Assistenten** lesen Termine, Vorbereitungen und freie Zeit über `daylet mcp` (stdio, Server aus `bespex-spexlet`,
+`src-tauri/src/ai.rs`): Fragen und Zeilen in `../crates/daylet-view/src/assist.rs`, jeder Aufruf geht über den
+Socket an das laufende Daylet (es wird sonst gestartet). Noch nicht gelesene Tage lädt es nach und antwortet dann.
+Die Geschwister fragen dieselben Werkzeuge direkt am Socket (`tools`, `call`). Dort, und mit `--spex` für ältere Fassungen von Spex, kommt dazu, was der Mensch in Spex bestätigt hat (`../crates/daylet-view/src/order.rs`): Termin eintragen,
 verschieben, löschen (immer nur der eine Tag einer Serie), Vorbereitung ergänzen. Geschrieben wird mit denselben Befehlen wie vom Blatt.
 Die Brille (`src-tauri/src/spex.rs`, `src/lib/ui/SpexButton.svelte`) öffnet Spex mit dem Tag oder Termin; sie ist nur da, wenn
 dort eine KI eingerichtet ist.

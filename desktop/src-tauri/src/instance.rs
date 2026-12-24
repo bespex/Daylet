@@ -1,24 +1,22 @@
-//! One running Daylet per data folder, reachable over a Unix socket (as in Tasqlet).
-//!
-//! The first start takes a lock file and listens on a socket next to it, both in
-//! `$XDG_RUNTIME_DIR/daylet/`, named after the data folder. A second start finds the lock taken
-//! and hands its request to the first one instead: `daylet --toggle` shows or hides the popover,
-//! plain `daylet` shows it. This is what a desktop binds to a key where programs cannot hold
-//! global shortcuts (Wayland).
+//! One running Daylet per data folder, reachable over its socket (`bespex-spexlet` of the kit, format
+//! in its `docs/interop.md`). A second start hands its request to the first one: `daylet --toggle` shows
+//! or hides the popover, plain `daylet` shows it. This is what a desktop binds to a key where programs
+//! cannot hold global shortcuts (Wayland). Spex asks for the tools ([`crate::ai`]) the same way.
 
-use std::fs::{self, File, OpenOptions, TryLockError};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{self, Read, Write};
-use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
-use std::os::unix::net::{UnixListener, UnixStream};
+use std::os::unix::fs::MetadataExt;
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use bespex_spexlet::{Start, instance, place};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 /// A request to the running instance.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase", tag = "cmd")]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", tag = "cmd")]
 pub enum Request {
     /// Show the popover (plain second start).
     Show,
@@ -26,219 +24,197 @@ pub enum Request {
     Toggle,
     /// Open the planner window (`--planner`).
     Planner,
-    /// A question of an AI assistant (`daylet mcp`).
-    Ai { ask: daylet_view::assist::Ask },
-    /// What the user has confirmed in Spex (`daylet mcp --spex`).
-    Order { order: daylet_view::order::Order },
+    /// What Daylet offers its siblings.
+    Tools,
+    /// Call one of these tools.
+    Call {
+        name: String,
+        #[serde(default)]
+        arguments: Value,
+    },
 }
 
-/// The answer on the socket.
-#[derive(Debug, Serialize, Deserialize)]
-struct Reply {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    out: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    error: Option<String>,
+/// Where Daylet is reached, and where versions up to 0.9 were.
+pub struct Places {
+    pub socket: PathBuf,
+    old: PathBuf,
 }
 
-/// Outcome of [`claim`].
-pub enum Start {
+/// Locks and socket of the running Daylet; dropping it gives them free.
+pub struct Instance {
+    now: instance::Instance,
+    _old: Option<instance::Instance>,
+}
+
+/// Outcome of [`Places::claim`].
+pub enum Claim {
     /// This is the only instance; keep the value alive as long as the app runs.
     First(Instance),
-    /// Another instance runs already.
-    Running,
+    /// Another instance runs already; the request is with it.
+    HandedOver,
+    /// Another instance runs already, but does not answer. Never start next to it.
+    Silent(io::Error),
 }
 
-/// The lock and socket of the running instance. Dropping it removes the socket.
-pub struct Instance {
-    _lock: File,
-    socket: PathBuf,
-}
-
-/// Where lock and socket live: `$XDG_RUNTIME_DIR/daylet`, else a private folder in the temp dir.
-pub fn runtime_dir() -> PathBuf {
-    match std::env::var_os("XDG_RUNTIME_DIR") {
-        Some(dir) if !dir.is_empty() => PathBuf::from(dir).join("daylet"),
-        _ => std::env::temp_dir().join(format!("daylet-{}", uid())),
+impl Places {
+    /// `own`: the data folder, if it is not the usual one (tests, development).
+    pub fn new(data: &Path, own: bool) -> Self {
+        let runtime = std::env::var_os("XDG_RUNTIME_DIR").filter(|d| !d.is_empty());
+        let old = match runtime {
+            Some(dir) => PathBuf::from(dir).join("daylet"),
+            None => {
+                let uid = std::fs::metadata("/proc/self").map_or(0, |m| m.uid());
+                std::env::temp_dir().join(format!("daylet-{uid}"))
+            }
+        };
+        let mut h = DefaultHasher::new();
+        data.hash(&mut h);
+        Self {
+            socket: place::socket("daylet", own.then_some(data)),
+            old: old.join(format!("{:016x}.sock", h.finish())),
+        }
     }
-}
 
-/// The owner of our own process folder is our user id; no libc needed for it.
-fn uid() -> u32 {
-    fs::metadata("/proc/self").map_or(0, |m| m.uid())
-}
-
-/// Lock and socket names for a data folder, so instances on different folders (tests,
-/// development with `DAYLET_DATA_DIR`) do not get in each other's way.
-pub fn key(data_dir: &Path) -> String {
-    let mut h = DefaultHasher::new();
-    data_dir.hash(&mut h);
-    format!("{:016x}", h.finish())
-}
-
-/// The socket of the instance for `key`; it exists while that instance listens.
-pub fn socket(dir: &Path, key: &str) -> PathBuf {
-    dir.join(format!("{key}.sock"))
-}
-
-/// Try to become the instance for `key`.
-pub fn claim(dir: &Path, key: &str) -> io::Result<Start> {
-    fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(dir)?;
-    fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
-    let lock = OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(dir.join(format!("{key}.lock")))?;
-    match lock.try_lock() {
-        Ok(()) => Ok(Start::First(Instance {
-            _lock: lock,
-            socket: socket(dir, key),
-        })),
-        Err(TryLockError::WouldBlock) => Ok(Start::Running),
-        Err(TryLockError::Error(e)) => Err(e),
-    }
-}
-
-impl Instance {
-    /// Answer requests from now on; `handle` runs on a background thread.
-    pub fn listen(
-        &self,
-        handle: impl Fn(Request) -> Result<String, String> + Send + Sync + 'static,
-    ) -> io::Result<()> {
-        // Left over from a crash; the lock says it is ours now.
-        let _ = fs::remove_file(&self.socket);
-        let listener = UnixListener::bind(&self.socket)?;
-        fs::set_permissions(&self.socket, fs::Permissions::from_mode(0o600))?;
-        std::thread::Builder::new()
-            .name("daylet-instance".into())
-            .spawn(move || {
-                for stream in listener.incoming().flatten() {
-                    serve(stream, &handle);
-                }
-            })?;
-        Ok(())
-    }
-}
-
-impl Drop for Instance {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.socket);
-    }
-}
-
-fn serve(mut stream: UnixStream, handle: &impl Fn(Request) -> Result<String, String>) {
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
-    let mut text = String::new();
-    if (&mut stream)
-        .take(64 * 1024)
-        .read_to_string(&mut text)
-        .is_err()
-    {
-        return;
-    }
-    let reply = match serde_json::from_str::<Request>(&text) {
-        Ok(request) => match handle(request) {
-            Ok(out) => Reply {
-                out: Some(out),
-                error: None,
-            },
-            Err(e) => Reply {
-                out: None,
-                error: Some(e),
-            },
-        },
-        Err(_) => Reply {
-            out: None,
-            error: Some("unknown request (is the running Daylet older?)".into()),
-        },
-    };
-    let _ = stream.write_all(serde_json::to_string(&reply).unwrap_or_default().as_bytes());
-}
-
-/// Hand a request to the running instance and return its answer: the text to print, or what went
-/// wrong (`Ok(Err(…))`). It may still be starting, so a missing socket is retried for a moment.
-pub fn send(dir: &Path, key: &str, request: &Request) -> io::Result<Result<String, String>> {
-    let socket = socket(dir, key);
-    let mut last = None;
-    for _ in 0..20 {
-        match UnixStream::connect(&socket) {
-            Ok(mut stream) => {
-                stream.set_read_timeout(Some(Duration::from_secs(5)))?;
-                stream.write_all(serde_json::to_string(request)?.as_bytes())?;
-                stream.shutdown(std::net::Shutdown::Write)?;
-                let mut answer = String::new();
-                stream.read_to_string(&mut answer)?;
-                let reply: Reply = serde_json::from_str(&answer).map_err(io::Error::other)?;
-                return Ok(match reply.error {
-                    Some(e) => Err(e),
-                    None => Ok(reply.out.unwrap_or_default()),
+    /// Be the running Daylet, or hand the request to the one that is.
+    pub fn claim(&self, request: &Request) -> io::Result<Claim> {
+        let Start::First(now) = instance::claim(&self.socket)? else {
+            let wait = Duration::from_secs(2);
+            let answer = instance::ask(&self.socket, request, wait, Duration::from_secs(5));
+            return Ok(match answer {
+                Ok(Ok(_)) => Claim::HandedOver,
+                Ok(Err(failure)) => Claim::Silent(io::Error::other(failure.to_string())),
+                Err(e) => Claim::Silent(e),
+            });
+        };
+        // Right after an update the version from before may still run. Two on the same data would
+        // overwrite each other, so that one stays until it is ended.
+        let old = match instance::claim(&self.old) {
+            Ok(Start::First(old)) => Some(old),
+            Ok(Start::Running) => {
+                return Ok(match hand_to_old(&self.old, request) {
+                    Ok(()) => Claim::HandedOver,
+                    Err(e) => Claim::Silent(e),
                 });
             }
             Err(e) => {
-                last = Some(e);
-                std::thread::sleep(Duration::from_millis(100));
+                eprintln!("daylet: cannot check for an older running version: {e}");
+                None
             }
-        }
+        };
+        Ok(Claim::First(Instance { now, _old: old }))
     }
-    Err(last.unwrap_or_else(|| io::Error::other("no running instance")))
+
+    /// Whether a Daylet runs.
+    pub fn runs(&self) -> io::Result<bool> {
+        // Taken only to see that none runs; let go so that the one started can have it.
+        Ok(matches!(instance::claim(&self.socket)?, Start::Running))
+    }
+}
+
+/// Versions up to 0.9 read until the end of the request, and knew showing and hiding the same way.
+fn hand_to_old(socket: &Path, request: &Request) -> io::Result<()> {
+    let mut stream = UnixStream::connect(socket)?;
+    stream.set_read_timeout(Some(Duration::from_secs(5)))?;
+    stream.write_all(serde_json::to_string(request)?.as_bytes())?;
+    stream.shutdown(std::net::Shutdown::Write)?;
+    stream.read_to_string(&mut String::new()).map(drop)
+}
+
+impl std::ops::Deref for Instance {
+    type Target = instance::Instance;
+    fn deref(&self) -> &Self::Target {
+        &self.now
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::mpsc;
+    use serde_json::json;
+    use std::os::unix::net::UnixListener;
+    use std::sync::{Mutex, mpsc};
+
+    const SOON: Duration = Duration::from_secs(3);
+
+    fn places(dir: &Path) -> Places {
+        Places {
+            socket: dir.join("bespex/daylet.sock"),
+            old: dir.join("daylet/0.sock"),
+        }
+    }
 
     #[test]
-    fn second_start_hands_its_request_to_the_first() {
+    fn a_second_start_hands_its_request_to_the_first() {
         let dir = tempfile::tempdir().unwrap();
-        let key = key(Path::new("/some/data"));
-        let Start::First(instance) = claim(dir.path(), &key).unwrap() else {
-            panic!("first claim must succeed");
+        let places = places(dir.path());
+        assert!(!places.runs().unwrap());
+        let Claim::First(first) = places.claim(&Request::Show).unwrap() else {
+            panic!("nobody else runs");
         };
+        assert!(places.runs().unwrap());
         let (tx, rx) = mpsc::channel();
-        let tx = std::sync::Mutex::new(tx);
-        instance
-            .listen(move |r| {
+        let tx = Mutex::new(tx);
+        first
+            .listen(move |r: Request, _| {
                 tx.lock().unwrap().send(r).unwrap();
-                Ok("fine".to_string())
+                Ok(Value::Null)
             })
             .unwrap();
-
-        assert!(matches!(claim(dir.path(), &key).unwrap(), Start::Running));
-        assert_eq!(
-            send(dir.path(), &key, &Request::Toggle).unwrap(),
-            Ok("fine".into())
-        );
-        send(dir.path(), &key, &Request::Show).unwrap().unwrap();
-        assert_eq!(
-            rx.recv_timeout(Duration::from_secs(2)).unwrap(),
-            Request::Toggle
-        );
-        assert_eq!(
-            rx.recv_timeout(Duration::from_secs(2)).unwrap(),
-            Request::Show
-        );
-
-        drop(instance);
-        assert!(!dir.path().join(format!("{key}.sock")).exists());
-        assert!(matches!(claim(dir.path(), &key).unwrap(), Start::First(_)));
+        for request in [Request::Toggle, Request::Planner] {
+            assert!(matches!(places.claim(&request).unwrap(), Claim::HandedOver));
+            assert_eq!(rx.recv_timeout(SOON).unwrap(), request);
+        }
+        drop(first);
+        assert!(matches!(
+            places.claim(&Request::Show).unwrap(),
+            Claim::First(_)
+        ));
     }
 
     #[test]
-    fn different_data_folders_get_different_keys() {
-        assert_ne!(key(Path::new("/a")), key(Path::new("/b")));
-        assert_eq!(key(Path::new("/a")), key(Path::new("/a")));
+    fn a_running_older_version_keeps_the_data_to_itself() {
+        let dir = tempfile::tempdir().unwrap();
+        let places = places(dir.path());
+        let Start::First(old) = instance::claim(&places.old).unwrap() else {
+            panic!("nobody else runs");
+        };
+        let listener = UnixListener::bind(&places.old).unwrap();
+        let heard = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut text = String::new();
+            stream.read_to_string(&mut text).unwrap();
+            stream.write_all(br#"{"out":""}"#).unwrap();
+            text
+        });
+        assert!(matches!(
+            places.claim(&Request::Toggle).unwrap(),
+            Claim::HandedOver
+        ));
+        assert_eq!(heard.join().unwrap(), r#"{"cmd":"toggle"}"#);
+        // Without an answer nothing starts next to it either.
+        assert!(matches!(
+            places.claim(&Request::Show).unwrap(),
+            Claim::Silent(_)
+        ));
+        // It has ended: the next start is the new version.
+        drop(old);
+        assert!(matches!(
+            places.claim(&Request::Show).unwrap(),
+            Claim::First(_)
+        ));
     }
 
     #[test]
-    fn requests_have_a_small_wire_format() {
-        assert_eq!(
-            serde_json::to_string(&Request::Toggle).unwrap(),
-            r#"{"cmd":"toggle"}"#
-        );
+    fn requests_are_those_of_the_family() {
+        use bespex_spexlet::tools::Request as Family;
+        let call = Family::Call {
+            name: "free_time".into(),
+            arguments: json!({ "from": "2026-12-24" }),
+        };
+        for request in [Family::Tools, call] {
+            let sent = serde_json::to_value(&request).unwrap();
+            let ours: Request = serde_json::from_value(sent.clone()).unwrap();
+            assert_eq!(serde_json::to_value(ours).unwrap(), sent);
+        }
     }
 }

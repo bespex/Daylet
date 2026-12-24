@@ -12,7 +12,6 @@ mod autostart;
 mod events;
 mod hotkey;
 mod instance;
-mod mcp;
 mod moved;
 mod places;
 mod planner;
@@ -31,7 +30,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use chrono::Local;
-use instance::{Request, Start};
+use instance::{Claim, Places, Request};
 use tauri::{Manager, RunEvent};
 
 /// The argument a desktop binds to a key: show or hide the popover.
@@ -69,6 +68,12 @@ fn data_dir() -> Option<PathBuf> {
     }
 }
 
+/// Where the running Daylet of this data folder is reached.
+fn places() -> Places {
+    let own = std::env::var_os(DATA_DIR_ENV).is_some_and(|d| !d.is_empty());
+    Places::new(&data_dir().unwrap_or_default(), own)
+}
+
 /// The stored data, or the example in memory if they cannot be opened (said on stderr).
 fn open_data(today: chrono::NaiveDate, events: daylet_view::Events) -> daylet_view::Data {
     let opened = data_dir()
@@ -87,8 +92,7 @@ pub fn run() {
         [TOGGLE] => Request::Toggle,
         ["--planner"] => Request::Planner,
         ["mcp", ref more @ ..] if more.is_empty() || more == ["--spex"] => {
-            let key = instance::key(&data_dir().unwrap_or_default());
-            if let Err(e) = ai::serve(instance::runtime_dir(), key, !more.is_empty()) {
+            if let Err(e) = ai::serve(places(), !more.is_empty()) {
                 eprintln!("daylet: {e}");
                 std::process::exit(1);
             }
@@ -107,18 +111,12 @@ pub fn run() {
             std::process::exit(2);
         }
     };
-    let runtime = instance::runtime_dir();
-    let key = instance::key(&data_dir().unwrap_or_default());
-    let instance = match instance::claim(&runtime, &key) {
-        Ok(Start::First(instance)) => Some(instance),
-        Ok(Start::Running) => {
-            if let Err(e) = instance::send(&runtime, &key, &request)
-                .and_then(|a| a.map_err(std::io::Error::other))
-            {
-                eprintln!("daylet: the running instance does not answer: {e}");
-                std::process::exit(1);
-            }
-            return;
+    let instance = match places().claim(&request) {
+        Ok(Claim::First(instance)) => Some(instance),
+        Ok(Claim::HandedOver) => return,
+        Ok(Claim::Silent(e)) => {
+            eprintln!("daylet: the running instance does not answer: {e}");
+            std::process::exit(1);
         }
         Err(e) => {
             // without the lock two instances could write the same files; still better than none
@@ -218,11 +216,13 @@ pub fn run() {
             hotkey::start(&handle, &hotkey::configured(&handle));
             if let Some(instance) = &instance {
                 let handle = handle.clone();
-                instance.listen(move |request| {
+                instance.listen(move |request, gone| {
                     let app = handle.clone();
-                    match &request {
-                        Request::Ai { ask } => return ai::run_in_app(&app, ask),
-                        Request::Order { order } => return ai::carry_out(&app, order),
+                    match request {
+                        Request::Tools => return Ok(bespex_spexlet::tools::list(&ai::TOOLS)),
+                        Request::Call { name, arguments } => {
+                            return ai::answer(&app, &name, arguments, gone);
+                        }
                         _ => {}
                     }
                     // showing a window waits for the main thread: not on the socket's thread
@@ -230,9 +230,9 @@ pub fn run() {
                         Request::Show => popover::show(&app, None),
                         Request::Toggle => popover::toggle_by_key(&app),
                         Request::Planner => planner::show(&app, None),
-                        Request::Ai { .. } | Request::Order { .. } => {}
+                        Request::Tools | Request::Call { .. } => {}
                     });
-                    Ok(String::new())
+                    Ok(serde_json::Value::Null)
                 })?;
             }
             if show_at_start {
