@@ -127,6 +127,12 @@ impl AccountState {
         self.lock().login.is_some()
     }
 
+    /// It could not be read, and nobody is trying just now.
+    pub fn failed(&self) -> bool {
+        let st = self.lock();
+        st.problem.is_some() && !st.reading
+    }
+
     /// The account of the environment, else the one set up before (its password follows in
     /// [`follow`]).
     pub fn load() -> Self {

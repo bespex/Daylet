@@ -17,7 +17,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 daylet-view = { path = "../../crates/daylet-view" }
-bespex-dav = { git = "https://github.com/bespex/kit", tag = "dav-v0.1.0" }
+bespex-dav = { git = "https://github.com/bespex/kit", tag = "dav-v0.2.0" }
 tauri = { version = "2", features = ["image-png"] }
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-dialog = "2"

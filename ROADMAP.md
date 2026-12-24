@@ -186,7 +186,7 @@ Ziel: Daylet findet Personen für Spex und bietet sein Konto den Geschwistern an
 
 Voraussetzung: E18
 
-- [ ] T48 Kontakte ganz lesen, Werkzeug `find_contact`
+- [x] T48 Kontakte ganz lesen, Werkzeug `find_contact`
 - [ ] T49 Konten anbieten und angebotene übernehmen
 
 Prüfung: Maillet übernimmt das Konto mit einem Klick; in `accounts.json` steht kein Passwort.
