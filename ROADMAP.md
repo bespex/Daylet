@@ -4,7 +4,7 @@ Ziel: Daylet merkt sich seine Daten dauerhaft, liest am Handy die echten Kalende
 eigenen Daten über CalDAV zwischen Desktop und Handy ab, auch nach Offline-Zeiten. Es erinnert an Termine, und der
 Desktop kann, was das Handy kann.
 
-Stand: 2026-12-20
+Stand: 2026-12-24
 
 ## E1: Offline speichern
 
@@ -164,3 +164,56 @@ Status: erledigt
 Ergebnis: `daylet mcp` gibt einem KI-Assistenten Termine, Vorbereitungen und freie Zeit zum Lesen; ändern kann er nichts.
 Spex trägt über `daylet mcp --spex` ein, was der Mensch dort bestätigt hat.
 Die Brille unter dem Sonnenband und auf dem Terminblatt öffnet Spex mit diesem Tag oder Termin.
+
+## E18: Gemeinsame Bausteine
+
+Status: offen
+
+Ziel: Kalender- und Kontaktzugriff und die Verbindung zu den Geschwistern kommen aus dem Kit; für den Nutzer ändert sich nichts.
+
+Voraussetzung: Kit K7
+
+- [ ] T46 `daylet-dav` und das Lesen der Adressbücher ins Kit geben
+- [ ] T47 Auf den gemeinsamen Baustein `bespex-spexlet` umstellen
+
+Prüfung: Tests grün; Konto, Abgleich, `daylet mcp` und Spex laufen wie vorher.
+
+## E19: Kontakte und Konten
+
+Status: offen
+
+Ziel: Daylet findet Personen für Spex und bietet sein Konto den Geschwistern an.
+
+Voraussetzung: E18
+
+- [ ] T48 Kontakte ganz lesen, Werkzeug `find_contact`
+- [ ] T49 Konten anbieten und angebotene übernehmen
+
+Prüfung: Maillet übernimmt das Konto mit einem Klick; in `accounts.json` steht kein Passwort.
+
+## E20: Verbinden
+
+Status: offen
+
+Ziel: Termine kennen die Mail, aus der sie kommen, und die Aufgabe, die sie vorbereitet.
+
+Voraussetzung: E18, Tasqlet 3.5
+
+- [ ] T50 Werkzeuge für die Geschwister: `draft`, `open`, `links`, `undo`
+- [ ] T51 Vorbereitung in Tasqlet planen
+
+Prüfung: Eine Vorbereitung in Tasqlet planen und dort erledigen, der Schatten schrumpft; ohne Tasqlet fehlt nur der Knopf.
+
+## E21: Termine und Mail
+
+Status: offen
+
+Ziel: Einladungen und freie Zeiten gehen ohne Abtippen zwischen Maillet und Daylet hin und her.
+
+Voraussetzung: E20
+
+- [ ] T52 Werkzeug `busy`: belegte Zeiten ohne Titel und Ort
+- [ ] T53 Zugesagte Einladung aus Maillet eintragen
+- [ ] T54 *Schreiben an …* am Termin
+
+Prüfung: Eine zugesagte, dann verschobene Einladung steht einmal und zur neuen Zeit im Kalender.

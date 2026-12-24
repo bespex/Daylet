@@ -1,6 +1,6 @@
 # TODO
 
-<!-- Nächste Kennungen: T46, I10. -->
+<!-- Nächste Kennungen: T55, I10. -->
 
 ## Offene Punkte
 <!-- Fragestellungen, offene Entscheidungen, notwendige Abklärungen -->
@@ -70,6 +70,32 @@
   - Stand (2026-12-22): wie T44; ein gezogener Termin steht im Server, Rückgängig auch.
   - Siehe: .scratch/desktop-plan/plan.md §5
 
+- [ ] T46 `daylet-dav` und das Lesen der Adressbücher ins Kit geben
+  - Warum: Maillet braucht dieselben Kontakte; der Code soll nur einmal da sein.
+  - Fertig, wenn: Daylet das Crate `bespex-dav` nutzt (Kit K11), alle Tests gegen Radicale grün sind und sich für den Nutzer nichts ändert.
+  - Siehe: ../../kit/docs/ZUSAMMENSPIEL.md §3.2
+- [ ] T47 Auf den gemeinsamen Baustein `bespex-spexlet` umstellen
+  - Fertig, wenn: `mcp.rs` und der Socket-Teil von `instance.rs` aus dem Kit kommen (K10). Daylet ist die erste App.
+- [ ] T48 Kontakte ganz lesen, Werkzeug `find_contact`
+  - Warum: Daylet liest heute nur Geburtstag und Anschrift.
+  - Fertig, wenn: Mailadressen und Telefon dabei sind und das Werkzeug zu einem Namen wenige passende Personen mit `UID` liefert, nie das ganze Adressbuch.
+- [ ] T49 Konten anbieten und angebotene übernehmen
+  - Fertig, wenn: Daylet sein Konto in `~/.config/bespex/accounts.json` einträgt, nie mit Passwort, und beim Entfernen wieder austrägt; ein Konto aus Maillet bietet es an, wenn der Anbieter Kalender hat, und liest das Passwort erst nach dem Klick.
+  - Siehe: ../../kit/docs/ZUSAMMENSPIEL.md §3.3
+- [ ] T50 Werkzeuge für die Geschwister: `draft`, `open`, `links`, `undo`
+  - Fertig, wenn: Maillet, Tasqlet und Spex das Blatt *Neuer Termin* vorausgefüllt öffnen, einen Termin zeigen, das Eingetragene zurücknehmen und fragen können, was auf eine Adresse verweist; `daylet://event/<UID>/<Tag>` öffnet den Termin.
+- [ ] T51 Vorbereitung in Tasqlet planen
+  - Warum: Eine Feier oder ein Umzug braucht mehrere Schritte; Daylet zeigt weiter nur eine Zeile.
+  - Fertig, wenn: *In Tasqlet planen* die Aufgabe mit Verweis auf den Termin anlegt, die Zeile hinspringt und Daylet sie abhakt, sobald die Aufgabe fertig ist, mit Rückgängig. Auf einem Gerät ohne Tasqlet bleibt die Zeile von Hand abhakbar.
+  - Siehe: app-beschreibung.md#4-eine-vorbereitung-im-detail, vision.md
+- [ ] T52 Werkzeug `busy`: belegte Zeiten ohne Titel und Ort
+  - Fertig, wenn: Maillet damit freie Zeiten einfügt und eine Einladung prüft; ein Test sichert, dass weder Titel noch Ort hinausgehen.
+- [ ] T53 Zugesagte Einladung aus Maillet eintragen
+  - Fertig, wenn: ein Termin aus einer Kalenderdatei mit seiner `UID` eingetragen wird und einer, den der Server schon angelegt hat, nicht doppelt entsteht. Änderung und Absage treffen denselben Termin.
+  - Hinweis: hängt mit T14 (zu- und absagen) und T35 zusammen.
+- [ ] T54 *Schreiben an …* am Termin
+  - Fertig, wenn: Maillet eine neue Mail mit den Adressen der Teilnehmenden öffnet, bei Geburtstagen mit der des Kontakts. Personen einladen bleibt die Idee I5.
+
 ## Ideen
 <!-- Entwürfe. Nicht ohne ausdrückliche Freigabe umsetzen. -->
 - I2 Termin aus einer Frei-Zeile anlegen
@@ -82,10 +108,6 @@
   - *Einladen* im Blatt, Personen aus dem Adressbuch, die Einladung geht als Mail mit Kalenderdatei über Maillet hinaus.
   - Zu klären: ob der Kalender-Server die Einladung selbst verschickt (dann kommen Zusagen zurück, aber es drohen
     doppelte Mails), und was bei Verschieben und Absagen geschieht. Hängt mit T14 (zu- und absagen) zusammen.
-- I6 Termin in Tasqlet planen
-  - Für große Vorhaben (Feier, Umzug) legt *In Tasqlet planen* am Termin eine Aufgabe mit Termin und Datum an. Daylet zeigt
-    nur eine Zeile dazu und hakt sie ab, wenn Tasqlet fertig ist. Für eine einzelne Vorbereitung ist das schon im Konzept.
-  - Siehe: app-beschreibung.md#4-eine-vorbereitung-im-detail, vision.md
 - I7 Termin aus Text oder Foto (KI)
   - Eine Nachricht, einen Brief oder ein Foto mit Daylet teilen; das Blatt *Neuer Termin* geht ausgefüllt auf. Die KI füllt
     nur das Blatt, gesichert wird von Hand. Ohne KI bleibt alles, wie es ist. Fortgeschickt wird nur, was man teilt.
