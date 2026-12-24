@@ -24,9 +24,11 @@ mod settings;
 mod spex;
 mod sync;
 mod tray;
+mod updates;
 mod view;
 
 use std::path::PathBuf;
+use std::sync::Mutex;
 
 use chrono::Local;
 use instance::{Request, Start};
@@ -46,8 +48,13 @@ const USAGE: &str = "Usage: daylet [--toggle | --show | --planner]
 ";
 
 /// Holds the single-instance lock until the app ends.
-struct InstanceGuard {
-    _instance: Option<instance::Instance>,
+struct InstanceGuard(Mutex<Option<instance::Instance>>);
+
+impl InstanceGuard {
+    /// Gives the lock and the socket back, for the restart after an update.
+    fn release(&self) {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).take();
+    }
 }
 
 /// Environment variable that overrides the data folder (development, tests).
@@ -133,6 +140,8 @@ pub fn run() {
     moved::take_over();
     let app = tauri::Builder::default()
         .plugin(hotkey::plugin())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(open_data(today, events))
         .manage(account)
         .manage(sync::SyncState::default())
@@ -233,9 +242,9 @@ pub fn run() {
                 planner::show(&handle, None);
             }
             // keep the lock and the socket for the life of the app
-            app.manage(InstanceGuard {
-                _instance: instance,
-            });
+            app.manage(InstanceGuard(Mutex::new(instance)));
+            // the shell speaks German only
+            updates::check_in_background(&handle, true);
             Ok(())
         })
         .build(tauri::generate_context!())
