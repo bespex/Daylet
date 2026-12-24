@@ -129,6 +129,7 @@ import java.time.LocalTime
 import kotlinx.coroutines.delay
 
 private val TITLES = mapOf(
+    Page.Free to "Wann passt es?",
     Page.Search to "Suche",
     Page.Settings to "Einstellungen",
     Page.Connections to "Verbindungen",
@@ -140,7 +141,7 @@ private val TITLES = mapOf(
 /**
  * The one column of app-beschreibung.md §7 (Android): head, sun band with the week strip, then
  * suggestion, *Heute* and *Voraus*. The week grows out of the strip (tap the handle or "KW",
- * pull it down, or pinch); a sideways swipe changes the day, on the band and in the week the week. The [BottomBar] has the day,
+ * pull it down, or pinch); a sideways swipe changes the day, on the band and in the week the week. The [BottomBar] has the day, the free times,
  * the plus, the types and the settings.
  */
 @Composable
@@ -262,6 +263,7 @@ private fun Frame(model: DayletModel) {
         Box(box) {
             val day = model.day
             when (page) {
+                Page.Free -> FreePage(model)
                 Page.Types -> TypesPage(model)
                 Page.Settings -> SettingsPage(model)
                 Page.Connections -> ConnectionsPage(model)

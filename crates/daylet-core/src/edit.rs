@@ -134,7 +134,7 @@ pub struct Room {
     pub taken: Vec<Taken>,
 }
 
-fn taken(
+pub(crate) fn taken(
     day: NaiveDate,
     except: Option<&OccurrenceKey>,
     occurrences: &[Occurrence],

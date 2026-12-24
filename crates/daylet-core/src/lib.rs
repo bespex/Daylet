@@ -4,7 +4,7 @@
 //! (step 2: core without network). So far: occurrences and preparations with their lead time, the
 //! rule for the day on which a preparation is due ([`schedule`]) and the main view of a day
 //! ([`day`]), its sunshine ([`sun`]), types with their suggestions ([`types`]), the day in the week list
-//! ([`sheet`]), the outlook and the parts of the day ([`outlook`]), what the event sources deliver ([`sources`]) the reminders ([`notify`])
+//! ([`sheet`]), the outlook and the parts of the day ([`outlook`]), free time to plan with ([`openings`]), what the event sources deliver ([`sources`]) the reminders ([`notify`])
 //! and editing an event's time ([`edit`]). Search follows.
 
 pub mod absence;
@@ -12,6 +12,7 @@ pub mod day;
 pub mod edit;
 mod model;
 pub mod notify;
+pub mod openings;
 pub mod outlook;
 pub mod place;
 pub mod schedule;
@@ -27,6 +28,7 @@ pub use model::{Lead, Occurrence, OccurrenceKey, Origin, Preparation, When};
 pub use notify::{
     DayRule, Details, DetailsMap, Notice, NoticeDay, NoticeLog, NotifySettings, Plan, notices, plan,
 };
+pub use openings::{Beside, Opening, openings, whole_day_titles};
 pub use outlook::{Gap, Phase, PhaseFree, Window, routine_titles};
 pub use sheet::{SheetEntry, day_sheet};
 pub use sources::{Birthday, with_birthdays};

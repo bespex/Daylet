@@ -79,9 +79,21 @@ class DayletApp : Application() {
 
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /** The last day the core has the phone's events of. */
+    @Volatile
+    private var readUntil: LocalDate? = null
+
+    /** Have the phone read as far as [day], if it is not yet. */
+    suspend fun readAsFarAs(day: LocalDate) {
+        reach(day)
+        if (readUntil?.let { it < day } != false) readPhone()
+    }
+
     /** Hand the phone's calendars and contacts to the core, as they are now. */
     suspend fun readPhone() = withContext(Dispatchers.IO) {
-        core.setPhone(readPhone(this@DayletApp, from(), to(), hidden))
+        val until = to()
+        core.setPhone(readPhone(this@DayletApp, from(), until, hidden))
+        readUntil = until
         phoneRead = true
     }
 

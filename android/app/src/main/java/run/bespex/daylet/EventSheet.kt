@@ -415,8 +415,8 @@ private fun ColumnScope.NewStep(model: DayletModel, edit: EventEdit) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                for ((minutes, name) in listOf(15 to "15 Min", 30 to "30 Min", 60 to "1 Std", 120 to "2 Std", 180 to "3 Std")) {
-                    Chip(name, !t.allDay && t.minutes == minutes.toLong()) { model.change("length", "minutes" to minutes) }
+                for (minutes in listOf(15) + FREE_LENGTHS) {
+                    Chip(Words.shortLength(minutes), !t.allDay && t.minutes == minutes.toLong()) { model.change("length", "minutes" to minutes) }
                 }
                 Chip("Ganztägig", t.allDay) { model.change("allDay", "on" to !t.allDay) }
             }

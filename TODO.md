@@ -43,14 +43,10 @@
   - Warum: Ein Tipp auf eine Vorbereitung soll sie zeigen wie einen Termin; heute lässt sie sich nur abhaken.
   - Fertig, wenn: Vorlauf, *Für heute vornehmen*, *Termin ansehen* und *Entfernen* mit Rückgängig dort gehen.
   - Siehe: app-beschreibung.md#4-eine-vorbereitung-im-detail, benutzerfuehrung.md#2-regeln-die-überall-gelten
-- [ ] T25 Android: Ausblick bauen
-  - Warum: Beantwortet „Passt dir der 9.?“ und „Wann sehen wir uns?“. Das Icon ist schon in der Leiste, die Seite leer.
-  - Fertig, wenn: alle Wochen untereinander stehen, je Tag ein aufrechter Sonnenbalken (7 bis 22 Uhr, Termine dunkel),
-    darunter je Woche das Besondere ohne Regelmäßiges, Mehrtägiges als Streifen.
-  - [ ] „Wann passt es?“: *Abend*, *Ganzer Tag*, *Wochenende* lassen Freies aufleuchten (rechnet der Kern).
-  - [ ] Tipp auf einen Tag zeigt seine Termine, mit *Tag öffnen* und *Termin hier*.
-  - [ ] Umschalten auf einen kompakten Monat: Punkte je Termin, darunter der gewählte Tag.
-  - Siehe: app-beschreibung.md#android (zu klären: ob das Datum oben dann auch dorthin führt)
+- [ ] T25 Android: *Frei* („Wann passt es?“) statt des Planers
+  - Warum: Beantwortet „Wann habe ich abends drei Stunden?“. Der Planer doppelte die Zoomstufen der Hauptansicht.
+  - Stand (2026-12-24): gebaut, im Emulator geprüft (auch dunkel, quer, große Schrift), nicht auf dem Handy mit echten Daten.
+  - Siehe: benutzerfuehrung.md#frei-am-handy, .scratch/frei/index.html
 - [ ] T41 Kern: Ausblick und Tageszeiten rechnen
   - Warum: Android rechnet beides in Kotlin; der Desktop braucht dasselbe.
   - Fertig, wenn: `outlook()` die Wochen mit freien Fenstern und Besonderem liefert, der Tag seine Tageszeiten kennt,
@@ -116,3 +112,8 @@
 - I8 Vorbereitungen von der KI vorschlagen
   - Passt kein Typ („Kita-Fasching“), schlägt auf Tippen die KI ein bis drei Vorbereitungen mit Vorlauf vor. *Als Typ merken*
     macht daraus einen Typ, danach braucht es sie dafür nicht mehr. Baut auf I7 auf.
+- I9 Andere fragen, wann es passt
+  - Auf *Frei* mehrere Zeiten vorschlagen oder bei einem Termin erst andere fragen; die Frage geht als Text über das
+    Teilen-Menü hinaus. Daylet merkt sich die angebotenen Zeiten und die Antworten, *Nehmen* legt den Termin an.
+  - Später: ein Link ohne Server zum Antippen, verdichtete Wochen für weit voraus.
+  - Siehe: .scratch/frei/index.html

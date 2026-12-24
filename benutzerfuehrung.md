@@ -99,7 +99,7 @@ Technik.
 
 Ein Tipp auf das Datum öffnet den Monat. Wischen oder ‹ › blättert, ein Tipp auf „Januar 2027“ zeigt alle Monate des Jahres.
 *Heute* führt zurück. Der Strich unter jedem Tag zeigt wie in der Woche, wie viel frei ist. Das ist eine Auswahl und keine
-Monatsansicht: Termine stehen dort nicht, der Überblick ist die Wochenliste, später der Ausblick. Termine liest Daylet 14 Tage zurück und 120
+Monatsansicht: Termine stehen dort nicht, der Überblick ist die Wochenliste. Termine liest Daylet 14 Tage zurück und 120
 voraus; wer weiter blättert, für den liest es nach.
 
 ## 10. Gestaltung
@@ -117,6 +117,19 @@ voraus; wer weiter blättert, für den liest es nach.
 - Den Ort sucht `daylet_core::place`; `readPlaces` liest frühere Orte (zwei Jahre) und Adressen, wenn ein Blatt aufgeht.
 - `EventSheet.kt` hält die Schritte des Blatts, `Days.kt` Woche, Monat und Sonnenbalken, `EventStore.kt` schreibt.
 - Ein gelöschter Termin ist bis zum Ablauf der Frist nur ausgeblendet (`DayletApp.hidden`).
+
+## Frei am Handy
+
+*Tag* zeigt, was ist; *Frei* zeigt, was noch geht. Die Seite dient zuerst der eigenen Planung.
+
+- Oben: *Morgen* (8–12), *Nachmittag* (12–18), *Abend* (ab 18) oder *Ganzer Tag*, dazu die Dauer (30 Minuten bis 4 Stunden),
+  *Nur Wochenende* und der Zeitraum: *ab jetzt*, in 1, 3, 6 Monaten, in 1 Jahr oder ab einem Monat.
+- Darunter nach Wochen jede Lücke, in die die Dauer passt, auch mehrere am Tag. Abends zählt bis 24 Uhr, der Beginn liegt
+  spätestens um 21 Uhr.
+- Klein darunter steht, was bis zu zwei Stunden davor oder danach kommt, und jeder ganztägige Eintrag. Daylet rät nicht, ob ein
+  ganztägiger Eintrag Zeit nimmt; es nennt ihn.
+- Ein Tipp öffnet *Neuer Termin* mit Tag, Beginn und Dauer.
+- Ohne Zugriff auf die Kalender steht keine Liste da, denn sonst sähe alles frei aus.
 
 ## Desktop
 

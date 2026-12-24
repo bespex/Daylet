@@ -10,6 +10,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import run.bespex.daylet.core.changeDraft
 import run.bespex.daylet.core.suggestPlaces
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -86,6 +87,23 @@ data class PhaseFree(val kind: String, val calm: Boolean, val gaps: List<Gap>)
 /** Minutes since midnight; [before] is the index in the agenda, `null` after the last appointment. */
 @Serializable
 data class Gap(val before: Int? = null, val from: Int, val until: Int)
+
+/** A free stretch on *Frei*, in minutes since midnight. */
+@Serializable
+data class FreeTime(
+    val date: String,
+    val from: Int,
+    val until: Int,
+    val allDay: Boolean,
+    /** The day's all-day entries, which take no time. */
+    val wholeDay: List<String> = emptyList(),
+    val after: Beside? = null,
+    val before: Beside? = null,
+)
+
+/** An appointment beside a free stretch and the minute it ends or begins. */
+@Serializable
+data class Beside(val title: String, val at: Int)
 
 @Serializable
 sealed interface SheetEntry {
@@ -272,13 +290,24 @@ internal val json = Json {
 
 /** The views of the app. Back leads to [parent]; the parts of the settings belong to their overview. */
 enum class Page(private val above: Page? = null) {
-    Day, Week, Search, Types, Settings, Connections(Settings), Notify(Settings), Display(Settings);
+    Day, Week, Free, Search, Types, Settings, Connections(Settings), Notify(Settings), Display(Settings);
 
     val parent: Page get() = above ?: Day
 }
 
 /** The three semantic zoom levels of the main view, ordered T · W · M (closest to widest). */
 enum class Zoom { Day, Week, Month }
+
+/** The time of day *Frei* looks at; [kind] as in the core. */
+enum class FreeWindow(val label: String, val kind: String) {
+    Morning("Morgen", "morning"),
+    Afternoon("Nachmittag", "afternoon"),
+    Evening("Abend", "evening"),
+    WholeDay("Ganzer Tag", "wholeDay"),
+}
+
+/** The lengths *Frei* can look for, in minutes. */
+val FREE_LENGTHS = listOf(30, 60, 90, 120, 180, 240)
 
 /** The three time-of-day phases in the zoomed-in day view. */
 enum class DayPhase(
@@ -326,6 +355,12 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
 
     /** Current zoom level on the main view: Week is the default standard level. */
     var zoom by mutableStateOf(Zoom.Week)
+
+    // What *Frei* looks for: the time of day, how long, only at weekends, from when on (`null`: now).
+    var freeWindow by mutableStateOf(FreeWindow.Evening)
+    var freeMinutes by mutableIntStateOf(120)
+    var freeWeekend by mutableStateOf(false)
+    var freeFrom by mutableStateOf<LocalDate?>(null)
 
     /** Active time-of-day phase when zoomed into [Zoom.Day]. */
     var phase by mutableStateOf(
@@ -485,6 +520,46 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
         val date = day?.date ?: return@attempt
         val time = json.decodeFromString<EventTime>(core.newEvent(date))
         editing = EventEdit(null, null, EventContent("", time, "", "", emptyList()), Step.New)
+        loadPlaces()
+    }
+
+    /**
+     * Where [freeMinutes] fit on the [days] days from [start] on. The phone is read as far first;
+     * `null` while that is not possible, for a day nobody looked at must not count as free.
+     */
+    suspend fun freeTimes(start: LocalDate, days: Int): List<FreeTime>? {
+        if (usesPhone && access != true) return null
+        val (window, minutes) = freeWindow to freeMinutes
+        return try {
+            if (usesPhone) daylet.readAsFarAs(start.plusDays(days.toLong()))
+            withContext(Dispatchers.IO) {
+                json.decodeFromString<List<FreeTime>>(core.freeTimes(start.toString(), days.toUInt(), window.kind, minutes.toUInt()))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = e.message ?: e.toString()
+            null
+        }
+    }
+
+    /** The sheet of a new event at the beginning of a free time, as long as was looked for. */
+    fun newEventIn(t: FreeTime) = attempt {
+        if (!usesPhone) {
+            notice = Notice("Daylet zeigt Beispieldaten, Termine lassen sich nicht anlegen.")
+            return@attempt
+        }
+        var draft = core.newEvent(t.date)
+        fun set(kind: String, field: String, value: JsonPrimitive) {
+            draft = changeDraft(draft, JsonObject(mapOf("kind" to JsonPrimitive(kind), field to value)).toString())
+        }
+        if (t.allDay) {
+            set("allDay", "on", JsonPrimitive(true))
+        } else {
+            set("from", "time", JsonPrimitive(Words.clockOf(t.from)))
+            set("length", "minutes", JsonPrimitive(freeMinutes))
+        }
+        editing = EventEdit(null, null, EventContent("", json.decodeFromString<EventTime>(draft), "", "", emptyList()), Step.New)
         loadPlaces()
     }
 

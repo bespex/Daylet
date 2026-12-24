@@ -240,7 +240,7 @@ private fun MonthGrid(model: DayletModel, month: String, chosen: String, onPick:
 }
 
 @Composable
-private fun Turn(sign: String, label: String, onClick: () -> Unit) {
+internal fun Turn(sign: String, label: String, onClick: () -> Unit) {
     Box(
         Modifier
             .size(44.dp)

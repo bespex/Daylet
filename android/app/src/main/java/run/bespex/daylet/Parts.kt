@@ -375,6 +375,10 @@ object Icons {
 
     const val Link = "M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"
 
+    /** Free time: it fits; the tick is the part that lives. */
+    const val Free = "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0 -18"
+    const val FreeCheck = "M8 12.500l3 3 5.500-6"
+
     /** A type is a label; its hole is the part that lives in the bottom bar. */
     const val Tag = "M4 5.500A1.500 1.500 0 0 1 5.500 4H12l8 8a1.500 1.500 0 0 1 0 2.100L14.100 20a1.500 1.500 0 0 1-2.100 0L4 12z"
     const val TagHole = "M10.200 8.500a1.700 1.700 0 1 1-3.400 0 1.700 1.700 0 0 1 3.400 0z"

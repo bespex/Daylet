@@ -250,6 +250,56 @@ object Words {
         (minutes % 60).takeIf { it > 0 || minutes == 0L }?.let { "$it Min" },
     ).joinToString(" ")
 
+    /** On a button: "30 Min", "1½ Std", "2 Std". */
+    fun shortLength(minutes: Int): String = when {
+        minutes < 60 -> "$minutes Min"
+        minutes % 60 == 30 -> "${minutes / 60}½ Std"
+        else -> length(minutes.toLong())
+    }
+
+    /** The beginning *Frei* looks from: "ab jetzt", "ab Aug 2027", "ab 24. Mär 2027". */
+    fun freeFrom(from: LocalDate?, today: LocalDate): String = when {
+        from == null -> "ab jetzt"
+        from.dayOfMonth == 1 -> "ab ${monthShort(from.monthValue)} ${from.year}"
+        else -> "ab ${headDate(from.toString(), today.toString())}"
+    }
+
+    /** The week from [monday] on: "Diese Woche", "Nächste Woche", "4.–10. Jan 2027". */
+    fun freeWeek(monday: LocalDate, today: LocalDate): String {
+        val last = monday.plusDays(6)
+        return when {
+            today in monday..last -> "Diese Woche"
+            today.plusWeeks(1) in monday..last -> "Nächste Woche"
+            else -> weekRange(monday.toString(), last.toString()) + if (last.year != today.year) " ${last.year}" else ""
+        }
+    }
+
+    /** "Di 5.1."; the week above says the year. */
+    fun freeDay(date: String, today: LocalDate): String =
+        if (date == today.toString()) "Heute" else Dates.parse(date).let { "${weekday(date)} ${it.dayOfMonth}.${it.monthValue}." }
+
+    /** "ganzer Tag", "ab 18 Uhr", "18–19:30 Uhr" */
+    fun freeSpan(t: FreeTime, window: FreeWindow): String {
+        val from = clock(clockOf(t.from))
+        return when {
+            t.allDay -> "ganzer Tag"
+            // an evening ends when one likes
+            window == FreeWindow.Evening && t.until >= 22 * 60 -> "ab $from Uhr"
+            else -> "$from–${clock(clockOf(t.until))} Uhr"
+        }
+    }
+
+    /** "Sommerurlaub · davor Arbeit bis 17" */
+    fun beside(t: FreeTime): String = (
+        t.wholeDay + listOfNotNull(
+            t.after?.let { "davor ${it.title} bis ${clock(clockOf(it.at))}" }
+                ?: t.before?.let { "danach ${it.title} um ${clock(clockOf(it.at))}" },
+        )
+    ).joinToString(" · ")
+
+    fun nothingFree(window: FreeWindow, minutes: Int): String =
+        if (window == FreeWindow.WholeDay) "kein ganzer Tag frei" else "nichts frei für ${shortLength(minutes)}"
+
     /** "am Vorabend", "am Tag", "nie" */
     fun noticeDay(on: String): String = when (on) {
         "eve" -> "am Vorabend"

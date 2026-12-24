@@ -119,6 +119,19 @@ impl Daylet {
         json(&self.data.day(day, now))
     }
 
+    /// Where something of `length` minutes fits on the `days` days from `start` on, as JSON
+    /// (`daylet_view::free::FreeTimeDto`). `window`: `morning`, `afternoon`, `evening`, `wholeDay`.
+    pub fn free_times(
+        &self,
+        start: String,
+        days: u32,
+        window: String,
+        length: u32,
+    ) -> Result<String> {
+        let start = parse_date(&start)?;
+        json(&self.data.free_times(start, days, &window, length, now())?)
+    }
+
     /// The days of the month of `date` and how much of each is free, as JSON.
     pub fn month(&self, date: String) -> Result<String> {
         json(&self.data.month(parse_date(&date)?, now()))

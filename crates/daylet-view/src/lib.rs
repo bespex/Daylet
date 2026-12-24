@@ -28,6 +28,7 @@ pub mod absence;
 pub mod assist;
 pub mod dav;
 pub mod edit;
+pub mod free;
 pub mod ics;
 pub mod notify;
 pub mod order;
@@ -1040,16 +1041,20 @@ pub struct WindowDto {
 impl WindowDto {
     fn of(w: Window) -> Self {
         Self {
-            kind: match w {
-                Window::Morning => "morning",
-                Window::Afternoon => "afternoon",
-                Window::Evening => "evening",
-                Window::WholeDay => "wholeDay",
-            },
+            kind: window_name(w),
             from: hhmm(w.span().start),
             until: hhmm(w.span().end),
             suggest: hhmm(w.suggest()),
         }
+    }
+}
+
+fn window_name(w: Window) -> &'static str {
+    match w {
+        Window::Morning => "morning",
+        Window::Afternoon => "afternoon",
+        Window::Evening => "evening",
+        Window::WholeDay => "wholeDay",
     }
 }
 

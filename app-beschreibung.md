@@ -197,7 +197,7 @@ Uhrzeit und der Zahl offener Vorbereitungen. Dazwischen die freien Stücke des T
 „frei 12:40–14:30“, „den ganzen Tag frei“): nur im Tagesrahmen, ab einer Stunde und nur von jetzt an.
 Heute zeigt eine Linie mit der Uhrzeit, wo man gerade steht; vorbei Gegangenes ist blasser,
 vergangene Tage ebenso. Ein Klick oder Tipp auf einen Tag öffnet ihn; wischen oder ‹ › wechselt die
-Woche. Die Wochenliste hat kein Raster; den Monat zeigt am Handy später der *Ausblick* (§7 Android). Später kann ein Tipp auf ein freies Stück
+Woche. Die Wochenliste hat kein Raster; den Monat zeigt die Zoomstufe M. Später kann ein Tipp auf ein freies Stück
 dort einen Termin anlegen.
 
 **Vergangene Tage** zeigen nur noch ihre Termine. Vorbereitungen vergangener Ereignisse, erledigt
@@ -222,11 +222,11 @@ oder nicht, löscht Daylet am Folgetag; es gibt kein Archiv.
 
 - Eine Spalte: Kopfzeile, Sonnenband mit Wochenleiste, darunter Vorschlag, Heute und Voraus.
 - **Leiste unten** wie bei Tasqlet und Maillet: in der Mitte das runde Plus, rechts davon *Typen* (Typen &
-  Katalog) und *Einstellungen*, links *Tag* (führt immer zu heute) und *Ausblick*. Ein Punkt an
+  Katalog) und *Einstellungen*, links *Tag* (führt immer zu heute) und *Frei*. Ein Punkt an
   *Einstellungen* zeigt, dass Daylet die Kalender nicht lesen darf.
-- **Ausblick** (entschieden, noch nicht gebaut; die Seite sagt das): alle Wochen untereinander, angeordnet wie im
-  gewohnten Kalender, jeder Tag ein kleiner aufrechter Sonnenbalken von 7 bis 22 Uhr. „Wann passt es?“ mit *Abend*,
-  *Ganzer Tag* und *Wochenende* lässt freie Tage aufleuchten. Umschaltbar auf einen kompakten Monat mit Punkten.
+- **Frei** („Wann passt es?“) zum Planen: eine Liste freier Zeiten, kein Kalender. Oben wählt man Tageszeit (*Morgen*,
+  *Nachmittag*, *Abend*, *Ganzer Tag*), Dauer, *Nur Wochenende* und ab wann gesucht wird. Details:
+  [benutzerfuehrung.md](benutzerfuehrung.md#frei-am-handy).
 - Das **Plus** legt einen Termin an. Ansehen, verschieben, bearbeiten und löschen:
   [benutzerfuehrung.md](benutzerfuehrung.md).
 - **Woche aufziehen:** Unter dem Sonnenband sitzt ein Griff. Nach unten ziehen oder Tippen
