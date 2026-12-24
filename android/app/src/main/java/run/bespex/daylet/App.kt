@@ -129,7 +129,6 @@ import java.time.LocalTime
 import kotlinx.coroutines.delay
 
 private val TITLES = mapOf(
-    Page.Outlook to "Planer",
     Page.Search to "Suche",
     Page.Settings to "Einstellungen",
     Page.Connections to "Verbindungen",
@@ -141,7 +140,7 @@ private val TITLES = mapOf(
 /**
  * The one column of app-beschreibung.md §7 (Android): head, sun band with the week strip, then
  * suggestion, *Heute* and *Voraus*. The week grows out of the strip (tap the handle or "KW",
- * pull it down, or pinch); a sideways swipe changes the day, on the band and in the week the week. The [BottomBar] has the day, the outlook,
+ * pull it down, or pinch); a sideways swipe changes the day, on the band and in the week the week. The [BottomBar] has the day,
  * the plus, the types and the settings.
  */
 @Composable
@@ -263,7 +262,6 @@ private fun Frame(model: DayletModel) {
         Box(box) {
             val day = model.day
             when (page) {
-                Page.Outlook -> OutlookPage(model)
                 Page.Types -> TypesPage(model)
                 Page.Settings -> SettingsPage(model)
                 Page.Connections -> ConnectionsPage(model)
@@ -415,13 +413,6 @@ private fun Head(model: DayletModel) {
                         Text(subHint, fontSize = 11.sp, color = subColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         ZoomDots(model.zoom, activeColor = dotAccent, mutedColor = subColor)
                     }
-                } else if (page == Page.Outlook) {
-                    OutlookZoomDots(
-                        model.outlookZoom,
-                        activeColor = dotAccent,
-                        mutedColor = subColor,
-                        modifier = Modifier.padding(top = 3.dp),
-                    )
                 }
             }
         }

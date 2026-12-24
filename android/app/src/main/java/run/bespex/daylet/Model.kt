@@ -77,16 +77,6 @@ data class WeekDay(
     val freeEnds: Boolean = false,
     /** The day in the week list: appointments, free stretches, today the line for now. */
     val entries: List<SheetEntry> = emptyList(),
-    /** Which windows of the day are still free, for the outlook. */
-    val fits: Fits = Fits(),
-)
-
-@Serializable
-data class Fits(
-    val morning: Boolean = false,
-    val afternoon: Boolean = false,
-    val evening: Boolean = false,
-    val wholeDay: Boolean = false,
 )
 
 /** A part of the day with its free stretches, as the core counts them. */
@@ -96,18 +86,6 @@ data class PhaseFree(val kind: String, val calm: Boolean, val gaps: List<Gap>)
 /** Minutes since midnight; [before] is the index in the agenda, `null` after the last appointment. */
 @Serializable
 data class Gap(val before: Int? = null, val from: Int, val until: Int)
-
-/** Several weeks for the outlook, and the titles that are nothing special among them. */
-@Serializable
-data class OutlookData(
-    val weeks: List<List<WeekDay>> = emptyList(),
-    val routine: Set<String> = emptySet(),
-    val windows: List<OutlookWindow> = emptyList(),
-)
-
-/** The span of a time filter, as the core has it. */
-@Serializable
-data class OutlookWindow(val kind: String, val from: String, val until: String, val suggest: String)
 
 @Serializable
 sealed interface SheetEntry {
@@ -294,37 +272,13 @@ internal val json = Json {
 
 /** The views of the app. Back leads to [parent]; the parts of the settings belong to their overview. */
 enum class Page(private val above: Page? = null) {
-    Day, Week, Outlook, Search, Types, Settings, Connections(Settings), Notify(Settings), Display(Settings);
+    Day, Week, Search, Types, Settings, Connections(Settings), Notify(Settings), Display(Settings);
 
     val parent: Page get() = above ?: Day
 }
 
 /** The three semantic zoom levels of the main view, ordered T · W · M (closest to widest). */
 enum class Zoom { Day, Week, Month }
-
-/** The three semantic zoom levels of the Outlook view, ordered Tage · Wochen · Monate. */
-enum class OutlookZoom(val short: String, val title: String, val sub: String) {
-    Days("Tage", "Tage", "3-Tage-Blick"),
-    Weeks("Wochen", "Wochen", "3 Wochen"),
-    Months("Monate", "Monate", "3 Monate"),
-}
-
-/** Time-of-day filter for Outlook's "Wann passt es?" bar. */
-enum class OutlookFilter(val label: String, private val kind: String) {
-    Morning("Morgen", "morning"),
-    Afternoon("Nachmittag", "afternoon"),
-    Evening("Abend", "evening"),
-    WholeDay("Ganzer Tag", "wholeDay");
-
-    fun fits(day: WeekDay): Boolean = when (this) {
-        Morning -> day.fits.morning
-        Afternoon -> day.fits.afternoon
-        Evening -> day.fits.evening
-        WholeDay -> day.fits.wholeDay
-    }
-
-    fun window(all: List<OutlookWindow>): OutlookWindow? = all.firstOrNull { it.kind == kind }
-}
 
 /** The three time-of-day phases in the zoomed-in day view. */
 enum class DayPhase(
@@ -372,15 +326,6 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
 
     /** Current zoom level on the main view: Week is the default standard level. */
     var zoom by mutableStateOf(Zoom.Week)
-
-    /** Current zoom level on the Outlook view: Weeks is the default standard level. */
-    var outlookZoom by mutableStateOf(OutlookZoom.Weeks)
-
-    /** Active time-of-day filter on the Outlook view, or null for overview mode. */
-    var outlookFilter by mutableStateOf<OutlookFilter?>(null)
-
-    /** Additional weekend-only modifier on the Outlook view. */
-    var outlookWeekendOnly by mutableStateOf(false)
 
     /** Active time-of-day phase when zoomed into [Zoom.Day]. */
     var phase by mutableStateOf(
@@ -541,23 +486,6 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
         val time = json.decodeFromString<EventTime>(core.newEvent(date))
         editing = EventEdit(null, null, EventContent("", time, "", "", emptyList()), Step.New)
         loadPlaces()
-    }
-
-    /** Open the new-event sheet for a specific [date], optionally pre-placed at [from] (`HH:MM`). */
-    fun newEventAt(date: String, from: String? = null) = attempt {
-        var time = json.decodeFromString<EventTime>(core.newEvent(date))
-        if (from != null) {
-            val change = JsonObject(mapOf("kind" to JsonPrimitive("from"), "time" to JsonPrimitive(from))).toString()
-            time = json.decodeFromString<EventTime>(changeDraft(json.encodeToString(time), change))
-        }
-        editing = EventEdit(null, null, EventContent("", time, "", "", emptyList()), Step.New)
-        loadPlaces()
-    }
-
-    /** [count] weeks from the week of [startMonday] on, as the core sees the outlook. */
-    suspend fun outlook(startMonday: LocalDate, count: Int): OutlookData = withContext(Dispatchers.IO) {
-        quietly { json.decodeFromString<OutlookData>(core.outlook(startMonday.toString(), count.toUInt())) }
-            ?: OutlookData()
     }
 
     /** What the phone knows about places, read anew for every sheet that may offer one. */
@@ -862,22 +790,6 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
                 Zoom.Month -> Zoom.Month
             },
         )
-    }
-
-    fun outlookZoomIn() {
-        outlookZoom = when (outlookZoom) {
-            OutlookZoom.Months -> OutlookZoom.Weeks
-            OutlookZoom.Weeks -> OutlookZoom.Days
-            OutlookZoom.Days -> OutlookZoom.Days
-        }
-    }
-
-    fun outlookZoomOut() {
-        outlookZoom = when (outlookZoom) {
-            OutlookZoom.Days -> OutlookZoom.Weeks
-            OutlookZoom.Weeks -> OutlookZoom.Months
-            OutlookZoom.Months -> OutlookZoom.Months
-        }
     }
 
     /** Move the month band in [Zoom.Month] by [months] and select a week inside it. */

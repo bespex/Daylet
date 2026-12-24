@@ -373,8 +373,6 @@ object Icons {
     /** Away. */
     const val Train = "M8 3h8a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-8a3 3 0 0 1-3-3v-8a3 3 0 0 1 3-3zM5 11h14M9 14h.010M15 14h.010M8 17l-2 4M16 17l2 4"
 
-    /** The day that lives on the [Calendar]. */
-    const val CalendarDay = "M13.800 14.600h1.400v1.400h-1.400z"
     const val Link = "M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"
 
     /** A type is a label; its hole is the part that lives in the bottom bar. */

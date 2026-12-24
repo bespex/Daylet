@@ -56,8 +56,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * The bottom bar as in Tasqlet and Maillet: the round "+" in the middle, two tabs on either side, a
- * hairline above. On the left *Tag*, always today, and *Planer*; on the right *Typen* and
+ * The bottom bar as in Tasqlet and Maillet: the round "+" in the middle, the tabs on either side, a
+ * hairline above. On the left *Tag*, always today; on the right *Typen* and
  * *Einstellungen* ([alert]: the calendars cannot be read).
  */
 @Composable
@@ -73,7 +73,6 @@ fun BottomBar(page: Page, alert: Boolean, onPage: (Page) -> Unit, onNew: () -> U
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Tab("Tag", "Tag, heute", page == Page.Day || page == Page.Week, Modifier.weight(1f), Icons.Horizon, Icons.HorizonSun) { onPage(Page.Day) }
-        Tab("Planer", "Planer", page == Page.Outlook, Modifier.weight(1f), Icons.Calendar, Icons.CalendarDay) { onPage(Page.Outlook) }
         PlusButton(onNew)
         Tab("Typen", "Typen & Katalog", page == Page.Types, Modifier.weight(1f), Icons.Tag, Icons.TagHole) { onPage(Page.Types) }
         Tab(
@@ -91,7 +90,7 @@ fun BottomBar(page: Page, alert: Boolean, onPage: (Page) -> Unit, onNew: () -> U
 
 /**
  * The bottom bar turned on its side for a wide window (kit `BREITE-FENSTER.md`, the kit's `MainRail`): the logo at the top
- * (the search), a clear line, then the same row standing up: Tag, Planer, the "+", Typen, Einstellungen.
+ * (the search), a clear line, then the same row standing up: Tag, the "+", Typen, Einstellungen.
  */
 @Composable
 fun SideRail(page: Page, alert: Boolean, onSearch: () -> Unit, onPage: (Page) -> Unit, onNew: () -> Unit) {
@@ -100,7 +99,6 @@ fun SideRail(page: Page, alert: Boolean, onSearch: () -> Unit, onPage: (Page) ->
         mark = { RailLogo(back = false, label = "Suchen", name = true, onClick = onSearch) },
         entries = listOf(
             { RailEntry("Tag", "Tag, heute", page == Page.Day || page == Page.Week, Icons.Horizon, Icons.HorizonSun) { onPage(Page.Day) } },
-            { RailEntry("Planer", "Planer", page == Page.Outlook, Icons.Calendar, Icons.CalendarDay) { onPage(Page.Outlook) } },
             { PlusButton(onNew) },
             { RailEntry("Typen", "Typen & Katalog", page == Page.Types, Icons.Tag, Icons.TagHole) { onPage(Page.Types) } },
             {

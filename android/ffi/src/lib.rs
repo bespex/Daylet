@@ -119,11 +119,6 @@ impl Daylet {
         json(&self.data.day(day, now))
     }
 
-    /// `weeks` weeks from the one of `start` (`YYYY-MM-DD`) on, for the outlook, as JSON.
-    pub fn outlook(&self, start: String, weeks: u32) -> Result<String> {
-        json(&self.data.outlook(parse_date(&start)?, weeks, now()))
-    }
-
     /// The days of the month of `date` and how much of each is free, as JSON.
     pub fn month(&self, date: String) -> Result<String> {
         json(&self.data.month(parse_date(&date)?, now()))
