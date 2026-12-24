@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
+use bespex_spexlet::accounts;
 use chrono::{Days, Local, NaiveDate, NaiveDateTime};
 use daylet_view::dav::{self, Account, Error};
 use daylet_view::saved::{self, Saved};
@@ -188,8 +189,11 @@ fn secret(login: &Login) -> Result<keyring::Entry, Problem> {
 }
 
 fn entry(service: &str, login: &Login) -> Result<keyring::Entry, Problem> {
-    keyring::Entry::new(service, &format!("{} {}", login.user, login.address))
-        .map_err(keyring_problem)
+    keyring::Entry::new(service, &secret_user(login)).map_err(keyring_problem)
+}
+
+fn secret_user(login: &Login) -> String {
+    format!("{} {}", login.user, login.address)
 }
 
 /// The password at its place, or taken over from the old one.
@@ -226,6 +230,58 @@ fn folder() -> Result<PathBuf, Problem> {
     crate::data_dir().ok_or_else(|| Problem::Storage {
         detail: "no data folder".into(),
     })
+}
+
+/// Writes down the account for the other apps (`accounts.json` of the kit, `docs/interop.md` there):
+/// they may offer to use it, for example Maillet for the address book. Never the password, only
+/// where it is; another app reads it after a click of the user.
+pub fn publish(app: &AppHandle) {
+    let login = {
+        let st = app.state::<AccountState>();
+        let st = st.lock();
+        if st.from_env || crate::own_data() {
+            return;
+        }
+        st.login.clone()
+    };
+    let list = app.state::<crate::providers::Providers>().current();
+    let known = |name: &str| list.by_name().into_iter().find(|p| p.name == name);
+    let shared = login.map(|l| {
+        let provider = l.provider.as_deref().and_then(known);
+        shared(&l, provider.map(|p| p.id.clone()))
+    });
+    let Some(dir) = bespex_spexlet::place::config_dir() else {
+        return;
+    };
+    if let Err(e) = accounts::publish(&dir, "daylet", shared.as_slice()) {
+        eprintln!("daylet: accounts.json not written: {e}");
+    }
+}
+
+fn shared(login: &Login, provider: Option<String>) -> accounts::Account {
+    let service = |kind: &str, at: &String| accounts::Service {
+        kind: kind.into(),
+        at: at.clone(),
+    };
+    accounts::Account {
+        app: "daylet".into(),
+        id: "account".into(),
+        provider,
+        user: login.user.clone(),
+        addresses: Some(login.user.clone())
+            .filter(|u| u.contains('@'))
+            .into_iter()
+            .collect(),
+        services: vec![
+            service("caldav", &login.address),
+            service("carddav", login.contacts.as_ref().unwrap_or(&login.address)),
+        ],
+        secret: accounts::Secret {
+            service: SERVICE.into(),
+            user: secret_user(login),
+        },
+        more: Default::default(),
+    }
 }
 
 fn storage(detail: String) -> Problem {
@@ -619,6 +675,7 @@ pub async fn connect(
         state.wake.notify_all();
         crate::places::forget(&app);
         changed(&app);
+        publish(&app);
         Ok(())
     })
     .await
@@ -648,6 +705,7 @@ pub async fn disconnect(app: AppHandle) -> Result<(), Problem> {
         crate::sync::forget(&app);
         state.wake.notify_all();
         changed(&app);
+        publish(&app);
         Ok(())
     })
     .await
@@ -738,6 +796,39 @@ mod tests {
         assert!(!widen(&mut st, today + Days::new(190)));
         assert!(widen(&mut st, today - Days::new(100)));
         assert_eq!(range(st.earliest, st.latest).0, today - Days::new(145));
+    }
+
+    #[test]
+    fn the_other_apps_learn_where_the_account_is_but_not_the_password() {
+        let login = Login {
+            address: "https://dav.example.org/".into(),
+            user: "ich@example.org".into(),
+            contacts: Some("https://dav.example.org:8843/".into()),
+            provider: Some("Example".into()),
+        };
+        let a = shared(&login, Some("example".into()));
+        assert_eq!(a.provider.as_deref(), Some("example"));
+        assert_eq!(a.addresses, ["ich@example.org"]);
+        let at: Vec<_> = a.services.iter().map(|s| (&*s.kind, &*s.at)).collect();
+        assert_eq!(
+            at,
+            [
+                ("caldav", "https://dav.example.org/"),
+                ("carddav", "https://dav.example.org:8843/")
+            ]
+        );
+        assert_eq!(a.secret.service, SERVICE);
+        assert_eq!(a.secret.user, "ich@example.org https://dav.example.org/");
+
+        // one server for both, and a user name that is no address
+        let login = Login {
+            user: "ich".into(),
+            contacts: None,
+            ..login
+        };
+        let a = shared(&login, None);
+        assert!(a.addresses.is_empty());
+        assert_eq!(a.services[1].at, "https://dav.example.org/");
     }
 
     #[test]

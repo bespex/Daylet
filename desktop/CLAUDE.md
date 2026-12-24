@@ -20,7 +20,8 @@ danach Ereignis `events-changed`). Was gelesen wurde, liegt in `account-cache.js
 (Fußzeile „Stand …, wird aktualisiert“) und fragt nur Kalender ab, die sich geändert haben. Eingerichtet wird es unter *Verbindungen* (`src-tauri/src/account.rs`,
 `ConnectionsView.svelte`; Anbieter aus `bespex/Data` `dav-providers/v1` über `src-tauri/src/providers.rs`, die
 mitgelieferte Kopie und das Laden stecken in `bespex-dav` im Kit): Passwort im Schlüsselbund (Dienst `run.bespex.daylet`), Adresse und Benutzer in
-`account.json` neben der Datenbank. Zum Entwickeln gehen auch `DAYLET_DAV_ADDRESS`, `DAYLET_DAV_USER`,
+`account.json` neben der Datenbank. Für die anderen Apps trägt Daylet das Konto ohne Passwort in
+`~/.config/bespex/accounts.json` ein (`publish`; nicht bei `DAYLET_DATA_DIR` oder `DAYLET_DAV_*`). Zum Entwickeln gehen auch `DAYLET_DAV_ADDRESS`, `DAYLET_DAV_USER`,
 `DAYLET_DAV_PASSWORD` (dann fest vorgegeben). Ohne Konto Beispieldaten. Daylets eigene Daten (Vorbereitungen, Typen, ignorierte Vorschläge) liegen in
 `../crates/daylet-store`, Datei `~/.local/share/daylet/daylet.db` (anderer Ordner: `DAYLET_DATA_DIR`). Erinnerungen über die Meldungen des Systems (`src-tauri/src/reminders.rs`, aus, bis man sie einschaltet) und
 *Einstellungen* (`SettingsView.svelte`: Erinnerungen, Start beim Anmelden über `src-tauri/src/autostart.rs`). Eine Instanz je Datenordner (`src-tauri/src/instance.rs` über `bespex-spexlet` aus dem Kit, Socket

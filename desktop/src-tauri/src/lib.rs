@@ -70,8 +70,12 @@ fn data_dir() -> Option<PathBuf> {
 
 /// Where the running Daylet of this data folder is reached.
 fn places() -> Places {
-    let own = std::env::var_os(DATA_DIR_ENV).is_some_and(|d| !d.is_empty());
-    Places::new(&data_dir().unwrap_or_default(), own)
+    Places::new(&data_dir().unwrap_or_default(), own_data())
+}
+
+/// Whether it runs on a data folder of its own (tests, development), apart from the other apps.
+fn own_data() -> bool {
+    std::env::var_os(DATA_DIR_ENV).is_some_and(|d| !d.is_empty())
 }
 
 /// The stored data, or the example in memory if they cannot be opened (said on stderr).
@@ -212,6 +216,7 @@ pub fn run() {
             sync::start(&handle);
             account::follow(handle.clone());
             providers::refresh(&handle);
+            account::publish(&handle);
             reminders::start(&handle);
             hotkey::start(&handle, &hotkey::configured(&handle));
             if let Some(instance) = &instance {

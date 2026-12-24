@@ -70,7 +70,8 @@
   - Warum: Daylet liest heute nur Geburtstag und Anschrift.
   - Fertig, wenn: Mailadressen und Telefon dabei sind und das Werkzeug zu einem Namen wenige passende Personen mit `UID` liefert, nie das ganze Adressbuch.
 - [ ] T49 Konten anbieten und angebotene übernehmen
-  - Fertig, wenn: Daylet sein Konto in `~/.config/bespex/accounts.json` einträgt, nie mit Passwort, und beim Entfernen wieder austrägt; ein Konto aus Maillet bietet es an, wenn der Anbieter Kalender hat, und liest das Passwort erst nach dem Klick.
+  - Erledigt: Daylet trägt sein Konto ohne Passwort in `~/.config/bespex/accounts.json` ein und beim Entfernen wieder aus.
+  - Fertig, wenn: es ein Konto aus Maillet anbietet, wenn der Anbieter Kalender hat, und das Passwort erst nach dem Klick liest.
   - Siehe: ../../kit/docs/ZUSAMMENSPIEL.md §3.3
 - [ ] T50 Werkzeuge für die Geschwister: `draft`, `open`, `links`, `undo`
   - Fertig, wenn: Maillet, Tasqlet und Spex das Blatt *Neuer Termin* vorausgefüllt öffnen, einen Termin zeigen, das Eingetragene zurücknehmen und fragen können, was auf eine Adresse verweist; `daylet://event/<UID>/<Tag>` öffnet den Termin.
