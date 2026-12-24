@@ -334,13 +334,13 @@ enum class DayPhase(
     val fromMin: Int,
     val toMin: Int,
 ) {
-    Morning("Morgens", "Morgensonne", "04–12", 4 * 60, 12 * 60),
+    Morning("Morgens", "Morgensonne", "06–12", 6 * 60, 12 * 60),
     Afternoon("Nachmittags", "Abendsonne", "12–18", 12 * 60, 18 * 60),
-    Evening("Abends", "Nacht & Mond", "18–04", 18 * 60, 28 * 60);
+    Evening("Abends", "Nacht & Mond", "18–24", 18 * 60, 24 * 60);
 
     companion object {
+        /** The night before six counts to the morning, as in the core. */
         fun forMinute(minute: Int): DayPhase = when {
-            minute < 4 * 60 -> Evening
             minute < 12 * 60 -> Morning
             minute < 18 * 60 -> Afternoon
             else -> Evening

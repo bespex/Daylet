@@ -457,15 +457,15 @@ export function weekNumber(date: string): number {
 
 /** The parts of the day at zoom level T (as Words.kt and Model.kt); `from`, `to` in minutes. */
 export const PHASES: Record<PartOfDay, { label: string; range: string; from: number; to: number }> = {
-  morning: { label: "Morgens", range: "04–12", from: 240, to: 720 },
+  morning: { label: "Morgens", range: "06–12", from: 360, to: 720 },
   afternoon: { label: "Nachmittags", range: "12–18", from: 720, to: 1080 },
-  evening: { label: "Abends", range: "18–04", from: 1080, to: 1680 },
+  evening: { label: "Abends", range: "18–24", from: 1080, to: 1440 },
 };
 
-/** The part of the day at a minute since midnight. */
+/** The part of the day at a minute since midnight; the night before six counts to the morning. */
 export function phaseAt(minutes: number): PartOfDay {
-  if (minutes >= 240 && minutes < 720) return "morning";
-  return minutes >= 720 && minutes < 1080 ? "afternoon" : "evening";
+  if (minutes < 720) return "morning";
+  return minutes < 1080 ? "afternoon" : "evening";
 }
 
 /** The line under the three cards. */

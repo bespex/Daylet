@@ -746,10 +746,12 @@ private fun PhaseCard(
             drawRoundRect(accent.copy(alpha = 0.28f), Offset.Zero, size, r)
             for (e in events) {
                 val slot = e.slot ?: continue
-                var s = minuteOfClock(slot.start)
-                var en = minuteOfClock(slot.end)
-                if (phase == DayPhase.Evening && s < 4 * 60) { s += 24 * 60; en += 24 * 60 }
-                if (en <= s) en = s + 45
+                val begins = minuteOfClock(slot.start)
+                val ends = minuteOfClock(slot.end)
+                val en = if (ends > begins) ends else if (ends < begins) ends + 24 * 60 else begins + 45
+                // in the night before the morning: listed below, not in the bar
+                if (en <= phase.fromMin) continue
+                val s = maxOf(begins, phase.fromMin)
                 val left = ((s - phase.fromMin) / span).coerceIn(0f, 1f) * size.width
                 val width = (((en - s) / span) * size.width).coerceAtLeast(size.width * 0.12f).coerceAtMost(size.width - left)
                 drawRoundRect(if (selected) accent else ink2.copy(alpha = 0.75f), Offset(left, 0f), Size(width, size.height), r)

@@ -76,7 +76,9 @@ impl Window {
     }
 }
 
-/// The part of the day an appointment stands in: from 4, from 12 and from 18 o'clock.
+/// The part of the day an appointment stands in, six hours each: from 6, from 12 and from 18 o'clock.
+/// The night from 0 to 6 has no part of its own; what stands there is listed first in the morning, so
+/// that no appointment is lost.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
     Morning,
@@ -86,17 +88,10 @@ pub enum Phase {
 
 impl Phase {
     /// The phase of the part of an appointment on a day. All day counts as morning, and so does
-    /// what began the day before and lasts into the morning; the night until 4 is still evening.
+    /// the night before six.
     pub fn of(when: When) -> Phase {
         match when {
             When::AllDay => Phase::Morning,
-            When::Timed { start, end } if start < hour(4) => {
-                if end > start && end <= hour(4) {
-                    Phase::Evening
-                } else {
-                    Phase::Morning
-                }
-            }
             When::Timed { start, .. } if start < hour(12) => Phase::Morning,
             When::Timed { start, .. } if start < hour(18) => Phase::Afternoon,
             When::Timed { .. } => Phase::Evening,
@@ -152,10 +147,6 @@ impl Phase {
                 continue;
             };
             let from = minute(start);
-            // the night until 4 stands in the evening, but says nothing about its free time
-            if from < 4 * 60 && minute(end) <= 4 * 60 && end > start {
-                continue;
-            }
             // an end before the start runs past midnight
             let until = if end > start {
                 minute(end)
@@ -250,14 +241,16 @@ mod tests {
     }
 
     #[test]
-    fn phases_begin_at_4_12_and_18() {
+    fn phases_begin_at_6_12_and_18() {
         assert_eq!(Phase::of(When::AllDay), Phase::Morning);
-        assert_eq!(Phase::of(timed(t(4, 0), t(5, 0))), Phase::Morning);
+        assert_eq!(Phase::of(timed(t(6, 0), t(7, 0))), Phase::Morning);
         assert_eq!(Phase::of(timed(t(11, 59), t(13, 0))), Phase::Morning);
         assert_eq!(Phase::of(timed(t(12, 0), t(13, 0))), Phase::Afternoon);
         assert_eq!(Phase::of(timed(t(18, 0), t(19, 0))), Phase::Evening);
-        assert_eq!(Phase::of(timed(t(0, 0), t(2, 0))), Phase::Evening);
-        // a journey that ends at ten does not stand in the evening
+        assert_eq!(Phase::of(timed(t(23, 0), t(2, 0))), Phase::Evening);
+        // the night has no part of its own: it comes before the morning
+        assert_eq!(Phase::of(timed(t(0, 0), t(2, 0))), Phase::Morning);
+        assert_eq!(Phase::of(timed(t(5, 30), t(6, 0))), Phase::Morning);
         assert_eq!(Phase::of(timed(t(0, 0), t(10, 0))), Phase::Morning);
     }
 
@@ -280,6 +273,12 @@ mod tests {
         );
         let evening = Phase::Evening.free(&day);
         assert!(evening.calm && evening.gaps.is_empty());
+        // a flight in the night is not lost, and leaves the morning and the evening free
+        let night = [(timed(t(4, 0), t(5, 30)), true)];
+        let morning = Phase::Morning.free(&night);
+        assert!(!morning.calm);
+        assert_eq!(morning.gaps, [gap(None, 8, 12)]);
+        assert!(Phase::Evening.free(&night).calm);
         let long = [(timed(t(10, 0), t(15, 0)), true)];
         let afternoon = Phase::Afternoon.free(&long);
         assert!(!afternoon.calm);

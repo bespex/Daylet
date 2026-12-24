@@ -26,6 +26,8 @@ import {
   syncState,
   weekRange,
   whichDay,
+  phaseAt,
+  PHASES,
 } from "./words";
 
 describe("words", () => {
@@ -189,6 +191,20 @@ describe("the sheet of an event", () => {
     expect(fit(t("2026-12-16", "14:00", "15:00"), ["Zahnarzt"], "2026-12-16", "12:00")).toBe(
       "Überschneidet sich mit: Zahnarzt",
     );
+  });
+
+  it("divides the day into three parts of six hours", () => {
+    expect([360, 719, 720, 1079, 1080, 1439].map(phaseAt)).toEqual([
+      "morning",
+      "morning",
+      "afternoon",
+      "afternoon",
+      "evening",
+      "evening",
+    ]);
+    // the night has no part of its own
+    expect(phaseAt(120)).toBe("morning");
+    for (const p of Object.values(PHASES)) expect(p.to - p.from).toBe(360);
   });
 
   it("knows the weekend", () => {

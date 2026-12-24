@@ -20,15 +20,16 @@
   const inPhase = (p: PartOfDay) => day.agenda.filter((a) => (a.phase ?? "morning") === p);
   const count = $derived(inPhase(phase).length);
 
-  /** Where an appointment lies in the small bar of its part, in percent. */
-  function bar(p: PartOfDay, slot: { start: string; end: string }): { left: number; width: number } {
+  /** Where an appointment lies in the small bar of its part, in percent; null: in the night before. */
+  function bar(p: PartOfDay, slot: { start: string; end: string }): { left: number; width: number } | null {
     const { from, to } = PHASES[p];
     const minute = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
-    let start = minute(slot.start);
-    let end = minute(slot.end);
-    if (p === "evening" && start < 240) [start, end] = [start + 1440, end + 1440];
-    if (end <= start) end = start + 45;
-    const left = Math.min(100, Math.max(0, ((start - from) / (to - from)) * 100));
+    const begins = minute(slot.start);
+    const ends = minute(slot.end);
+    const end = ends > begins ? ends : ends < begins ? ends + 1440 : begins + 45;
+    if (end <= from) return null;
+    const start = Math.max(begins, from);
+    const left = Math.min(100, ((start - from) / (to - from)) * 100);
     return { left, width: Math.min(100 - left, Math.max(12, ((end - start) / (to - from)) * 100)) };
   }
 
@@ -72,7 +73,7 @@
           {#each events as a, i (i)}
             {#if a.slot}
               {@const b = bar(part, a.slot)}
-              <i style:left={`${b.left}%`} style:width={`${b.width}%`}></i>
+              {#if b}<i style:left={`${b.left}%`} style:width={`${b.width}%`}></i>{/if}
             {/if}
           {/each}
         </span>
