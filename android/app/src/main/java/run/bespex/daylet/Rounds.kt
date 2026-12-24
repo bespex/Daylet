@@ -132,7 +132,10 @@ fun InviteSheet(model: DayletModel, invite: Invite) = AskSheet("Andere fragen", 
     val context = LocalContext.current
     val today = LocalDate.now()
     var open by remember { mutableIntStateOf(if (invite.offers.size == 1) 0 else -1) }
-    Written(invite.title, "Worum geht es?", last = true) { invite.title = it.replace("\n", " ") }
+    WithNames(model, title = true, onChange = { invite.title = it.replace("\n", " ") }) { change ->
+        Written(invite.title, "Worum geht es?", last = true, onChange = change)
+        invite.title
+    }
     Label("Zeiten, die du anbietest")
     Column {
         invite.offers.forEachIndexed { i, t ->
@@ -248,7 +251,10 @@ fun RoundSheet(model: DayletModel, r: Round) = AskSheet(r.title, { model.viewing
         }
     }
     Label("Antwort eintragen")
-    Written(who, "Wer hat geantwortet?", last = true) { who = it.replace("\n", " ") }
+    WithNames(model, title = false, except = r.answers.map { it.name }, onChange = { who = it.replace("\n", " ") }) { change ->
+        Written(who, "Wer hat geantwortet?", last = true, onChange = change)
+        who
+    }
     // a known name shows what it said, to be corrected
     val known = r.answers.filter { a -> who.isBlank() || a.name.startsWith(who.trim(), ignoreCase = true) && a.name != who.trim() }
     if (known.isNotEmpty()) {

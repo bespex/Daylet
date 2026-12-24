@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use chrono::{Local, NaiveDateTime};
 use daylet_view::edit::{DraftDto, repeat_name, stand_in};
+use daylet_view::people::name_offers;
 use daylet_view::place::KnownPlaces;
 use daylet_view::rounds::RoundDto;
 use daylet_view::{Absence, Data, Events, TypeEdit, key, parse_date};
@@ -60,6 +61,13 @@ pub fn suggest_places(title: String, known: String) -> Result<String> {
     let known: KnownPlaces =
         serde_json::from_str(&known).map_err(|e| DayletError::Invalid(e.to_string()))?;
     json(&known.offers(&title))
+}
+
+/// Names that finish `text`, as JSON (list of `daylet_view::people::NameDto`); `contacts` are the
+/// names in the phone's address book, `title` says whether the text is the title of an event.
+#[uniffi::export]
+pub fn suggest_names(text: String, contacts: Vec<String>, title: bool) -> Result<String> {
+    json(&name_offers(&text, &contacts, title))
 }
 
 /// What stands in for the UID of an event that has none.

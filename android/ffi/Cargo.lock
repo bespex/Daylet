@@ -152,8 +152,8 @@ dependencies = [
 
 [[package]]
 name = "bespex-dav"
-version = "0.1.0"
-source = "git+https://github.com/bespex/kit?tag=dav-v0.1.0#4ea42551ae3689a953bdaec6a4d33483b6de2e8c"
+version = "0.2.0"
+source = "git+https://github.com/bespex/kit?tag=dav-v0.2.0#0c92b25794fe55c76fc6e0e6fa464cb6672fd571"
 dependencies = [
  "calcard",
  "quick-xml",

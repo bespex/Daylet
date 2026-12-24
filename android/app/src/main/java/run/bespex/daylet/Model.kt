@@ -9,6 +9,7 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import run.bespex.daylet.core.changeDraft
+import run.bespex.daylet.core.suggestNames
 import run.bespex.daylet.core.suggestPlaces
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -273,6 +274,10 @@ data class Room(val start: Int, val end: Int, val taken: List<List<Int>>, val cl
 /** What an event with such a title usually needs. */
 @Serializable
 data class Offer(val name: String, val preparations: List<TypePrep>)
+
+/** A contact's name, and the typed text with it in place. */
+@Serializable
+data class NameOffer(val name: String, val text: String)
 
 /** Where an event could be: [contact]'s address, or where one of this title was before. */
 @Serializable
@@ -697,6 +702,18 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
         if (title.isBlank()) return null
         return quietly { json.decodeFromString<PlaceOffers>(suggestPlaces(title, known)) }?.takeIf { it.offers.isNotEmpty() }
     }
+
+    /** The names in the address book, read anew for every sheet that takes one. */
+    private var names by mutableStateOf(emptyList<String>())
+
+    suspend fun loadNames() {
+        names = withContext(Dispatchers.IO) { quietly { readNames(daylet) } }.orEmpty()
+    }
+
+    /** Contacts that finish [text], the title of an event or only a name. */
+    fun namesFor(text: String, title: Boolean): List<NameOffer> =
+        if (names.isEmpty()) emptyList()
+        else quietly { json.decodeFromString<List<NameOffer>>(suggestNames(text, names, title)) }.orEmpty()
 
     fun room(e: EventEdit): Room? = quietly {
         json.decodeFromString<Room>(core.room(json.encodeToString(e.new.time), e.key?.first, e.key?.second))

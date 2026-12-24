@@ -32,6 +32,7 @@ pub mod free;
 pub mod ics;
 pub mod notify;
 pub mod order;
+pub mod people;
 pub mod place;
 pub mod rounds;
 pub mod saved;

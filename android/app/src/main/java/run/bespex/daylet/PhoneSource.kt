@@ -12,6 +12,7 @@ import android.provider.CalendarContract.Reminders as R
 import android.provider.ContactsContract.CommonDataKinds.Event as E
 import android.provider.ContactsContract.CommonDataKinds.Organization
 import android.provider.ContactsContract.CommonDataKinds.StructuredPostal as Postal
+import android.provider.ContactsContract.Contacts
 import android.provider.ContactsContract.Data as D
 import android.provider.ContactsContract.RawContacts as Raw
 import kotlinx.serialization.json.JsonArray
@@ -246,6 +247,16 @@ fun readPlaces(context: Context): String {
         }
     }
     return obj("past" to JsonArray(past), "contacts" to JsonArray(contacts)).toString()
+}
+
+/** The names in the phone's address book, to finish what is being typed. Kept nowhere. */
+fun readNames(context: Context): List<String> {
+    if (context.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return emptyList()
+    val names = mutableListOf<String>()
+    context.contentResolver.query(
+        Contacts.CONTENT_URI, arrayOf(Contacts.DISPLAY_NAME_PRIMARY), null, null, Contacts.SORT_KEY_PRIMARY,
+    )?.use { cur -> while (cur.moveToNext()) cur.getString(0)?.takeIf { it.isNotBlank() }?.let { names += it } }
+    return names
 }
 
 /** An address over several lines as one: "Marktplatz 1, 12345 Musterstadt". */

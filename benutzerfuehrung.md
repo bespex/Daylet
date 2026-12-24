@@ -48,6 +48,10 @@ der Person oder Praxis aus dem Titel. „Marktplatz 1?“ steht dann mit *Dazu* 
 mehrere gleich gut, heißt es *Wählen*. Geschrieben wird auch das erst mit *Sichern*. Adressen bleiben auf dem Gerät; Vornamen
 oder Nachnamen allein, die auf viele passen, ergeben keinen Vorschlag.
 
+**Namen vorschlagen** (Handy): Wer im Titel „Kaffee mit Le“ schreibt, sieht darunter bis zu drei passende Kontakte; ein Tipp setzt den ganzen
+Namen ein, danach schreibt man weiter. Ebenso bei *Andere fragen*, im Titel und bei *Wer hat geantwortet?*. Nur beim Tippen, ab zwei
+Buchstaben, auch über den Nachnamen. Die Namen bleiben auf dem Gerät; ohne Zugriff auf die Kontakte fehlt nur der Vorschlag.
+
 ## 4. Verschieben
 
 - **Tag:** in der Woche antippen, zur nächsten wischen oder über das Datum einen beliebigen wählen.

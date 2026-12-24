@@ -39,7 +39,7 @@ pub struct PlaceOffers {
 pub const MAX_OFFERS: usize = 5;
 
 /// Words that name no person and no business.
-const COMMON: [&str; 50] = [
+pub(crate) const COMMON: [&str; 50] = [
     "termin",
     "besuch",
     "treffen",
@@ -93,7 +93,7 @@ const COMMON: [&str; 50] = [
 ];
 
 /// The words of a text, without case and umlauts; „ue“ is written like „ü“.
-fn words(text: &str) -> Vec<String> {
+pub(crate) fn words(text: &str) -> Vec<String> {
     let mut folded = String::new();
     for c in text.to_lowercase().chars() {
         match c {

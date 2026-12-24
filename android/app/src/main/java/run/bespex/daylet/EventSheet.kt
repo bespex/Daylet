@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -65,11 +66,13 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -440,7 +443,7 @@ private fun ColumnScope.NewStep(model: DayletModel, edit: EventEdit) {
 }
 
 @Composable
-private fun Chip(text: String, on: Boolean, onClick: () -> Unit) {
+private fun Chip(text: String, on: Boolean, role: Role = Role.RadioButton, onClick: () -> Unit) {
     val p = dl
     val shape = RoundedCornerShape(12.dp)
     Box(
@@ -448,7 +451,7 @@ private fun Chip(text: String, on: Boolean, onClick: () -> Unit) {
             .heightIn(min = 40.dp)
             .clip(shape)
             .border(if (on) 1.5.dp else 1.dp, if (on) p.ink else p.line, shape)
-            .clickable(role = Role.RadioButton, onClick = onClick)
+            .clickable(role = role, onClick = onClick)
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) { Text(text, fontSize = 16.sp, color = if (on) p.ink else p.ink2, maxLines = 1) }
@@ -717,10 +720,13 @@ private fun Title(text: String, gap: Int = 8) =
 
 @Composable
 private fun TitleField(model: DayletModel, edit: EventEdit, focus: FocusRequester? = null) {
-    Written(edit.new.title, if (edit.fresh) "Was hast du vor?" else "Titel", TITLE, last = true, focus = focus) {
+    WithNames(model, title = true, onChange = {
         // the offer taken belongs to the type the old title had
         if (edit.offerTaken && model.offer(it)?.name != model.offer(edit.new.title)?.name) edit.offerTaken = false
         edit.new = edit.new.copy(title = it.replace("\n", " "))
+    }) { change ->
+        Written(edit.new.title, if (edit.fresh) "Was hast du vor?" else "Titel", TITLE, last = true, focus = focus, onChange = change)
+        edit.new.title
     }
     Spacer(Modifier.height(8.dp))
 }
@@ -747,18 +753,48 @@ private fun Marked(icon: String, top: Int = 12, after: (@Composable () -> Unit)?
     }
 }
 
+/**
+ * A field that is [Written], and below it contacts that finish what is typed. Only while typing: a
+ * text that stood there before is left alone. [field] draws it and returns its text.
+ */
+@Composable
+internal fun WithNames(
+    model: DayletModel, title: Boolean, except: List<String> = emptyList(),
+    onChange: (String) -> Unit, field: @Composable (change: (String) -> Unit) -> String,
+) {
+    LaunchedEffect(Unit) { model.loadNames() }
+    var typed by remember { mutableStateOf<String?>(null) }
+    val text = field { onChange(it); typed = it }
+    if (text != typed) return
+    val offers = model.namesFor(text, title).filter { it.name !in except }
+    if (offers.isEmpty()) return
+    Row(
+        Modifier.fillMaxWidth().padding(top = 8.dp).horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        for (o in offers) Chip(o.name, false, Role.Button) { typed = null; onChange(o.text) }
+    }
+}
+
 /** Text that is written where it stands. */
 @Composable
 internal fun Written(text: String, hint: String, style: TextStyle? = null, last: Boolean = false, focus: FocusRequester? = null, onChange: (String) -> Unit) {
     val p = dl
     val s = (style ?: TextStyle(fontSize = 16.sp, lineHeight = 22.sp)).copy(color = p.ink)
     val keyboard = LocalFocusManager.current
+    // a text put there by something else, such as a name that was offered, is written on at its end
+    var field by remember { mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
+    val shown = if (field.text == text) field else TextFieldValue(text, TextRange(text.length))
     BasicTextField(
-        text,
+        shown,
         {
+            val new = it.text
             // the enter key of a keyboard that does not know "done"
-            if (last && it.length == text.length + 1 && it.count { c -> c == '\n' } > text.count { c -> c == '\n' }) keyboard.clearFocus()
-            else onChange(it)
+            if (last && new.length == text.length + 1 && new.count { c -> c == '\n' } > text.count { c -> c == '\n' }) keyboard.clearFocus()
+            else {
+                field = it
+                if (new != text) onChange(new)
+            }
         },
         textStyle = s,
         cursorBrush = SolidColor(p.accent),

@@ -14,6 +14,7 @@ mod model;
 pub mod notify;
 pub mod openings;
 pub mod outlook;
+pub mod people;
 pub mod place;
 pub mod round;
 pub mod schedule;
