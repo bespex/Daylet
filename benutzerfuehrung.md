@@ -131,6 +131,19 @@ voraus; wer weiter blättert, für den liest es nach.
 - Ein Tipp öffnet *Neuer Termin* mit Tag, Beginn und Dauer.
 - Ohne Zugriff auf die Kalender steht keine Liste da, denn sonst sähe alles frei aus.
 
+**Andere fragen** ist ein Angebot am Rand, kein Teil der eigenen Planung. Zwei Wege führen hinein: *Mehrere Zeiten
+vorschlagen* über der Liste und *Erst andere fragen, ob es passt* beim neuen Termin (dessen Zeit ist dann schon angehakt).
+
+- Zeiten in der Liste antippen, *Weiter*. Das Blatt fragt, worum es geht; jede Zeit hat ihren eigenen Beginn und ihre eigene
+  Dauer. Darunter steht die Nachricht, wie sie hinausgeht. *Teilen* öffnet das Teilen-Menü des Handys; es ist reiner Text mit
+  nummerierten Zeiten, die anderen brauchen kein Daylet.
+- Die offene Runde steht über der Liste, angebotene Zeiten blass im Tag und als „angeboten“ in der Liste. Sie gelten nicht
+  als belegt, lassen sich aber nicht noch einmal anbieten.
+- Antworten trägt man selbst ein: Name, dann was passt. Derselbe Name ersetzt seine Antwort.
+- *Nehmen* legt den Termin an und beendet die Runde; danach lässt sich die Zusage teilen. *Rückgängig* löscht den Termin und
+  holt die Runde mit den Antworten zurück. *Runde beenden* gibt die Zeiten ohne Termin frei.
+- Runden liegen nur auf diesem Gerät und werden nicht abgeglichen.
+
 ## Desktop
 
 Dieselben Schritte wie am Handy, als Karte mittig über dem Popover (`desktop/src/lib/ui/EventSheet.svelte`). Wo die

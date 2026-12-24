@@ -58,7 +58,7 @@ impl DraftDto {
         Ok(Self::of(d))
     }
 
-    fn of(d: Draft) -> Self {
+    pub(crate) fn of(d: Draft) -> Self {
         DraftDto {
             first: d.first.to_string(),
             last: d.last.to_string(),
@@ -69,7 +69,7 @@ impl DraftDto {
         }
     }
 
-    fn draft(&self) -> Result<Draft, String> {
+    pub(crate) fn draft(&self) -> Result<Draft, String> {
         Ok(Draft {
             first: parse_date(&self.first)?,
             last: parse_date(&self.last)?,

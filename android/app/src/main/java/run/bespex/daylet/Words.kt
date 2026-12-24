@@ -291,11 +291,67 @@ object Words {
 
     /** "Sommerurlaub · davor Arbeit bis 17" */
     fun beside(t: FreeTime): String = (
-        t.wholeDay + listOfNotNull(
+        listOfNotNull(t.offered?.let { "angeboten: $it" }) + t.wholeDay + listOfNotNull(
             t.after?.let { "davor ${it.title} bis ${clock(clockOf(it.at))}" }
                 ?: t.before?.let { "danach ${it.title} um ${clock(clockOf(it.at))}" },
         )
     ).joinToString(" · ")
+
+    // ---- asking others ---------------------------------------------------------------------------
+
+    /** What a round is about if nobody said. */
+    const val SOMETHING = "Treffen"
+
+    /** "Di 29.12.", with the year when it is far away: "Fr 24.12.2027". */
+    fun offerDay(date: String, today: LocalDate): String {
+        val d = Dates.parse(date)
+        return "${weekday(date)} ${d.dayOfMonth}.${d.monthValue}.${if (d > today.plusMonths(9)) "${d.year}" else ""}"
+    }
+
+    /** "18–20 Uhr", "ganzer Tag" */
+    fun offerSpan(t: EventTime): String = when {
+        t.allDay && t.last != t.first -> "bis ${Dates.parse(t.last).let { "${weekday(t.last)} ${it.dayOfMonth}.${it.monthValue}." }}"
+        t.allDay -> "ganzer Tag"
+        t.from == t.until && t.first == t.last -> "${clock(t.from)} Uhr"
+        else -> "${clock(t.from)}–${if (t.until == "00:00") "24" else clock(t.until)} Uhr"
+    }
+
+    /** The question to the others, as text for any chat. */
+    fun askOthers(title: String, offers: List<EventTime>, today: LocalDate): String {
+        val what = title.trim().ifEmpty { SOMETHING }
+        val times = offers.map { "${offerDay(it.first, today)} ${offerSpan(it)}" }
+        times.singleOrNull()?.let { return "$what: Passt es euch $it?" }
+        return "$what: Wann passt es euch?\n" +
+            times.withIndex().joinToString("\n") { (i, t) -> "${i + 1}) $t" } + "\nSchreibt einfach die Nummern."
+    }
+
+    /** What the others hear once it is settled. */
+    fun decided(title: String, t: EventTime, today: LocalDate): String =
+        "$title: Es wird ${offerDay(t.first, today)} ${offerSpan(t)}. Bis dann!"
+
+    /** "2 Antworten · Mo 4.1. passt allen bisher" */
+    fun roundState(r: Round, today: LocalDate): String {
+        val n = r.answers.size
+        if (r.over) return "Alle Zeiten sind vorbei"
+        if (n == 0) return "noch keine Antwort"
+        val best = r.best.firstOrNull()
+        val suits = r.answers.count { best in it.suits }
+        return (if (n == 1) "1 Antwort" else "$n Antworten") + " · " + when {
+            best == null -> "nichts passt bisher"
+            r.best.size > 1 -> "${r.best.size} Zeiten gleichauf"
+            else -> "${offerDay(r.offers[best].first, today)} passt" + if (n == 1) "" else if (suits == n) " allen bisher" else " $suits von $n"
+        }
+    }
+
+    /** Below an offer: who can. */
+    fun whoCan(r: Round, i: Int): String = r.answers.filter { i in it.suits }.joinToString(", ") { it.name }
+        .ifEmpty { if (r.answers.isEmpty()) "noch offen" else "passt bisher niemandem" }
+
+    fun goOn(n: Int): String = when (n) {
+        0 -> "Weiter"
+        1 -> "Weiter mit 1 Zeit"
+        else -> "Weiter mit $n Zeiten"
+    }
 
     fun nothingFree(window: FreeWindow, minutes: Int): String =
         if (window == FreeWindow.WholeDay) "kein ganzer Tag frei" else "nichts frei für ${shortLength(minutes)}"

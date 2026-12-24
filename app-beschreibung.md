@@ -225,7 +225,8 @@ oder nicht, löscht Daylet am Folgetag; es gibt kein Archiv.
   Katalog) und *Einstellungen*, links *Tag* (führt immer zu heute) und *Frei*. Ein Punkt an
   *Einstellungen* zeigt, dass Daylet die Kalender nicht lesen darf.
 - **Frei** („Wann passt es?“) zum Planen: eine Liste freier Zeiten, kein Kalender. Oben wählt man Tageszeit (*Morgen*,
-  *Nachmittag*, *Abend*, *Ganzer Tag*), Dauer, *Nur Wochenende* und ab wann gesucht wird. Details:
+  *Nachmittag*, *Abend*, *Ganzer Tag*), Dauer, *Nur Wochenende* und ab wann gesucht wird. Auf
+  Wunsch schlägt man anderen mehrere Zeiten vor, teilt sie als Text und trägt die Antworten ein. Details:
   [benutzerfuehrung.md](benutzerfuehrung.md#frei-am-handy).
 - Das **Plus** legt einen Termin an. Ansehen, verschieben, bearbeiten und löschen:
   [benutzerfuehrung.md](benutzerfuehrung.md).

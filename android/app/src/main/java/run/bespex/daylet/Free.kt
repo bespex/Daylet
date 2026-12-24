@@ -1,5 +1,6 @@
 package run.bespex.daylet
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -93,6 +95,9 @@ fun FreePage(model: DayletModel) {
     }
     LaunchedEffect(start, model.freeWindow, model.freeMinutes, model.freeWeekend) { list.scrollToItem(0) }
 
+    BackHandler(enabled = model.invite != null) { model.invite = null }
+    // a round coming (back) is put above what is in sight: at the top, show it
+    LaunchedEffect(model.rounds.size) { if (list.firstVisibleItemIndex <= model.rounds.size) list.scrollToItem(0) }
     Column(Modifier.fillMaxSize()) {
         Controls(model, today) { asking = it }
         if (model.usesPhone && model.access == false) {
@@ -106,7 +111,8 @@ fun FreePage(model: DayletModel) {
             if (shown == null) {
                 Text("Kalender werden gelesen …", fontSize = 16.sp, color = dl.ink3, modifier = Modifier.formWidth().padding(20.dp))
             } else {
-                Times(model, shown, today, monday, list) { weeks += MORE_WEEKS }
+                Box(Modifier.weight(1f)) { Times(model, shown, today, monday, list) { weeks += MORE_WEEKS } }
+                model.invite?.let { InviteFoot(it) { model.invite = null } }
             }
         }
     }
@@ -129,6 +135,20 @@ private fun Times(
     }
     val far = found.start >= today.plusMonths(3)
     LazyColumn(Modifier.formWidth().fillMaxSize(), state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
+        val invite = model.invite
+        if (invite == null) {
+            items(model.rounds, key = { "r" + it.id }) { r -> Box(Modifier.padding(top = 12.dp)) { RoundCard(r, today) { model.viewing = r.id } } }
+            if (model.usesPhone) item(key = "several") {
+                Box(Modifier.fillMaxWidth().offset(x = 10.dp), contentAlignment = Alignment.CenterEnd) {
+                    Quiet("Mehrere Zeiten vorschlagen", "Anderen mehrere Zeiten vorschlagen", { model.invite = Invite() })
+                }
+            }
+        } else item(key = "hint") {
+            Text(
+                if (invite.offers.isEmpty()) "Tippe die Zeiten an, die du anbieten willst." else "Tippe weitere Zeiten an, die du anbieten willst.",
+                fontSize = 14.sp, lineHeight = 20.sp, color = p.ink2, modifier = Modifier.padding(top = 14.dp),
+            )
+        }
         if (far) item(key = "far") {
             Text("So weit voraus steht oft noch wenig im Kalender.", fontSize = 13.sp, lineHeight = 18.sp, color = p.ink3, modifier = Modifier.padding(top = 14.dp))
         }
@@ -138,14 +158,15 @@ private fun Times(
             item(key = "w$first") {
                 Text(
                     Words.freeWeek(first, today), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.ink3,
-                    modifier = Modifier.padding(top = 20.dp, bottom = 2.dp),
+                    modifier = Modifier.padding(top = if (w == 0) 8.dp else 20.dp, bottom = 2.dp),
                 )
                 if (here.isEmpty()) {
                     Text(Words.nothingFree(model.freeWindow, model.freeMinutes), fontSize = 14.sp, color = p.ink3, modifier = Modifier.padding(vertical = 8.dp))
                 }
             }
             items(here, key = { "${it.date}/${it.from}" }) { t ->
-                TimeRow(t, model.freeWindow, today) { model.newEventIn(t) }
+                val picked = invite?.let { model.offersIn(it, t).isNotEmpty() }
+                TimeRow(t, model.freeWindow, today, picked) { if (invite == null) model.newEventIn(t) else model.pick(invite, t) }
             }
         }
         item(key = "more") {
@@ -155,11 +176,18 @@ private fun Times(
 }
 
 @Composable
-private fun TimeRow(t: FreeTime, window: FreeWindow, today: LocalDate, onClick: () -> Unit) {
+private fun TimeRow(t: FreeTime, window: FreeWindow, today: LocalDate, picked: Boolean?, onClick: () -> Unit) {
     val p = dl
+    // what is offered already is not offered twice
+    val shut = picked != null && t.offered != null
     // grows with the type, so that the times stay in one line
     val days = (92 * LocalDensity.current.fontScale).dp
-    Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Termin anlegen", onClick = onClick)) {
+    Column(
+        Modifier.fillMaxWidth()
+            .clickable(enabled = !shut, role = if (picked == null) Role.Button else Role.Checkbox, onClickLabel = if (picked == null) "Termin anlegen" else null, onClick = onClick)
+            .then(if (picked == null || shut) Modifier else Modifier.semantics { toggleableState = if (picked) ToggleableState.On else ToggleableState.Off })
+            .alpha(if (t.offered != null) 0.75f else 1f),
+    ) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 10.dp)) {
             Text(
                 Words.freeDay(t.date, today), fontSize = 16.sp, maxLines = 1, fontWeight = FontWeight.SemiBold,
@@ -172,6 +200,7 @@ private fun TimeRow(t: FreeTime, window: FreeWindow, today: LocalDate, onClick: 
                     Text(beside, fontSize = 13.sp, lineHeight = 18.sp, color = p.ink3, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
+            if (picked != null && !shut) Box(Modifier.align(Alignment.CenterVertically).padding(start = 10.dp)) { Tick(picked) }
         }
         HorizontalDivider(color = p.line)
     }
@@ -244,7 +273,7 @@ private fun Ask(text: String, label: String, set: Boolean, onClick: () -> Unit) 
 }
 
 @Composable
-private fun Option(text: String, on: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun Option(text: String, on: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     val p = dl
     val shape = RoundedCornerShape(12.dp)
     Box(
@@ -272,7 +301,7 @@ private fun Option(text: String, on: Boolean, modifier: Modifier = Modifier, ena
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AskSheet(title: String, onClose: () -> Unit, content: @Composable () -> Unit) {
+internal fun AskSheet(title: String, onClose: () -> Unit, content: @Composable () -> Unit) {
     val p = dl
     ModalBottomSheet(
         onDismissRequest = onClose,
@@ -294,7 +323,7 @@ private fun AskSheet(title: String, onClose: () -> Unit, content: @Composable ()
 
 /** [all] in rows of [columns], every cell as wide as the others. */
 @Composable
-private fun <T> Grid(all: List<T>, columns: Int, cell: @Composable (T, Modifier) -> Unit) {
+internal fun <T> Grid(all: List<T>, columns: Int, cell: @Composable (T, Modifier) -> Unit) {
     for (row in all.chunked(columns)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (one in row) cell(one, Modifier.weight(1f))

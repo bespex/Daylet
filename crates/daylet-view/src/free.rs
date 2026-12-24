@@ -4,7 +4,7 @@ use chrono::{NaiveDate, NaiveDateTime};
 use daylet_core::{Beside, Opening, Window, openings, whole_day_titles};
 use serde::Serialize;
 
-use crate::Data;
+use crate::{Data, State};
 
 /// A free stretch of a day; minutes since midnight.
 #[derive(Debug, Serialize)]
@@ -18,6 +18,8 @@ pub struct FreeTimeDto {
     pub whole_day: Vec<String>,
     pub after: Option<BesideDto>,
     pub before: Option<BesideDto>,
+    /// The round that offers a time in it to others.
+    pub offered: Option<String>,
 }
 
 /// An appointment beside it and the minute it ends or begins.
@@ -37,7 +39,7 @@ impl BesideDto {
 }
 
 impl FreeTimeDto {
-    fn of(day: NaiveDate, o: Opening, whole_day: Vec<String>) -> Self {
+    fn of(day: NaiveDate, o: Opening, whole_day: Vec<String>, offered: Option<String>) -> Self {
         Self {
             date: day.to_string(),
             from: o.from,
@@ -46,6 +48,7 @@ impl FreeTimeDto {
             whole_day,
             after: o.after.map(BesideDto::of),
             before: o.before.map(BesideDto::of),
+            offered,
         }
     }
 }
@@ -66,6 +69,7 @@ impl Data {
             .find(|w| crate::window_name(*w) == window)
             .ok_or_else(|| format!("unknown time of day {window}"))?;
         let st = self.state();
+        let rounds = st.rounds()?;
         Ok(start
             .iter_days()
             .take(days as usize)
@@ -74,7 +78,10 @@ impl Data {
                     .into_iter()
                     .map(move |o| (day, o))
             })
-            .map(|(day, o)| FreeTimeDto::of(day, o, whole_day_titles(day, &st.occurrences)))
+            .map(|(day, o)| {
+                let offered = State::offered(&rounds, day, o.from, o.until);
+                FreeTimeDto::of(day, o, whole_day_titles(day, &st.occurrences), offered)
+            })
             .collect())
     }
 }

@@ -125,6 +125,9 @@ class EventEdit(val event: PhoneEvent?, val key: Pair<String, String>?, val cont
     // a new one of a whole day or longer: is the user free, are they away
     var free by mutableStateOf(false)
     var away by mutableStateOf(false)
+    /** The round whose time this one takes. */
+    var round: Round? = null
+
     val asks get() = fresh && (new.time.allDay || new.time.minutes >= 24 * 60)
 
     private val way = mutableStateListOf(first)
@@ -421,6 +424,12 @@ private fun ColumnScope.NewStep(model: DayletModel, edit: EventEdit) {
                 Chip("Ganztägig", t.allDay) { model.change("allDay", "on" to !t.allDay) }
             }
             if (edit.asks) AbsenceToggles(edit.free, edit.away, Modifier.padding(top = 10.dp)) { f, a -> edit.free = f; edit.away = a }
+        }
+        // who comes from the free times sees it beside the keyboard too
+        if (edit.round == null && model.usesPhone && (!typing || model.page == Page.Free)) {
+            Box(Modifier.offset(x = (-10).dp).padding(top = 4.dp)) {
+                Quiet("Erst andere fragen, ob es passt", "Erst andere fragen, ob es passt", { model.invite(edit) })
+            }
         }
         Problem(edit)
     }
@@ -740,7 +749,7 @@ private fun Marked(icon: String, top: Int = 12, after: (@Composable () -> Unit)?
 
 /** Text that is written where it stands. */
 @Composable
-private fun Written(text: String, hint: String, style: TextStyle? = null, last: Boolean = false, focus: FocusRequester? = null, onChange: (String) -> Unit) {
+internal fun Written(text: String, hint: String, style: TextStyle? = null, last: Boolean = false, focus: FocusRequester? = null, onChange: (String) -> Unit) {
     val p = dl
     val s = (style ?: TextStyle(fontSize = 16.sp, lineHeight = 22.sp)).copy(color = p.ink)
     val keyboard = LocalFocusManager.current

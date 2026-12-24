@@ -20,7 +20,7 @@ der Wochenliste die Woche (gleitet zur Seite); Vorschlagskarte, die Termine mit 
 und „Als Typ merken“; Plus für einen neuen Termin; Meldung mit Rückgängig. Leiste unten
 (`BottomBar.kt`, wie Tasqlet und Maillet): Plus in der Mitte, rechts *Typen* und *Einstellungen* (Übersicht mit den Seiten
 Verbindungen, Benachrichtigungen, Darstellung), links *Tag* (immer heute) und *Frei* (`Free.kt`, „Wann passt es?“: Liste freier Zeiten nach Tageszeit, Dauer und Zeitraum, rechnet
-`daylet_core::openings`; ein Tipp öffnet das Blatt für einen neuen Termin. Gelesen wird vorher bis zum letzten gezeigten Tag, `DayletApp.readAsFarAs`). Daylets eigene Daten liegen über `../crates/daylet-store` in `filesDir/data/daylet.db`
+`daylet_core::openings`; ein Tipp öffnet das Blatt für einen neuen Termin. Gelesen wird vorher bis zum letzten gezeigten Tag, `DayletApp.readAsFarAs`; *Andere fragen* in `Rounds.kt`: Zeiten anbieten, als Text teilen, Antworten, *Nehmen*, gerechnet in `daylet_core::round`, gespeichert über `daylet_view::rounds` nur auf dem Gerät). Daylets eigene Daten liegen über `../crates/daylet-store` in `filesDir/data/daylet.db`
 (`Daylet.open`); geht das nicht, läuft die App auf den Beispieldaten im Speicher und zeigt den Fehler.
 
 Breite Fenster (Handy quer, Tablet ab 600 dp, Regeln in `../../../kit/docs/bedienkonzept/BREITE-FENSTER.md`): statt der

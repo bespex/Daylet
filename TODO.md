@@ -112,8 +112,7 @@
 - I8 Vorbereitungen von der KI vorschlagen
   - Passt kein Typ („Kita-Fasching“), schlägt auf Tippen die KI ein bis drei Vorbereitungen mit Vorlauf vor. *Als Typ merken*
     macht daraus einen Typ, danach braucht es sie dafür nicht mehr. Baut auf I7 auf.
-- I9 Andere fragen, wann es passt
-  - Auf *Frei* mehrere Zeiten vorschlagen oder bei einem Termin erst andere fragen; die Frage geht als Text über das
-    Teilen-Menü hinaus. Daylet merkt sich die angebotenen Zeiten und die Antworten, *Nehmen* legt den Termin an.
+- I9 Andere fragen, wann es passt: weitere Schritte
+  - Gebaut ist: Zeiten vorschlagen, als Text teilen, Antworten eintragen, *Nehmen* (benutzerfuehrung.md#frei-am-handy).
   - Später: ein Link ohne Server zum Antippen, verdichtete Wochen für weit voraus.
   - Siehe: .scratch/frei/index.html

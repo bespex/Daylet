@@ -99,6 +99,8 @@ data class FreeTime(
     val wholeDay: List<String> = emptyList(),
     val after: Beside? = null,
     val before: Beside? = null,
+    /** The round that offers a time in it to others. */
+    val offered: String? = null,
 )
 
 /** An appointment beside a free stretch and the minute it ends or begins. */
@@ -362,6 +364,13 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
     var freeWeekend by mutableStateOf(false)
     var freeFrom by mutableStateOf<LocalDate?>(null)
 
+    // *Andere fragen*: the open rounds, the one being put together, the one looked at, the one decided.
+    var rounds by mutableStateOf<List<Round>>(emptyList())
+        private set
+    var invite by mutableStateOf<Invite?>(null)
+    var viewing by mutableStateOf<String?>(null)
+    var told by mutableStateOf<Told?>(null)
+
     /** Active time-of-day phase when zoomed into [Zoom.Day]. */
     var phase by mutableStateOf(
         DayPhase.forMinute(java.time.LocalTime.now().let { it.hour * 60 + it.minute }),
@@ -549,6 +558,12 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
             notice = Notice("Daylet zeigt Beispieldaten, Termine lassen sich nicht anlegen.")
             return@attempt
         }
+        editing = EventEdit(null, null, EventContent("", timeIn(t), "", "", emptyList()), Step.New)
+        loadPlaces()
+    }
+
+    /** The beginning of a free time, as long as was looked for. */
+    private fun timeIn(t: FreeTime): EventTime {
         var draft = core.newEvent(t.date)
         fun set(kind: String, field: String, value: JsonPrimitive) {
             draft = changeDraft(draft, JsonObject(mapOf("kind" to JsonPrimitive(kind), field to value)).toString())
@@ -559,8 +574,97 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
             set("from", "time", JsonPrimitive(Words.clockOf(t.from)))
             set("length", "minutes", JsonPrimitive(freeMinutes))
         }
-        editing = EventEdit(null, null, EventContent("", json.decodeFromString<EventTime>(draft), "", "", emptyList()), Step.New)
-        loadPlaces()
+        return json.decodeFromString<EventTime>(draft)
+    }
+
+    // ---- asking others ---------------------------------------------------------------------------
+
+    /** *Erst andere fragen* on the sheet of a new event: its time is the first one offered. */
+    fun invite(e: EventEdit) {
+        val day = LocalDate.parse(e.new.time.first)
+        invite = Invite(e.new.title.trim()).apply { offers += e.new.time }
+        editing = null
+        // the list shows some weeks; further away it begins at that day
+        if (day > (freeFrom ?: LocalDate.now()).plusWeeks(4) || freeFrom?.let { day < it } == true) freeFrom = day
+        page = Page.Free
+    }
+
+    /** The offers that begin in a free time. */
+    fun offersIn(i: Invite, t: FreeTime): List<EventTime> =
+        i.offers.filter { it.first == t.date && (it.allDay || t.allDay || minuteOf(it.from) in t.from until t.until) }
+
+    /** Tick a free time or not. */
+    fun pick(i: Invite, t: FreeTime) = attempt {
+        val there = offersIn(i, t)
+        if (there.isEmpty()) i.offers += timeIn(t) else i.offers.removeAll(there)
+    }
+
+    private fun changed(t: EventTime, kind: String, field: Pair<String, Any>): EventTime {
+        val value = when (val v = field.second) {
+            is Boolean -> JsonPrimitive(v)
+            is Number -> JsonPrimitive(v)
+            else -> JsonPrimitive(v.toString())
+        }
+        val change = JsonObject(mapOf("kind" to JsonPrimitive(kind), field.first to value)).toString()
+        return json.decodeFromString<EventTime>(changeDraft(json.encodeToString(t), change))
+    }
+
+    fun changeOffer(i: Invite, index: Int, kind: String, field: Pair<String, Any>) = attempt {
+        i.offers[index] = changed(i.offers[index], kind, field)
+    }
+
+    /** Every offer as long as the one at [index]. */
+    fun sameLength(i: Invite, index: Int) = attempt {
+        val one = i.offers[index]
+        for (n in i.offers.indices) {
+            i.offers[n] = if (one.allDay) changed(i.offers[n], "allDay", "on" to true) else changed(i.offers[n], "length", "minutes" to one.minutes)
+        }
+    }
+
+    fun roomFor(t: EventTime): Room? = quietly { json.decodeFromString<Room>(core.room(json.encodeToString(t), null, null)) }
+
+    /** *Teilen*: the times count as offered from now on. The round as kept, for the message. */
+    fun sendInvite(i: Invite): Round? {
+        var kept: Round? = null
+        attempt {
+            val asked = Round(title = i.title.trim().ifEmpty { Words.SOMETHING }, offers = i.offers.toList())
+            kept = json.decodeFromString<Round>(core.putRound(json.encodeToString(asked)))
+            invite = null
+            load()
+        }
+        return kept
+    }
+
+    fun answerRound(r: Round, name: String, suits: List<Int>) = attempt {
+        core.answerRound(r.id, name, suits.map { it.toUInt() })
+        load()
+    }
+
+    /** *Runde beenden*: nothing was found, or it was settled elsewhere. */
+    fun endRound(r: Round) = attempt {
+        core.endRound(r.id)
+        viewing = null
+        load()
+        notice = Notice("Runde beendet, die Zeiten sind wieder frei.") {
+            attempt {
+                core.putRound(json.encodeToString(r))
+                load()
+            }
+        }
+    }
+
+    /** *Nehmen*: the event at the offer [index]; where the calendar is not clear, its sheet asks. */
+    fun take(r: Round, index: Int) = attempt {
+        if (access == false) {
+            notice = Notice("Daylet darf die Kalender nicht lesen.")
+            return@attempt
+        }
+        viewing = null
+        val e = EventEdit(null, null, EventContent(r.title, r.offers[index], "", "", emptyList()), Step.New)
+        e.round = r
+        loadTargets()
+        if (target(e) == null) editing = e
+        create(e)
     }
 
     /** What the phone knows about places, read anew for every sheet that may offer one. */
@@ -614,13 +718,7 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
     /** One change of day or time; what follows from it, the core works out. */
     fun change(kind: String, field: Pair<String, Any>) = attempt {
         val e = editing ?: return@attempt
-        val value = when (val v = field.second) {
-            is Boolean -> JsonPrimitive(v)
-            is Number -> JsonPrimitive(v)
-            else -> JsonPrimitive(v.toString())
-        }
-        val change = JsonObject(mapOf("kind" to JsonPrimitive(kind), field.first to value)).toString()
-        val time = json.decodeFromString<EventTime>(changeDraft(json.encodeToString(e.new.time), change))
+        val time = changed(e.new.time, kind, field)
         // a reminder chosen for a time means something else for a whole day
         val reminders = if (time.allDay == e.new.time.allDay) e.new.reminders
         else if (time.allDay == e.content.time.allDay) e.content.reminders else emptyList()
@@ -707,9 +805,19 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
             if (e.asks && (e.free || e.away)) quietly { core.answerAbsence(uid, date, e.free, e.away, e.new.time.last) }
             open(date, uid)
             daylet.remind()
-            notice = Notice("${e.new.title.trim()} angelegt") {
-                calendar({ EventStore.remove(daylet, row) }) { refreshPhone() }
+            val round = e.round
+            if (round != null) {
+                core.endRound(round.id)
+                load()
             }
+            val done = Notice("${e.new.title.trim()} angelegt") {
+                calendar({ EventStore.remove(daylet, row) }) {
+                    if (round != null) core.putRound(json.encodeToString(round))
+                    refreshPhone()
+                }
+            }
+            if (round == null) notice = done
+            else told = Told(Words.decided(e.new.title.trim(), e.new.time, LocalDate.now()), done)
         }
     }
 
@@ -832,6 +940,7 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
         date?.let { reach(it) }
         val loaded = json.decodeFromString<Day>(core.day(date))
         day = loaded
+        rounds = json.decodeFromString<List<Round>>(core.rounds())
         shownMonth = LocalDate.parse(loaded.date).withDayOfMonth(1).toString()
         version++
     }

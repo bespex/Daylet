@@ -11,6 +11,7 @@ use std::sync::Arc;
 use chrono::{Local, NaiveDateTime};
 use daylet_view::edit::{DraftDto, repeat_name, stand_in};
 use daylet_view::place::KnownPlaces;
+use daylet_view::rounds::RoundDto;
 use daylet_view::{Absence, Data, Events, TypeEdit, key, parse_date};
 
 /// Something the app asked for could not be done (unknown id, empty title, a bad date).
@@ -130,6 +131,28 @@ impl Daylet {
     ) -> Result<String> {
         let start = parse_date(&start)?;
         json(&self.data.free_times(start, days, &window, length, now())?)
+    }
+
+    /// The open rounds (*Andere fragen*), as JSON (`daylet_view::rounds::RoundDto`).
+    pub fn rounds(&self) -> Result<String> {
+        json(&self.data.rounds(now())?)
+    }
+
+    /// Keep a round, a new one without an id; returns it as it is kept.
+    pub fn put_round(&self, round: String) -> Result<String> {
+        let round: RoundDto =
+            serde_json::from_str(&round).map_err(|e| DayletError::Invalid(e.to_string()))?;
+        json(&self.data.put_round(&round, now())?)
+    }
+
+    /// Enter who can when; `suits` are indices into the offers.
+    pub fn answer_round(&self, id: String, name: String, suits: Vec<u32>) -> Result<()> {
+        let suits: Vec<usize> = suits.into_iter().map(|i| i as usize).collect();
+        Ok(self.data.answer_round(&id, &name, &suits, now())?)
+    }
+
+    pub fn end_round(&self, id: String) -> Result<()> {
+        Ok(self.data.end_round(&id, now())?)
     }
 
     /// The days of the month of `date` and how much of each is free, as JSON.

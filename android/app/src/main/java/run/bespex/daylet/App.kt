@@ -209,6 +209,9 @@ fun App(model: DayletModel = viewModel()) {
         Frame(model)
         model.editing?.let { EventSheet(model, it) }
         if (model.choosingDay) DaySheet(model)
+        model.invite?.takeIf { it.onSheet }?.let { InviteSheet(model, it) }
+        model.rounds.find { it.id == model.viewing }?.let { RoundSheet(model, it) }
+        model.told?.let { ToldSheet(model, it) }
     }
 }
 
@@ -364,7 +367,7 @@ private fun Head(model: DayletModel) {
         ) {
             model.page = if (sub) page.parent else Page.Search
         }
-        val title = TITLES[page]
+        val title = if (page == Page.Free && model.invite != null) "Andere fragen" else TITLES[page]
         val variants = when {
             title != null -> listOf(title, title.substringBefore(" & ")).map { AnnotatedString(it) }
             day == null -> emptyList()
@@ -950,6 +953,10 @@ private fun DayList(model: DayletModel, day: Day) {
                     Box(Modifier.padding(start = TIME)) { PrepRow(e.title, e.done, box = 32.dp, onToggle = { model.toggle(e.id) }) }
                 }
             }
+        }
+        for (r in model.rounds) {
+            val here = r.offers.filter { day.date in it.first..it.last }
+            items(here.size, key = { "o${r.id}/$it" }) { i -> OfferedRow(r.title, here[i]) { model.viewing = r.id } }
         }
         items(others, key = { "d" + it.id }) { e ->
             PrepRow(

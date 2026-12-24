@@ -15,6 +15,7 @@ pub mod notify;
 pub mod openings;
 pub mod outlook;
 pub mod place;
+pub mod round;
 pub mod schedule;
 pub mod sheet;
 pub mod sources;

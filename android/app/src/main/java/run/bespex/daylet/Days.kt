@@ -255,7 +255,7 @@ internal fun Turn(sign: String, label: String, onClick: () -> Unit) {
 
 private const val GRID = 15
 
-private fun minuteOf(time: String) = time.take(2).toInt() * 60 + time.takeLast(2).toInt()
+internal fun minuteOf(time: String) = time.take(2).toInt() * 60 + time.takeLast(2).toInt()
 
 /**
  * The day's sun with the event on it. The finger can take hold anywhere on the bar: on the event it
