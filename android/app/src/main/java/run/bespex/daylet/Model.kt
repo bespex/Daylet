@@ -589,13 +589,19 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
         page = Page.Free
     }
 
-    /** The offers that begin in a free time. */
-    fun offersIn(i: Invite, t: FreeTime): List<EventTime> =
-        i.offers.filter { it.first == t.date && (it.allDay || t.allDay || minuteOf(it.from) in t.from until t.until) }
+    /**
+     * The offers of a free time, [listed] being all in sight: those that begin in it. One moved out of
+     * every free time stays with the first of its day, so that it can still be seen and dropped.
+     */
+    fun offersIn(i: Invite, t: FreeTime, listed: List<FreeTime>): List<EventTime> {
+        fun FreeTime.has(o: EventTime) = o.allDay || allDay || minuteOf(o.from) in from until until
+        val day = listed.filter { it.date == t.date }
+        return i.offers.filter { o -> o.first == t.date && (day.find { it.has(o) } ?: day.firstOrNull()) == t }
+    }
 
     /** Tick a free time or not. */
-    fun pick(i: Invite, t: FreeTime) = attempt {
-        val there = offersIn(i, t)
+    fun pick(i: Invite, t: FreeTime, listed: List<FreeTime>) = attempt {
+        val there = offersIn(i, t, listed)
         if (there.isEmpty()) i.offers += timeIn(t) else i.offers.removeAll(there)
     }
 
@@ -613,12 +619,21 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
         i.offers[index] = changed(i.offers[index], kind, field)
     }
 
-    /** Every offer as long as the one at [index]. */
-    fun sameLength(i: Invite, index: Int) = attempt {
+    /** Every offer at the time of the one at [index], as long as it. */
+    fun sameTime(i: Invite, index: Int) = attempt {
         val one = i.offers[index]
-        for (n in i.offers.indices) {
-            i.offers[n] = if (one.allDay) changed(i.offers[n], "allDay", "on" to true) else changed(i.offers[n], "length", "minutes" to one.minutes)
-        }
+        val all = i.offers.map { changed(one, "day", "date" to it.first) }.distinct()
+        i.offers.clear()
+        i.offers += all
+    }
+
+    /** A second time on the same day, right after the one at [index]; it is moved from there. */
+    fun anotherTime(i: Invite, index: Int) = attempt {
+        val one = i.offers[index]
+        // late in the day there is no room behind it: before it then
+        val end = minuteOf(one.from) + one.minutes.toInt()
+        val from = if (end + one.minutes <= 24 * 60) end else maxOf(0, minuteOf(one.from) - one.minutes.toInt())
+        i.offers.add(index + 1, changed(one, "from", "time" to "%02d:%02d".format(java.util.Locale.ROOT, from / 60, from % 60)))
     }
 
     fun roomFor(t: EventTime): Room? = quietly { json.decodeFromString<Room>(core.room(json.encodeToString(t), null, null)) }

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
@@ -139,8 +139,19 @@ private fun Times(
         if (invite == null) {
             items(model.rounds, key = { "r" + it.id }) { r -> Box(Modifier.padding(top = 12.dp)) { RoundCard(r, today) { model.viewing = r.id } } }
             if (model.usesPhone) item(key = "several") {
-                Box(Modifier.fillMaxWidth().offset(x = 10.dp), contentAlignment = Alignment.CenterEnd) {
-                    Quiet("Mehrere Zeiten vorschlagen", "Anderen mehrere Zeiten vorschlagen", { model.invite = Invite() })
+                Row(
+                    Modifier
+                        .padding(top = 10.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(role = Role.Button) { model.invite = Invite() }
+                        .heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(34.dp).clip(CircleShape).background(p.accentFill), contentAlignment = Alignment.Center) {
+                        LineIcon(Icons.Ask, size = 20.dp, color = p.onAccent)
+                    }
+                    Text("Anderen mehrere Zeiten vorschlagen", fontSize = 15.sp, color = p.ink, modifier = Modifier.padding(start = 12.dp))
                 }
             }
         } else item(key = "hint") {
@@ -165,8 +176,8 @@ private fun Times(
                 }
             }
             items(here, key = { "${it.date}/${it.from}" }) { t ->
-                val picked = invite?.let { model.offersIn(it, t).isNotEmpty() }
-                TimeRow(t, model.freeWindow, today, picked) { if (invite == null) model.newEventIn(t) else model.pick(invite, t) }
+                val picked = invite?.let { model.offersIn(it, t, here).isNotEmpty() }
+                TimeRow(t, model.freeWindow, today, picked) { if (invite == null) model.newEventIn(t) else model.pick(invite, t, here) }
             }
         }
         item(key = "more") {

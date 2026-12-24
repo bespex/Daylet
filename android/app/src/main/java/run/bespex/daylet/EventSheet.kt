@@ -801,7 +801,7 @@ private fun Value(text: String, label: String, enabled: Boolean, size: Int = 18,
 }
 
 @Composable
-private fun Clock(time: String, label: String, enabled: Boolean, size: Int = 18, start: Int = 0, onPick: (String) -> Unit) {
+internal fun Clock(time: String, label: String, enabled: Boolean, size: Int = 18, start: Int = 0, onPick: (String) -> Unit) {
     val context = LocalContext.current
     Value(time, label, enabled, size, start) { pickTime(context, time, onPick) }
 }

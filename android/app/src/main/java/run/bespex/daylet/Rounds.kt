@@ -3,16 +3,21 @@ package run.bespex.daylet
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -28,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
@@ -119,6 +125,7 @@ fun OfferedRow(title: String, t: EventTime, onClick: () -> Unit) {
 // ---- asking -------------------------------------------------------------------------------------
 
 /** Title, time and length of every offer, what the message will say, *Teilen*. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun InviteSheet(model: DayletModel, invite: Invite) = AskSheet("Andere fragen", { invite.onSheet = false }) {
     val p = dl
@@ -129,19 +136,30 @@ fun InviteSheet(model: DayletModel, invite: Invite) = AskSheet("Andere fragen", 
     Label("Zeiten, die du anbietest")
     Column {
         invite.offers.forEachIndexed { i, t ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clickable(role = Role.Button, onClickLabel = "Uhrzeit und Dauer ändern") { open = if (open == i) -1 else i }
-                    .semantics { stateDescription = if (open == i) "aufgeklappt" else "zugeklappt" },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(Words.offerDay(t.first, today), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = p.ink)
-                Text(Words.offerSpan(t), fontSize = 16.sp, color = p.ink, modifier = Modifier.padding(start = 12.dp).weight(1f))
-                Arrow(Modifier.padding(horizontal = 6.dp))
+            // the times are values to touch, the arrow has the rest
+            FlowRow(Modifier.fillMaxWidth().padding(vertical = 4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                Text(Words.offerDay(t.first, today), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = p.ink, modifier = Modifier.weight(1f))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (t.allDay) Text(Words.offerSpan(t), fontSize = 16.sp, color = p.ink2)
+                    else {
+                        Touchable { Clock(t.from, "Beginn", true, size = 17) { model.changeOffer(invite, i, "from", "time" to it) } }
+                        Text(" – ", fontSize = 17.sp, color = p.ink3)
+                        Touchable { Clock(t.until, "Ende", true, size = 17) { model.changeOffer(invite, i, "until", "time" to it) } }
+                    }
+                    Box(
+                        Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(role = Role.Button) { open = if (open == i) -1 else i }
+                            .semantics {
+                                contentDescription = "Mehr zu dieser Zeit"
+                                stateDescription = if (open == i) "aufgeklappt" else "zugeklappt"
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) { Arrow(if (open == i) Modifier.rotate(180f) else Modifier) }
+                }
             }
-            if (open == i) OfferEditor(model, invite, i)
+            if (open == i) OfferEditor(model, invite, i) { open = it }
             HorizontalDivider(color = p.line)
         }
     }
@@ -157,7 +175,7 @@ fun InviteSheet(model: DayletModel, invite: Invite) = AskSheet("Andere fragen", 
 
 /** Time and length of one offer, with the sun bar of the event's sheet. */
 @Composable
-private fun OfferEditor(model: DayletModel, invite: Invite, i: Int) {
+private fun OfferEditor(model: DayletModel, invite: Invite, i: Int, onOpen: (Int) -> Unit) {
     val p = dl
     val t = invite.offers[i]
     Column(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -172,12 +190,30 @@ private fun OfferEditor(model: DayletModel, invite: Invite, i: Int) {
             }
         }
         Option("Ganztägig", t.allDay, Modifier.fillMaxWidth()) { model.changeOffer(invite, i, "allDay", "on" to !t.allDay) }
-        if (invite.offers.any { it.allDay != t.allDay || !t.allDay && it.minutes != t.minutes }) {
-            val all = if (t.allDay) "Alle ganztägig" else "${Words.length(t.minutes)} für alle Zeiten"
-            Quiet(all, all, { model.sameLength(invite, i) }, color = p.accentInk)
+        Column(Modifier.offset(x = (-10).dp)) {
+            if (!t.allDay) Quiet("Noch eine Uhrzeit am selben Tag", "Noch eine Uhrzeit am selben Tag", {
+                model.anotherTime(invite, i)
+                onOpen(i + 1)
+            }, color = p.accentInk)
+            if (invite.offers.any { it.allDay != t.allDay || !t.allDay && (it.from != t.from || it.minutes != t.minutes) }) {
+                val all = if (t.allDay) "Alle ganztägig" else "${Words.offerSpan(t)} an allen Tagen"
+                Quiet(all, all, {
+                    model.sameTime(invite, i)
+                    onOpen(-1)
+                }, color = p.accentInk)
+            }
+            if (invite.offers.size > 1) Quiet("Diese Zeit weglassen", "Diese Zeit weglassen", {
+                onOpen(-1)
+                invite.offers.removeAt(i)
+            })
         }
     }
 }
+
+/** A frame that says: this can be touched. */
+@Composable
+private fun Touchable(content: @Composable () -> Unit) =
+    Box(Modifier.clip(RoundedCornerShape(10.dp)).border(1.dp, dl.lineStrong, RoundedCornerShape(10.dp)).padding(horizontal = 9.dp)) { content() }
 
 // ---- the answers --------------------------------------------------------------------------------
 
@@ -227,7 +263,7 @@ fun RoundSheet(model: DayletModel, r: Round) = AskSheet(r.title, { model.viewing
     if (who.isNotBlank()) {
         Label("Was passt?")
         Grid(r.offers.indices.toList(), if (numbered) 3 else 1) { i, cell ->
-            Option(number(i) + Words.offerDay(r.offers[i].first, today), i in suits, cell) { if (!suits.remove(i)) suits += i }
+            Option(number(i) + Words.offerShort(r.offers, i, today), i in suits, cell) { if (!suits.remove(i)) suits += i }
         }
         val enter = {
             model.answerRound(r, who, suits.toList())

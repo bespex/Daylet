@@ -316,6 +316,13 @@ object Words {
         else -> "${clock(t.from)}–${if (t.until == "00:00") "24" else clock(t.until)} Uhr"
     }
 
+    /** An offer on a small button: the day, or the time too where a day is offered twice. */
+    fun offerShort(offers: List<EventTime>, i: Int, today: LocalDate): String {
+        val t = offers[i]
+        val twice = !t.allDay && offers.count { it.first == t.first } > 1
+        return if (twice) "${weekday(t.first)} ${clock(t.from)} Uhr" else offerDay(t.first, today)
+    }
+
     /** The question to the others, as text for any chat. */
     fun askOthers(title: String, offers: List<EventTime>, today: LocalDate): String {
         val what = title.trim().ifEmpty { SOMETHING }

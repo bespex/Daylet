@@ -131,11 +131,12 @@ voraus; wer weiter blättert, für den liest es nach.
 - Ein Tipp öffnet *Neuer Termin* mit Tag, Beginn und Dauer.
 - Ohne Zugriff auf die Kalender steht keine Liste da, denn sonst sähe alles frei aus.
 
-**Andere fragen** ist ein Angebot am Rand, kein Teil der eigenen Planung. Zwei Wege führen hinein: *Mehrere Zeiten
-vorschlagen* über der Liste und *Erst andere fragen, ob es passt* beim neuen Termin (dessen Zeit ist dann schon angehakt).
+**Andere fragen** ist ein Angebot am Rand, kein Teil der eigenen Planung. Zwei Wege führen hinein: *Anderen mehrere
+Zeiten vorschlagen* (mit Symbol) über der Liste und *Erst andere fragen, ob es passt* beim neuen Termin (dessen Zeit ist dann schon angehakt).
 
-- Zeiten in der Liste antippen, *Weiter*. Das Blatt fragt, worum es geht; jede Zeit hat ihren eigenen Beginn und ihre eigene
-  Dauer. Darunter steht die Nachricht, wie sie hinausgeht. *Teilen* öffnet das Teilen-Menü des Handys; es ist reiner Text mit
+- Zeiten in der Liste antippen, *Weiter*. Das Blatt fragt, worum es geht; Beginn und Ende jeder Zeit
+  lassen sich in der Zeile antippen und auf die Minute stellen. Der Pfeil zeigt den Sonnenbalken, übliche Längen, *Noch eine
+  Uhrzeit am selben Tag*, „18–22 Uhr an allen Tagen“ und *Diese Zeit weglassen*. Darunter steht die Nachricht, wie sie hinausgeht. *Teilen* öffnet das Teilen-Menü des Handys; es ist reiner Text mit
   nummerierten Zeiten, die anderen brauchen kein Daylet.
 - Die offene Runde steht über der Liste, angebotene Zeiten blass im Tag und als „angeboten“ in der Liste. Sie gelten nicht
   als belegt, lassen sich aber nicht noch einmal anbieten.

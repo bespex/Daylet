@@ -379,6 +379,9 @@ object Icons {
     const val Free = "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0 -18"
     const val FreeCheck = "M8 12.500l3 3 5.500-6"
 
+    /** Two bubbles: ask the others. */
+    const val Ask = "M5.500 4h8A2.500 2.500 0 0 1 16 6.500v3A2.500 2.500 0 0 1 13.500 12H8l-4 3V6.500M4 6.500A1.500 2.500 0 0 1 5.500 4M19 9.500A1.500 1.500 0 0 1 20.500 11v9.500L17 18h-5.500A2 2 0 0 1 9.500 16"
+
     /** A type is a label; its hole is the part that lives in the bottom bar. */
     const val Tag = "M4 5.500A1.500 1.500 0 0 1 5.500 4H12l8 8a1.500 1.500 0 0 1 0 2.100L14.100 20a1.500 1.500 0 0 1-2.100 0L4 12z"
     const val TagHole = "M10.200 8.500a1.700 1.700 0 1 1-3.400 0 1.700 1.700 0 0 1 3.400 0z"
