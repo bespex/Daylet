@@ -67,6 +67,16 @@ und Kontakte mit `adb shell content insert` einfügen (Kalender über die Sync-A
 - Farben nur über die Palette in `Theme.kt` (die Rollen des Kits); Akzent ist Daylets Sonnengold.
 - Code, Kommentare, Commits: Englisch. Konzept und Gespräch: Deutsch. Commits ohne KI-Hinweise.
 
+## Release
+
+- `versionName` und `versionCode` in `app/build.gradle.kts` hochzählen, `../release-notes/android-<versionName>.md` schreiben,
+  dann den Tag `android-v<versionName>` pushen: `../.github/workflows/android-release.yml` prüft, baut die signierte APK und
+  veröffentlicht sie (nie als „latest“, das ist der Desktop). Von Hand gestartet baut der Ablauf nur.
+- Der Schlüssel liegt lokal in `~/.config/daylet-dev/` (`release.jks`, `release.env`), bei GitHub als Secrets
+  `DAYLET_KEYSTORE_B64`, `DAYLET_KEYSTORE_PASSWORD`, `DAYLET_KEY_ALIAS`, `DAYLET_KEY_PASSWORD`. Nie ausgeben, nie ins
+  Repository. Ohne ihn gibt es keine Updates mehr. Lokal: `set -a; . ~/.config/daylet-dev/release.env; set +a; ./gradlew assembleRelease`.
+- Release und Debug haben verschiedene Signaturen: Beim Wechsel erst deinstallieren (löscht, was nicht abgeglichen ist).
+
 ## Bauen und prüfen
 
 Braucht Android SDK mit NDK 28 (`local.properties` mit `sdk.dir`, nicht im Repository), Java 21,

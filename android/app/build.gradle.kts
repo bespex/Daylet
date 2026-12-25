@@ -22,6 +22,22 @@ android {
         versionName = "0.1.0"
     }
 
+    // The release key is never in the repository: its path and passwords come from the environment
+    // (the secrets of the release workflow, or ~/.config/daylet-dev/release.env loaded by hand).
+    // Without them the release build stays unsigned.
+    val keystore = System.getenv("DAYLET_KEYSTORE")
+    signingConfigs {
+        if (keystore != null) create("release") {
+            storeFile = file(keystore)
+            storePassword = System.getenv("DAYLET_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("DAYLET_KEY_ALIAS")
+            keyPassword = System.getenv("DAYLET_KEY_PASSWORD")
+        }
+    }
+    buildTypes {
+        release { signingConfig = signingConfigs.findByName("release") }
+    }
+
     buildFeatures { compose = true }
 
     sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("rust/jniLibs"))

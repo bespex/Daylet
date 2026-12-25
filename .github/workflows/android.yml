@@ -1,0 +1,41 @@
+name: Android
+
+# Every push and every pull request that touches the app or its core: checks and builds it, unsigned.
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "android/**"
+      - "crates/**"
+      - "Cargo.toml"
+      - ".github/actions/android-setup/**"
+      - ".github/workflows/android.yml"
+  pull_request:
+    paths:
+      - "android/**"
+      - "crates/**"
+      - "Cargo.toml"
+      - ".github/actions/android-setup/**"
+      - ".github/workflows/android.yml"
+
+permissions:
+  contents: read
+
+# A newer push makes the check of the older one pointless
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/android-setup
+      - name: App
+        working-directory: android
+        run: ./gradlew assembleDebug --console=plain
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: daylet-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
