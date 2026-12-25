@@ -6,7 +6,7 @@
 //! along by itself, for the rest Daylet asks ([`LostDto`]). Entries of past days go only after the
 //! calendars were read, else an event moved meanwhile would lose its preparations at the start.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use chrono::{Days, NaiveDate, NaiveDateTime};
 use daylet_core::schedule::due_day;
@@ -20,6 +20,11 @@ use crate::{Data, SlotDto, State, calendar_of, lead_name};
 
 /// The events without a UID that have preparations: which row of the phone's calendar each is.
 const ROWS: &str = "device.rows";
+
+/// The occurrences something is kept for that this device has seen in its calendars, as
+/// [`dismissed_id`]. Through the sync another device may name a day this one's calendars do not know
+/// yet: then nothing has left its day, and moving it back would send the two in circles.
+const SEEN: &str = "device.seen";
 
 /// How long after its day a preparation still waits for the answer where it belongs.
 const ASK_FOR: Days = Days::new(7);
@@ -126,6 +131,63 @@ impl State {
         Ok(())
     }
 
+    /// `None`: a store from before this was noted; then all count as seen.
+    fn seen(&self) -> Option<BTreeSet<String>> {
+        let kept = self.store.as_ref().and_then(|s| s.meta(SEEN).ok()?);
+        kept.and_then(|s| serde_json::from_str(&s).ok())
+    }
+
+    fn keep_seen(&self, seen: &BTreeSet<String>) -> Result<(), String> {
+        if let Some(store) = &self.store {
+            let json = serde_json::to_string(seen).map_err(|e| e.to_string())?;
+            store.set_meta(SEEN, &json)?;
+        }
+        Ok(())
+    }
+
+    /// Something is kept for an event that is there.
+    pub(crate) fn note_seen(&self, key: &OccurrenceKey) -> Result<(), String> {
+        let Some(mut seen) = self.seen() else {
+            return Ok(());
+        };
+        if self.source.events.iter().any(|e| &e.key() == key) && seen.insert(dismissed_id(key)) {
+            self.keep_seen(&seen)?;
+        }
+        Ok(())
+    }
+
+    /// The occurrences something is kept for.
+    fn kept_keys(&self) -> HashSet<&OccurrenceKey> {
+        self.preparations
+            .iter()
+            .map(|p| &p.occurrence)
+            .chain(&self.dismissed)
+            .chain(self.answers.keys())
+            .collect()
+    }
+
+    /// After the calendars or what is kept changed: what is there now is seen, what left its day
+    /// stays so until it has gone along.
+    fn look(&self) -> Result<(), String> {
+        let there: HashSet<OccurrenceKey> = self.source.events.iter().map(|e| e.key()).collect();
+        let before = self.seen();
+        let now: BTreeSet<String> = self
+            .kept_keys()
+            .into_iter()
+            .filter(|k| {
+                there.contains(k)
+                    || before
+                        .as_ref()
+                        .is_none_or(|seen| seen.contains(&dismissed_id(k)))
+            })
+            .map(dismissed_id)
+            .collect();
+        if before.as_ref() == Some(&now) {
+            return Ok(());
+        }
+        self.keep_seen(&now)
+    }
+
     /// All that lost its occurrence and needs an answer, by day.
     fn all_lost(&self, today: NaiveDate) -> Vec<LostDto> {
         let (Some(from), Some(to)) = (self.source.from, self.source.to) else {
@@ -165,7 +227,12 @@ impl State {
 
     /// The first of them, for the card.
     pub(crate) fn lost(&self, today: NaiveDate) -> Option<LostDto> {
-        self.all_lost(today).into_iter().next()
+        let seen = self.seen();
+        let here = |l: &LostDto| {
+            let id = format!("{}@{}", l.uid, l.date);
+            seen.as_ref().is_none_or(|s| s.contains(&id))
+        };
+        self.all_lost(today).into_iter().find(here)
     }
 
     fn take_out(
@@ -291,14 +358,13 @@ impl Data {
                 return;
             }
             let rows = st.rows();
-            let keys: HashSet<&OccurrenceKey> = st
-                .preparations
-                .iter()
-                .map(|p| &p.occurrence)
-                .chain(&st.dismissed)
-                .chain(st.answers.keys())
-                .collect();
-            keys.into_iter()
+            let seen = st.seen();
+            st.kept_keys()
+                .into_iter()
+                .filter(|k| {
+                    seen.as_ref()
+                        .is_none_or(|seen| seen.contains(&dismissed_id(k)))
+                })
                 .filter_map(|k| Some((k.clone(), st.moved_to(k, &rows)?)))
                 .collect()
         };
@@ -309,6 +375,9 @@ impl Data {
                     from.uid
                 );
             }
+        }
+        if let Err(e) = self.state().look() {
+            eprintln!("daylet: what was seen is not kept: {e}");
         }
     }
 

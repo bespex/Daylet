@@ -6,14 +6,18 @@
 uniffi::setup_scaffolding!();
 
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
-use chrono::{Local, NaiveDateTime};
+use chrono::{Local, NaiveDateTime, Utc};
+use daylet_view::dav::{self, Account};
 use daylet_view::edit::{DraftDto, repeat_name, stand_in};
+use daylet_view::pairing::{NotPaired, Pairing};
 use daylet_view::people::name_offers;
 use daylet_view::place::KnownPlaces;
 use daylet_view::preps::{PreparationChange, parse_lead};
+use daylet_view::problem::Problem;
 use daylet_view::rounds::RoundDto;
+use daylet_view::sync::Session;
 use daylet_view::{Absence, Data, Events, TypeEdit, key, parse_date};
 
 /// Something the app asked for could not be done (unknown id, empty title, a bad date).
@@ -82,6 +86,71 @@ pub fn stand_in_uid(title: String, date: String, start: String) -> Result<String
 #[derive(uniffi::Object)]
 pub struct Daylet {
     data: Data,
+    /// The account the sync talks to, opened once.
+    session: Mutex<Option<Session>>,
+}
+
+/// Told after every change that is kept, so it can be sent. Called while the core is at work: only
+/// note it, do not ask the core anything.
+#[uniffi::export(callback_interface)]
+pub trait ChangeListener: Send + Sync {
+    fn changed(&self);
+}
+
+/// An account that answered, or why it did not.
+#[derive(serde::Serialize)]
+struct Checked {
+    address: Option<String>,
+    user: Option<String>,
+    provider: Option<String>,
+    problem: Option<Problem>,
+}
+
+/// What the desktop's code says, as JSON (`address`, `user`, `password`, `provider`); the error is
+/// `foreign` for another code and `newer` for one of a newer Daylet.
+#[uniffi::export]
+pub fn read_pairing(text: String) -> Result<String> {
+    match Pairing::read(&text) {
+        Ok(p) => json(&p),
+        Err(NotPaired::Foreign) => Err(DayletError::Invalid("foreign".into())),
+        Err(NotPaired::Newer) => Err(DayletError::Invalid("newer".into())),
+    }
+}
+
+/// Looks for the account at what was typed (an e-mail address, a domain, the server) and signs in;
+/// JSON `address`, `user`, `provider`, or `problem`. Blocks on the network.
+#[uniffi::export]
+pub fn check_account(typed: String, user: String, password: String) -> Result<String> {
+    let list = bespex_dav::providers::Providers::load(None).current();
+    let provider = list.find(&typed);
+    let user = match user.trim() {
+        "" => provider
+            .and_then(|p| p.user_for(&typed))
+            .unwrap_or_else(|| typed.trim().to_string()),
+        u => u.to_string(),
+    };
+    json(&match dav::check(&typed, provider, &user, &password) {
+        Ok((account, _)) => Checked {
+            address: Some(account.address),
+            user: Some(account.user),
+            provider: provider.map(|p| p.name.clone()),
+            problem: None,
+        },
+        Err(e) => Checked {
+            address: None,
+            user: None,
+            provider: None,
+            problem: Some(e.into()),
+        },
+    })
+}
+
+#[derive(serde::Serialize)]
+struct SyncAnswer {
+    /// Something changed here: show it.
+    changed: bool,
+    waiting: usize,
+    problem: Option<Problem>,
 }
 
 #[uniffi::export]
@@ -91,6 +160,7 @@ impl Daylet {
     pub fn example() -> Arc<Self> {
         Arc::new(Self {
             data: Data::example(now().date()),
+            session: Mutex::default(),
         })
     }
 
@@ -100,6 +170,7 @@ impl Daylet {
     pub fn open(dir: String) -> Result<Arc<Self>> {
         Ok(Arc::new(Self {
             data: Data::open(Path::new(&dir), now().date(), Events::Phone)?,
+            session: Mutex::default(),
         }))
     }
 
@@ -109,6 +180,52 @@ impl Daylet {
         self.data.set_phone(&json)?;
         self.data.tidy(now().date())?;
         Ok(())
+    }
+
+    /// Hear of every change from now on.
+    pub fn on_change(&self, listener: Box<dyn ChangeListener>) {
+        self.data.when_changed(move || listener.changed());
+    }
+
+    /// Before the first sync with an account.
+    pub fn prepare_sync(&self) -> Result<()> {
+        Ok(self.data.prepare_sync()?)
+    }
+
+    /// Bring Daylet's own data together with the lists in the account; JSON `changed`, `waiting`,
+    /// `problem`. Blocks on the network; one at a time.
+    pub fn sync(&self, address: String, user: String, password: String) -> Result<String> {
+        let account = Account {
+            address,
+            contacts: None,
+            user,
+            password,
+        };
+        let mut session = self.session.lock().unwrap_or_else(|e| e.into_inner());
+        let done = self.data.sync_account(
+            &account,
+            &mut session,
+            Local::now().date_naive(),
+            Utc::now(),
+        );
+        json(&match done {
+            Ok(done) => SyncAnswer {
+                changed: done.changed,
+                waiting: done.waiting,
+                problem: None,
+            },
+            // part of it may have come through
+            Err(e) => SyncAnswer {
+                changed: true,
+                waiting: self.data.waiting(),
+                problem: Some(e.into()),
+            },
+        })
+    }
+
+    /// Show the birthdays of the contacts or not.
+    pub fn choose_birthdays(&self, shown: bool) -> Result<()> {
+        Ok(self.data.choose_birthdays(shown)?)
     }
 
     /// The calendars and whether each counts, as JSON.

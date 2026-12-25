@@ -268,7 +268,7 @@ hier**.
 
 | Seite | Abschnitt | Inhalt | Gilt |
 |---|---|---|---|
-| **Verbindungen** | Konto | Desktop: CalDAV/CardDAV-Konto (Adresse oder Anbieter, Anmeldung). Android: Hinweis, dass Kalender und Kontakte vom Handy kommen (DAVx⁵), dazu die eigene Verbindung zur Daylet-Liste. Zugangsdaten liegen im Schlüsselbund bzw. Keystore. | nur hier |
+| **Verbindungen** | Konto | Desktop: CalDAV/CardDAV-Konto (Adresse oder Anbieter, Anmeldung). Android: Hinweis, dass Kalender und Kontakte vom Handy kommen (DAVx⁵), dazu der *Abgleich mit dem Desktop* (Code scannen oder Zugang eintippen, letzter Abgleich oder was nicht ging, *Trennen*). Desktop: *Handy verbinden* zeigt den Code. Zugangsdaten liegen im Schlüsselbund bzw. Keystore. | nur hier |
 | | Kalender, die zählen | Ein Schalter je Kalender, dazu „Geburtstage aus Kontakten“. Was zählt, bekommt Vorschläge und nimmt Sonne. Ganztägige Termine nehmen nie Sonne. | alle Geräte |
 | | Pausieren, wenn ich frei habe | Ein Schalter je Kalender, ab Werk aus (§2, *Frei und weg*). | alle Geräte |
 | **Einstellungen** | Darstellung und Start | Hell oder Dunkel; am Desktop *Beim Anmelden starten*. | nur hier |
@@ -281,7 +281,7 @@ Am Desktop öffnet auch ein Klick auf „CalDAV · aktuell“ in der Statusleist
 
 Die Kalender erkennt Daylet auf beiden Geräten an der Adresse der Sammlung (Android liest sie
 über DAVx⁵ am Kalender, siehe umsetzung.md §3.2). So gilt die Auswahl am Handy und am Desktop
-gleich. Ein Kalender, den nur ein Gerät kennt, zählt dort, bis man ihn abschaltet.
+gleich. Ein Kalender, den nur das Handy kennt, zählt dort, bis man ihn abschaltet; das gilt nur auf dem Handy.
 
 ## 9. Offen
 

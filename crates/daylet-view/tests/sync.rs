@@ -358,3 +358,53 @@ fn writing_at_the_same_moment_loses_nothing() {
     assert!(desk.preps().iter().all(|p| p.2), "{:?}", desk.preps());
     assert_eq!((desk.sync(), phone.sync()), (quiet(), quiet()));
 }
+
+/// The trip on another day, as a device's calendar shows it once it knows of the move.
+fn moved_to(day: u32) -> String {
+    PHONE.replace(
+        r#""title": "Ausflug", "date": "2026-12-19""#,
+        &format!(r#""title": "Ausflug", "date": "2026-12-{day}""#),
+    )
+}
+
+/// The sync is quicker than the calendar app: the other device still has the event on its old day.
+/// It must not pull the preparations back, or the two would do so for ever.
+#[test]
+fn a_moved_event_does_not_send_preparations_in_circles() {
+    let Some(server) = radicale() else { return };
+    let (one, other) = two(&server);
+    one.data.add_preparation(&trip(), "Brote").unwrap();
+    one.sync();
+    other.sync();
+    let there = |device: &Device, day: u32| {
+        device
+            .data
+            .event_preparations(&OccurrenceKey::new("trip/1#ä", d(day)))
+            .len()
+    };
+    assert_eq!(there(&other, 19), 1);
+
+    one.data.set_phone(&moved_to(22)).unwrap();
+    assert_eq!(there(&one, 22), 1);
+    assert!(one.sync().sent > 0);
+    for _ in 0..3 {
+        other.sync();
+        // read again, still the old state
+        other.data.set_phone(PHONE).unwrap();
+        assert_eq!(other.sync(), quiet());
+        assert_eq!(one.sync(), quiet());
+    }
+    assert!(other.day(16)["lost"].is_null());
+    assert_eq!((there(&one, 22), there(&other, 22)), (1, 1));
+
+    // back again: the device that had moved it already is not fooled by its own calendar
+    other.data.set_phone(&moved_to(22)).unwrap();
+    assert_eq!(other.sync(), quiet());
+    one.data.set_phone(PHONE).unwrap();
+    assert!(one.sync().sent > 0);
+    other.sync();
+    other.data.set_phone(&moved_to(22)).unwrap();
+    assert_eq!(other.sync(), quiet());
+    other.data.set_phone(PHONE).unwrap();
+    assert_eq!((there(&one, 19), there(&other, 19)), (1, 1));
+}

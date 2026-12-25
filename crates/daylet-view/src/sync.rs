@@ -10,6 +10,7 @@ use bespex_dav::{
 use chrono::{DateTime, NaiveDate, Utc};
 use daylet_store::{Incoming, List, Outgoing, Remote};
 
+use crate::dav::Account;
 use crate::{Data, Events};
 
 /// How often a sync starts over because someone else wrote in between.
@@ -98,7 +99,39 @@ fn remote(entry: bespex_dav::Entry) -> Remote {
     }
 }
 
+/// The account in use with its lists: they are looked for once, and again after a failure.
+pub struct Session {
+    account: Account,
+    client: Client,
+    lists: Lists,
+}
+
 impl Data {
+    /// [`Data::sync`] with an account; `session` keeps what was opened for the next time.
+    pub fn sync_account(
+        &self,
+        account: &Account,
+        session: &mut Option<Session>,
+        today: NaiveDate,
+        now: DateTime<Utc>,
+    ) -> Result<Synced, SyncError> {
+        let s = match session.take().filter(|s| &s.account == account) {
+            Some(s) => s,
+            None => {
+                let client = Client::new(&account.address, &account.user, &account.password)?;
+                let lists = self.find_lists(&client)?;
+                Session {
+                    account: account.clone(),
+                    client,
+                    lists,
+                }
+            }
+        };
+        let done = self.sync(&s.client, &s.lists, today, now)?;
+        *session = Some(s);
+        Ok(done)
+    }
+
     /// Daylet's lists in the account: the ones used last, else those with its names (made by
     /// another device or by the user), else new ones.
     pub fn find_lists(&self, client: &Client) -> Result<Lists, SyncError> {

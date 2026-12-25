@@ -65,8 +65,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 // What the bottom bar leads to (app-beschreibung.md §8), and the search. Einstellungen is an overview
-// of its parts: Verbindungen with the phone's calendars to choose from (the CalDAV account for Daylet's
-// own list follows), Benachrichtigungen, Darstellung (the theme follows). Typen & Katalog works.
+// of its parts: Verbindungen with the phone's calendars to choose from and the sync with the desktop
+// (SyncPage.kt), Benachrichtigungen, Darstellung (the theme follows). Typen & Katalog works.
 
 /** "nur hier" or "alle Geräte": where a setting applies. */
 @Composable
@@ -127,13 +127,19 @@ fun ConnectionsPage(model: DayletModel) {
                     )
                 }
             }
-            Section("Daylet-Liste", shared = false) {
-                Body("Der Abgleich mit dem Desktop über CalDAV folgt. Bis dahin bleibt alles auf dem Handy.", quiet = true)
-            }
+            if (model.usesPhone) Section("Abgleich mit dem Desktop", shared = false) { SyncSection() }
         }
         item {
             Section("Kalender, die zählen", shared = true) {
                 if (calendars.isEmpty()) Body("Keine Kalender gefunden.", quiet = true)
+            }
+        }
+        model.calendars?.takeIf { it.birthdays > 0 }?.let { c ->
+            item {
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Check(c.showBirthdays, "Geburtstage aus Kontakten") { model.chooseBirthdays(!c.showBirthdays) }
+                    Text("Geburtstage aus Kontakten", fontSize = 15.sp, color = if (c.showBirthdays) dl.ink else dl.ink3)
+                }
             }
         }
         items(calendars, key = { it.address }) { c ->

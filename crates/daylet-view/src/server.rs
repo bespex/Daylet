@@ -50,7 +50,7 @@ impl Data {
     /// The calendars that count and take changes, as the source lists them.
     pub fn targets(&self) -> Vec<TargetDto> {
         let st = self.state();
-        let chosen = &st.settings.calendars;
+        let chosen = st.counting();
         st.source
             .calendars
             .iter()

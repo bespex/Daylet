@@ -40,7 +40,8 @@ impl State {
 
     /// Puts the answers and the resting calendars on the occurrences.
     pub(crate) fn mark(&mut self) {
-        mark(&mut self.occurrences, &self.answers, &self.settings.paused);
+        let resting = self.resting();
+        mark(&mut self.occurrences, &self.answers, &resting);
     }
 
     /// An entry that now lasts longer keeps its answer as long. Never shorter: the other device may
@@ -133,7 +134,7 @@ impl Data {
     pub fn pause_calendar(&self, address: &str, paused: bool) -> Result<(), String> {
         let mut st = self.state();
         let mut list = st.settings.paused.clone();
-        list.retain(|a| a != address);
+        list.retain(|a| !crate::choice::same(a, address));
         if paused {
             list.push(address.to_string());
         }

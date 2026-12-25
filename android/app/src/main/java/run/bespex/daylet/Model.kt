@@ -8,6 +8,7 @@ import android.app.Application
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import run.bespex.daylet.core.DayletException
 import run.bespex.daylet.core.changeDraft
 import run.bespex.daylet.core.suggestNames
 import run.bespex.daylet.core.suggestPlaces
@@ -259,7 +260,7 @@ data class PhoneCalendar(
 )
 
 @Serializable
-data class Calendars(val source: String, val calendars: List<PhoneCalendar>)
+data class Calendars(val source: String, val calendars: List<PhoneCalendar>, val birthdays: Int = 0, val showBirthdays: Boolean = true)
 
 /** When all-day events or birthdays are announced: `eve`, `day` or `never`, at `HH:MM`. */
 @Serializable
@@ -456,7 +457,7 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
     init {
         load()
         daylet.openError?.let { error = it }
-        viewModelScope.launch { daylet.changedOutside.drop(1).collect { load() } }
+        viewModelScope.launch { daylet.changedOutside.drop(1).collect { load(); loadCalendars() } }
     }
 
     /**
@@ -475,6 +476,7 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
                     loadCalendars()
                 }
                 daylet.remind()
+                daylet.sync.opened()
             } catch (e: Exception) {
                 error = e.message ?: e.toString()
             }
@@ -483,8 +485,21 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
 
     fun loadCalendars() = attempt { calendars = json.decodeFromString<Calendars>(core.calendars()) }
 
+    /** Show the birthdays of the contacts or not. */
+    fun chooseBirthdays(shown: Boolean) = attempt {
+        core.chooseBirthdays(shown)
+        loadCalendars()
+        load()
+        daylet.remind()
+    }
+
     fun choose(address: String, chosen: Boolean) = attempt {
-        core.chooseCalendar(address, chosen)
+        try {
+            core.chooseCalendar(address, chosen)
+        } catch (e: DayletException) {
+            val shared = e.message.orEmpty().contains("shared")
+            error("Mindestens ein Kalender${if (shared) ", den auch der Desktop kennt," else ""} muss zählen.")
+        }
         loadCalendars()
         load()
         daylet.remind()

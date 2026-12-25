@@ -34,6 +34,31 @@ object Words {
     /** "17" */
     fun dayOfMonth(date: String): String = Dates.parse(date).dayOfMonth.toString()
 
+    /** Why the account or the sync did not work (`daylet_view::problem`). */
+    fun problem(p: SyncProblem): String = when (p.kind) {
+        "address" -> "Diese Adresse geht nicht. Sie muss mit https:// beginnen."
+        "network" -> "Der Server ist nicht erreichbar. Prüfe deine Internetverbindung."
+        "unauthorized" -> "Benutzername oder Passwort stimmt nicht. Viele Anbieter verlangen ein eigenes Anwendungspasswort."
+        "notFound" -> "Unter dieser Adresse gibt es keinen Kalender. Dein Anbieter nennt die Adresse für CalDAV."
+        "noLists" -> "Dein Anbieter lässt Daylet keine Aufgabenlisten anlegen. Lege dort zwei Aufgabenlisten mit den Namen " +
+            "„Daylet“ und „Daylet · Typen“ an, dann findet Daylet sie."
+        "keyring" -> "Das Passwort lässt sich auf dem Handy nicht speichern oder lesen. Trenne das Konto und verbinde es neu."
+        "server" -> "Der Server antwortet anders als erwartet (${p.detail})."
+        else -> "Daylet konnte das nicht speichern (${p.detail})."
+    }
+
+    /** How the sync stands. */
+    fun syncState(s: SyncStatus): String {
+        val last = if (s.on != null && s.at != null) "${shortDate(s.on)} um ${s.at} Uhr" else ""
+        val problem = s.problem ?: return if (last.isEmpty()) "Noch nicht abgeglichen." else "Abgeglichen $last."
+        val waiting = when (s.waiting) {
+            0 -> ""
+            1 -> " Eine Änderung wartet."
+            else -> " ${s.waiting} Änderungen warten."
+        }
+        return problem(problem) + waiting + if (last.isEmpty()) "" else " Zuletzt abgeglichen $last."
+    }
+
     /** "Do, 17.12." */
     fun shortDate(date: String): String {
         val d = Dates.parse(date)

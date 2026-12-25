@@ -46,7 +46,13 @@ dort erst, wenn der Hinweis mit *Rückgängig* weg ist oder man die App verläss
 
 Blatt einer Vorbereitung und die Frage nach verschobenen Terminen: `PrepSheet.kt`.
 
-Es fehlen: Abgleich über CalDAV, Suche, i18n.
+Abgleich mit dem Desktop (`Sync.kt`, `SyncPage.kt`, `../umsetzung.md` §3.2): Zugang per Code (`QrScanner.kt`, CameraX und
+ZXing) oder eingetippt, Passwort im `SecretStore.kt` (Keystore), nie im Protokoll. Abgeglichen wird beim Öffnen, zwei Sekunden
+nach einer Änderung (`ChangeListener`) und durch `SyncJob` (JobScheduler). Zum Prüfen im Emulator: Radicale auf dem Rechner,
+`adb reverse tcp:PORT tcp:PORT`, Adresse `http://127.0.0.1:PORT/`; `adb shell cmd jobscheduler run -f run.bespex.daylet 3`
+löst den wartenden Abgleich aus.
+
+Es fehlen: Suche, i18n.
 
 Zum Prüfen ohne Handy: einen Emulator mit `ANDROID_AVD_HOME=../.scratch/avd` anlegen und Kalender, Termine
 und Kontakte mit `adb shell content insert` einfügen (Kalender über die Sync-Adapter-URI mit

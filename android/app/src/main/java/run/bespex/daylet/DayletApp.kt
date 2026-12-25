@@ -33,6 +33,7 @@ class DayletApp : Application() {
             IntentFilter(Intent.ACTION_CONFIGURATION_CHANGED),
             Context.RECEIVER_NOT_EXPORTED,
         )
+        scope.launch { if (usesPhone) sync.listen() }
     }
 
     /** Why the stored data could not be opened; the app then runs on the example in memory. */
@@ -79,6 +80,9 @@ class DayletApp : Application() {
     }
 
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** Daylet's own data together with the desktop. */
+    val sync: Sync by lazy { Sync(this) }
 
     /** The last day the core has the phone's events of. */
     @Volatile

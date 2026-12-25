@@ -21,6 +21,7 @@ path = "src/bin/uniffi-bindgen.rs"
 [dependencies]
 # The same view the desktop shows, over the core of this repository.
 daylet-view = { path = "../../crates/daylet-view" }
+bespex-dav = { git = "https://github.com/bespex/kit", tag = "dav-v0.2.0" }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 serde = "1"
 serde_json = "1"

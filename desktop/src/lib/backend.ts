@@ -359,6 +359,11 @@ export function answerStart(remind: boolean, atLogin: boolean): Promise<void> {
   return inTauri ? call("answer_start", { remind, atLogin }) : Promise.resolve(mock.answerStart(remind, atLogin));
 }
 
+/** The code that sets up the phone, as SVG; it holds the password. Throws a `Problem`. */
+export function pairingCode(): Promise<string> {
+  return inTauri ? call<string>("pairing_code") : Promise.resolve(mock.pairingCode());
+}
+
 /** *Testmeldung senden*. */
 export function notifyTest(): Promise<void> {
   return inTauri ? call("notify_test") : Promise.resolve();

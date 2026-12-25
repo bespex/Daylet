@@ -1218,6 +1218,11 @@ export function notifyHere(on: boolean): void {
   notify.enabled = on;
 }
 
+/** No real code in the preview: only its place. */
+export function pairingCode(): string {
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#fff"/><path d="M1 1h3v3H1zM6 1h3v3H6zM1 6h3v3H1zM6 6h1v1H6z"/></svg>';
+}
+
 let startAsked = false;
 
 export function startQuestion(): boolean {

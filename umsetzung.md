@@ -85,7 +85,7 @@ mailbox.org zeigt. Ein Import oder Export von CalDAV-Aufgaben in Tasqlet wäre e
 | Tray-Symbol mit Punkt für offene Schatten, Popover (eine Spalte, Umschaltung Tag/Woche) | Eine Spalte, Wochenleiste zum Aufziehen, Zwei-Finger-Zoom, Wischen |
 | Ereignisse über CalDAV/CardDAV | Ereignisse aus den Kalendern und Kontakten des Handys (DAVx⁵); eigene CalDAV-Verbindung nur zur Daylet-Liste |
 | Verbindungen, Einstellungen, Typen als Unteransichten im Popover (app-beschreibung.md §8) | dieselben drei Seiten als Unteransichten |
-| `src/backend.ts` mit Mock für die Browser-Vorschau | Hintergrund-Abgleich über WorkManager |
+| `src/backend.ts` mit Mock für die Browser-Vorschau | Hintergrund-Abgleich über den JobScheduler |
 
 ### Über die App hinaus
 
@@ -125,6 +125,18 @@ Liste „Daylet“ zusätzlich in eine Aufgaben-App ab, schadet das nicht.
 |---|---|---|---|
 | **Allein** | Kalender und Kontakte des Handys (DAVx⁵ oder andere) | nur auf dem Handy (SQLite) | keine, nur Berechtigung erteilen |
 | **Mit Desktop** | wie oben | Liste „Daylet“ auf dem CalDAV-Server | Zugang zum selben Konto: Kopplung per QR-Code vom Desktop (wie bei Tasqlet) oder Eingabe |
+
+Der Code vom Desktop enthält Adresse, Benutzernamen und **Passwort**. Er entsteht erst auf Nachfrage und nach einer
+Warnung, steht zwei Minuten und wird weder gespeichert noch protokolliert. Am Handy liegt das Passwort verschlüsselt,
+der Schlüssel im Keystore. Abgeglichen wird beim Öffnen, kurz nach einer Änderung und im Hintergrund, sobald Android
+es zulässt (frühestens alle 15 Minuten).
+
+Kalender, die nur das Handy kennt (`android:<Nr>`), behalten ihre Auswahl auf dem Handy; der Desktop erfährt nichts von
+ihnen. Nennt die gemeinsame Auswahl keinen Kalender, den das Gerät hat, zählen alle, statt dass der Tag leer wird
+(`daylet_view::choice`).
+
+Der Abgleich kann schneller sein als DAVx⁵: Dann kennt das andere Gerät den neuen Tag eines verschobenen Termins noch
+nicht. Es zieht eine Vorbereitung deshalb nur um, wenn es den Termin selbst schon an diesem Tag gesehen hat.
 
 Die Zugangsdaten von DAVx⁵ kann Daylet nicht mitbenutzen: Android gibt Passwörter fremder Konten
 nicht heraus. Darum die Kopplung vom Desktop aus.
@@ -291,7 +303,9 @@ Wie in der Vision entschieden, zuerst Bedienung, dann Technik. Für die Technik:
    `UID` ist `daylet-<Art>-<Id>`, Namen ohne Daylet-Block gehören anderen Apps. Plan: `ROADMAP.md`.
    *Stand 2026-12-20:* Der Abgleich steht (`daylet-store/src/sync.rs` entscheidet ohne Netz,
    `daylet-view/src/sync.rs` spricht mit dem Server), geprüft mit zwei Geräten gegen Radicale
-   (`daylet-view/tests/sync.rs`). Der Desktop nutzt ihn (`desktop/src-tauri/src/sync.rs`), das Handy noch nicht (T10).
+   (`daylet-view/tests/sync.rs`). Der Desktop nutzt ihn (`desktop/src-tauri/src/sync.rs`), das Handy seit 2026-12-25 auch
+   (`Sync.kt`, `SyncPage.kt`). Beide teilen `Data::sync_account`, `daylet_view::problem` und den Code zum Koppeln
+   (`daylet_view::pairing`).
 6. **Android:** Kalender des Handys (Stufe „Allein“), danach Abgleich über CalDAV und Kopplung.
    *Stand 2026-12-18:* Stufe „Allein“ läuft (siehe `android/CLAUDE.md`), im Emulator geprüft, mit
    DAVx⁵ am Handy noch nicht. Ein verschobenes Vorkommen einer Serie gilt als eigenes Vorkommen an

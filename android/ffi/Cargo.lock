@@ -411,6 +411,7 @@ dependencies = [
 name = "daylet-ffi"
 version = "0.1.0"
 dependencies = [
+ "bespex-dav",
  "chrono",
  "daylet-view",
  "serde",

@@ -13,7 +13,9 @@ use std::time::Duration;
 
 use bespex_spexlet::accounts;
 use chrono::{Days, Local, NaiveDate, NaiveDateTime};
-use daylet_view::dav::{self, Account, Error};
+use daylet_view::dav::{self, Account};
+use daylet_view::pairing::Pairing;
+use daylet_view::problem::Problem;
 use daylet_view::saved::{self, Saved};
 use daylet_view::{CalendarsDto, Data};
 use serde::{Deserialize, Serialize};
@@ -41,44 +43,6 @@ struct Login {
     /// The name of the provider it was set up with, to show.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     provider: Option<String>,
-}
-
-/// Why it did not work; the words are the frontend's (`words.ts`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum Problem {
-    /// The address cannot be used (or is not https).
-    Address,
-    Network,
-    Unauthorized,
-    /// No calendars at this address.
-    NotFound,
-    /// The server answered something unexpected.
-    Server {
-        detail: String,
-    },
-    /// The server lets Daylet make no task lists (only for the sync).
-    NoLists,
-    /// The keyring does not give or take the password.
-    Keyring,
-    /// Daylet's own files.
-    Storage {
-        detail: String,
-    },
-}
-
-impl From<Error> for Problem {
-    fn from(e: Error) -> Self {
-        match e {
-            Error::Address(_) => Self::Address,
-            Error::Network(_) => Self::Network,
-            Error::Unauthorized => Self::Unauthorized,
-            Error::NotFound(_) => Self::NotFound,
-            e @ (Error::Status { .. } | Error::Answer(_)) => Self::Server {
-                detail: e.to_string(),
-            },
-        }
-    }
 }
 
 #[derive(Default)]
@@ -720,6 +684,41 @@ pub async fn disconnect(app: AppHandle) -> Result<(), Problem> {
     .map_err(|e| storage(e.to_string()))?
 }
 
+/// The code that sets up the phone with this account, as SVG. It holds the password: made only when
+/// asked for, neither kept nor logged; the interface shows it for a short while.
+#[tauri::command]
+pub async fn pairing_code(app: AppHandle) -> Result<String, Problem> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let (login, access) = {
+            let state = app.state::<AccountState>();
+            let st = state.lock();
+            (st.login.clone(), st.access.clone())
+        };
+        let provider = login.as_ref().and_then(|l| l.provider.clone());
+        let a = access_for(login, access)?;
+        let text = Pairing::new(&a.address, &a.user, &a.password, provider)
+            .text()
+            .map_err(storage)?;
+        pairing_svg(&text).map_err(storage)
+    })
+    .await
+    .map_err(|e| storage(e.to_string()))?
+}
+
+/// Always black on white, whatever the theme, so a camera reads it.
+fn pairing_svg(text: &str) -> Result<String, String> {
+    use qrcode::render::svg::Color;
+    let code = qrcode::QrCode::with_error_correction_level(text, qrcode::EcLevel::M)
+        .map_err(|e| e.to_string())?;
+    Ok(code
+        .render::<Color<'_>>()
+        .min_dimensions(320, 320)
+        .quiet_zone(true)
+        .dark_color(Color("#000000"))
+        .light_color(Color("#ffffff"))
+        .build())
+}
+
 /// *Jetzt lesen*.
 #[tauri::command]
 pub fn read_again(app: AppHandle) {
@@ -775,6 +774,7 @@ pub fn choose_birthdays(app: AppHandle, shown: bool) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use daylet_view::dav::Error;
 
     #[test]
     fn a_password_at_the_old_place_is_taken_over() {

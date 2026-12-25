@@ -48,13 +48,13 @@ Prüfung: Offline abgehakt, wieder online, der Eintrag steht abgehakt auf dem Se
 
 ## E4: Handy und Desktop gekoppelt
 
-Status: offen
+Status: gebaut, Abnahme offen (T56)
 
 Ziel: Handy und Desktop zeigen dieselben Vorbereitungen, Typen und Einstellungen.
 
 Voraussetzung: E2, E3
 
-- [ ] T10 Android: Kopplung und Hintergrund-Abgleich (Stufe „Mit Desktop“)
+- [x] T10 Android: Kopplung und Hintergrund-Abgleich (Stufe „Mit Desktop“)
 
 Prüfung: Am Handy abgehakt, am Desktop nach dem nächsten Abgleich abgehakt, und umgekehrt.
 

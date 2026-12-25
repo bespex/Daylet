@@ -26,15 +26,18 @@ use serde::{Deserialize, Serialize};
 
 pub mod absence;
 pub mod assist;
+mod choice;
 pub mod dav;
 pub mod edit;
 pub mod free;
 pub mod ics;
 pub mod notify;
 pub mod order;
+pub mod pairing;
 pub mod people;
 pub mod place;
 pub mod preps;
+pub mod problem;
 pub mod rounds;
 pub mod saved;
 pub mod server;
@@ -112,7 +115,7 @@ impl State {
     fn unfold(&mut self) {
         self.occurrences = self
             .source
-            .occurrences(&self.settings.calendars, self.settings.hide_birthdays);
+            .occurrences(&self.counting(), self.settings.hide_birthdays);
         self.mark();
         self.prolong_answers();
     }
@@ -179,8 +182,16 @@ impl State {
             Some(store) => store.put(&record)?,
             None => return Ok(()),
         }
-        if let Record::Preparation(p) = &record {
-            self.note_row(&p.occurrence)?;
+        match &record {
+            Record::Preparation(p) => {
+                self.note_row(&p.occurrence)?;
+                self.note_seen(&p.occurrence)?;
+            }
+            Record::Dismissed(key)
+            | Record::Absence {
+                occurrence: key, ..
+            } => self.note_seen(key)?,
+            _ => {}
         }
         self.tell();
         Ok(())
@@ -564,13 +575,14 @@ impl Data {
 
     /// The addresses of the calendars that count; empty: all of them.
     pub fn chosen_calendars(&self) -> Vec<String> {
-        self.state().settings.calendars.clone()
+        self.state().counting()
     }
 
     /// The calendars there are and whether each counts.
     pub fn calendars(&self) -> CalendarsDto {
         let st = self.state();
-        let chosen = &st.settings.calendars;
+        let chosen = st.counting();
+        let resting = st.resting();
         CalendarsDto {
             source: source_name(st.events),
             calendars: st
@@ -579,49 +591,13 @@ impl Data {
                 .iter()
                 .map(|c| CalendarDto {
                     chosen: chosen.is_empty() || chosen.contains(&c.address),
-                    paused: st.settings.paused.contains(&c.address),
+                    paused: resting.contains(&c.address),
                     calendar: c.clone(),
                 })
                 .collect(),
             birthdays: st.source.birthdays.len(),
             show_birthdays: !st.settings.hide_birthdays,
         }
-    }
-
-    /// Let a calendar count or not (*Kalender, die zählen*, shared by both devices).
-    pub fn choose_calendar(&self, address: &str, chosen: bool) -> Result<(), String> {
-        let mut st = self.state();
-        let all: Vec<String> = st
-            .source
-            .calendars
-            .iter()
-            .map(|c| c.address.clone())
-            .collect();
-        let mut list = if st.settings.calendars.is_empty() {
-            all.clone()
-        } else {
-            st.settings.calendars.clone()
-        };
-        list.retain(|a| a != address);
-        if chosen {
-            list.push(address.to_string());
-        }
-        if list.is_empty() {
-            return Err("at least one calendar must count".into());
-        }
-        // all of them again: keep it open for calendars yet to come
-        let settings = Settings {
-            calendars: if all.iter().all(|a| list.contains(a)) {
-                Vec::new()
-            } else {
-                list
-            },
-            ..st.settings.clone()
-        };
-        st.save(Record::Settings(settings.clone()))?;
-        st.settings = settings;
-        st.unfold();
-        Ok(())
     }
 
     /// Show the birthdays of the contacts or not (shared by both devices).

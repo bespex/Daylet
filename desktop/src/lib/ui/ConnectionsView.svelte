@@ -17,6 +17,7 @@
     readAgain,
   } from "../backend";
   import type { Calendars, Connection, Problem, Provider } from "../types";
+  import PairPhone from "./PairPhone.svelte";
   import { argb, connectionState, problem as problemText, syncState } from "../words";
 
   let {
@@ -276,6 +277,7 @@
       Konto in den Aufgabenlisten „Daylet“ und „Daylet · Typen“.
     </p>
   </section>
+  <PairPhone />
 {/if}
 
 {#if connected && calendars && calendars.source === "server"}

@@ -282,6 +282,8 @@ pub fn show(app: &AppHandle, at: Option<(i32, i32)>) {
     activate_x11(&w);
     if fresh {
         let _ = app.emit_to(LABEL, "popover-shown", ());
+        // what the phone did meanwhile
+        crate::sync::wake(app);
     }
 }
 

@@ -5,15 +5,13 @@
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
-use bespex_dav::Client;
 use chrono::{Local, NaiveDate, Utc};
 use daylet_view::Data;
-use daylet_view::dav::Account;
-use daylet_view::sync::{Lists, SyncError, Synced};
+use daylet_view::problem::Problem;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::account::{self, Problem};
+use crate::account;
 
 /// Changes in quick succession go together.
 const SETTLE: Duration = Duration::from_secs(2);
@@ -100,41 +98,6 @@ pub fn forget(app: &AppHandle) {
     *app.state::<SyncState>().0.lock() = Inner::default();
 }
 
-fn problem_of(e: SyncError) -> Problem {
-    match e {
-        SyncError::Server(e) => e.into(),
-        SyncError::NoLists => Problem::NoLists,
-        SyncError::Store(detail) => Problem::Storage { detail },
-    }
-}
-
-/// The account in use with its lists: they are looked for once, and again after a failure.
-struct Opened {
-    account: Account,
-    client: Client,
-    lists: Lists,
-}
-
-fn open(data: &Data, account: Account) -> Result<Opened, SyncError> {
-    let client = Client::new(&account.address, &account.user, &account.password)?;
-    let lists = data.find_lists(&client)?;
-    Ok(Opened {
-        account,
-        client,
-        lists,
-    })
-}
-
-fn sync(data: &Data, account: Account, opened: &mut Option<Opened>) -> Result<Synced, SyncError> {
-    let o = match opened.take().filter(|o| o.account == account) {
-        Some(o) => o,
-        None => open(data, account)?,
-    };
-    let done = data.sync(&o.client, &o.lists, Local::now().date_naive(), Utc::now())?;
-    *opened = Some(o);
-    Ok(done)
-}
-
 /// Keeps the data in sync as long as the app runs.
 pub fn start(app: &AppHandle) {
     let shared = app.state::<SyncState>().0.clone();
@@ -154,7 +117,13 @@ pub fn start(app: &AppHandle) {
             };
             let data = app.state::<Data>();
             let chosen = data.chosen_calendars();
-            let result = sync(&data, account.clone(), &mut opened);
+            let now = Local::now();
+            let result = data.sync_account(
+                &account,
+                &mut opened,
+                now.date_naive(),
+                now.with_timezone(&Utc),
+            );
             if account::access(&app).as_ref() != Some(&account) {
                 continue;
             }
@@ -168,7 +137,7 @@ pub fn start(app: &AppHandle) {
                 }
                 Err(e) => {
                     eprintln!("daylet: syncing Daylet's own data failed: {e}");
-                    shared.lock().problem = Some(problem_of(e));
+                    shared.lock().problem = Some(e.into());
                     // part of it may have come through
                     true
                 }

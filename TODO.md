@@ -1,6 +1,6 @@
 # TODO
 
-<!-- Nächste Kennungen: T56, I10. -->
+<!-- Nächste Kennungen: T57, I10. -->
 
 ## Offene Punkte
 <!-- Fragestellungen, offene Entscheidungen, notwendige Abklärungen -->
@@ -26,12 +26,10 @@
     deshalb vorerst auch nur an. Einstellbar bräuchte er eine Einstellung im Kern, für alle Geräte.
 
 ## Aufgaben
-- [ ] T10 Android: Kopplung und Hintergrund-Abgleich (Stufe „Mit Desktop“)
-  - Warum: Termine kommen am Handy von DAVx⁵, Daylets eigene Listen schreibt die App aber selbst über
-    CalDAV (T7), weil Android die Zugangsdaten von DAVx⁵ nicht herausgibt.
-  - Fertig, wenn: Zugang per QR-Code vom Desktop oder Eingabe, Ablage im Keystore, Abgleich über
-    WorkManager, und eine Änderung am Handy erscheint am Desktop.
-  - [ ] Schalter „Geburtstage aus Kontakten“ auch am Handy (die Einstellung gibt es, nur der Desktop zeigt sie).
+- [ ] T56 Abgleich mit echtem Handy und Konto prüfen
+  - Warum: Geprüft sind Emulator, Desktop und Testserver, nicht aber die Kamera, DAVx⁵ und ein echter Anbieter.
+  - Fertig, wenn: das Handy den Code vom Bildschirm liest, die Kalender von DAVx⁵ als dieselben gelten wie am
+    Desktop und ein Haken in beide Richtungen ankommt.
 - [ ] T55 *Jetzt möglich* melden, wenn der Vorlauf beginnt
   - Warum: Für alles, was am Vorabend zu spät wäre. Zurückgestellt (2026-12-25), bis sich die Abendmeldung bewährt.
   - Fertig, wenn: sich die Meldung einschalten lässt; Vorgabe aus.

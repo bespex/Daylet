@@ -42,6 +42,12 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
     // The view comes from the core as the same JSON the desktop's webview reads.
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
+    // Reading the desktop's code, as in Tasqlet: CameraX for the picture, ZXing (open source) to decode.
+    val camera = "1.4.2"
+    implementation("androidx.camera:camera-camera2:$camera")
+    implementation("androidx.camera:camera-lifecycle:$camera")
+    implementation("androidx.camera:camera-view:$camera")
+    implementation("com.google.zxing:core:3.5.3")
     // UniFFI's Kotlin bindings call the library through JNA.
     implementation("net.java.dev.jna:jna:5.17.0@aar")
 }

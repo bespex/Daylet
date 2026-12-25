@@ -175,6 +175,7 @@ pub fn run() {
             account::connect,
             account::disconnect,
             account::read_again,
+            account::pairing_code,
             providers::providers,
             hotkey::toggle_key,
             hotkey::set_toggle_key,
