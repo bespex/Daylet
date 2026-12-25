@@ -19,6 +19,7 @@ mod platform;
 mod popover;
 mod providers;
 mod reminders;
+mod search;
 mod settings;
 mod spex;
 mod sync;
@@ -150,6 +151,7 @@ pub fn run() {
         .manage(providers::load())
         .manage(events::Undo::default())
         .manage(places::Places::default())
+        .manage(search::Search::default())
         .manage(reminders::Reminders::default())
         .invoke_handler(tauri::generate_handler![
             view::day,
@@ -197,6 +199,8 @@ pub fn run() {
             events::whole_series,
             events::open_place,
             places::place_offers,
+            search::search,
+            search::search_wide,
             settings::notify_settings,
             settings::set_notify_settings,
             settings::notify_here,

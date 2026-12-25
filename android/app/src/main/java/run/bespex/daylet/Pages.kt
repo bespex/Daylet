@@ -5,6 +5,12 @@ import run.bespex.daylet.kit.formWidth
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import java.util.Locale
+import java.time.LocalDate
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
@@ -378,35 +384,100 @@ fun <T> Choice(label: String, value: String, options: List<T>, name: (T) -> Stri
     }
 }
 
+/** The search (app-beschreibung.md §6): first what comes, then what was, then the own types. */
 @Composable
-fun SearchPage() {
+fun SearchPage(model: DayletModel) {
     val p = dl
-    var query by remember { mutableStateOf("") }
+    val today = model.day?.today ?: LocalDate.now().toString()
+    val found = model.found
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
-    Column(Modifier.formWidth().fillMaxSize().padding(horizontal = 16.dp)) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    // back from a hit, the words are marked: typing starts anew
+    var field by remember { mutableStateOf(TextFieldValue(model.query, TextRange(0, model.query.length))) }
+    LaunchedEffect(Unit) {
+        focus.requestFocus()
+        model.readForSearch()
+    }
+    Column(Modifier.formWidth().fillMaxSize().imePadding().padding(horizontal = 16.dp)) {
         BasicTextField(
-            query,
-            { query = it },
+            field,
+            {
+                if (it.text != field.text) model.search(it.text)
+                field = it
+            },
             singleLine = true,
             textStyle = TextStyle(fontSize = 16.sp, color = p.ink),
             cursorBrush = SolidColor(p.accent),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
             modifier = Modifier.fillMaxWidth().focusRequester(focus),
             decorationBox = { inner ->
-                Box(
+                Row(
                     Modifier
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(p.raised)
                         .border(1.dp, p.line, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 14.dp, vertical = 13.dp),
+                        .padding(start = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (query.isEmpty()) Text("Vorbereitungen, Termine oder Typen …", fontSize = 16.sp, color = p.ink3)
-                    inner()
+                    Box(Modifier.weight(1f)) {
+                        if (field.text.isEmpty()) Text("Termin, Ort, Vorbereitung oder Typ", fontSize = 16.sp, color = p.ink3)
+                        inner()
+                    }
+                    if (field.text.isNotEmpty()) Quiet("✕", "Leeren", {
+                        field = TextFieldValue("")
+                        model.search("")
+                        focus.requestFocus()
+                        keyboard?.show()
+                    })
                 }
             },
         )
-        Spacer(Modifier.height(16.dp))
-        Body("Die Suche kommt mit dem nächsten Schritt im Kern.", quiet = true)
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+            if (found != null) {
+                for ((title, hits) in listOf("Kommend" to found.coming, "Vergangen" to found.past)) {
+                    if (hits.isEmpty()) continue
+                    item { ZoneTitle(title) }
+                    items(hits) { h -> HitRow(h.title, listOf(Words.hitLine(h, today), Words.hitMore(h, today))) { model.openHit(h) } }
+                }
+                if (found.types.isNotEmpty()) {
+                    item { ZoneTitle("Typen") }
+                    items(found.types) { t -> HitRow(t.name, listOf(t.preparations.joinToString(", "))) { model.openType(t.id) } }
+                }
+                if (found.more) item { Remark("Es gibt noch mehr Treffer. Ein weiteres Wort hilft.") }
+                if (!model.searchReading && found.coming.isEmpty() && found.past.isEmpty() && found.types.isEmpty()) {
+                    item { Remark(Words.foundNothing(found)) }
+                }
+            }
+            val state = when {
+                model.searchReading && model.query.isNotEmpty() -> "Frühere und spätere Termine werden noch gelesen …"
+                model.searchIncomplete -> "Nicht alle Termine ließen sich lesen. Es können Treffer fehlen."
+                model.query.isEmpty() -> "Gesucht wird zwei Jahre zurück und ein Jahr voraus."
+                else -> null
+            }
+            if (state != null) item { Remark(state) }
+        }
+    }
+}
+
+@Composable
+private fun Remark(text: String) = Box(Modifier.padding(top = 16.dp)) { Body(text, quiet = true) }
+
+/** One line of the search with what there is to know about it. */
+@Composable
+private fun HitRow(title: String, lines: List<String>, onOpen: () -> Unit) {
+    val p = dl
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(role = Role.Button, onClick = onOpen)
+            .padding(vertical = 8.dp),
+    ) {
+        Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = p.ink)
+        for (line in lines) if (line.isNotEmpty()) Text(line, fontSize = 14.sp, lineHeight = 19.sp, color = p.ink2)
     }
 }
 
@@ -416,15 +487,24 @@ fun SearchPage() {
 fun TypesPage(model: DayletModel) {
     val p = dl
     val types = model.types ?: return
+    val list = rememberLazyListState()
+    val sought = model.soughtType
+    LaunchedEffect(sought) {
+        val at = types.own.indexOfFirst { it.id == sought }
+        // before it: the line and the title
+        if (at >= 0) list.scrollToItem(2 + at)
+    }
+    DisposableEffect(Unit) { onDispose { model.soughtType = null } }
     LazyColumn(
-        Modifier.formWidth().fillMaxSize().imePadding(),
+        state = list,
+        modifier = Modifier.formWidth().fillMaxSize().imePadding(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
     ) {
         item { HorizontalDivider(color = p.line) }
         item { ZoneTitle("Deine Typen", "${types.own.size}") }
         items(types.own, key = { it.id }) { t ->
             Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                Text(t.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = p.ink)
+                Text(t.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (t.id == sought) p.accentInk else p.ink)
                 Text("Erkennung: ${t.cues.joinToString(", ")}", fontSize = 13.sp, color = p.ink2)
                 Spacer(Modifier.height(6.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

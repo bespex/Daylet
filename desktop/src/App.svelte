@@ -3,7 +3,7 @@
   // sun band, then *Heute* and *Voraus*; a status bar at the foot. The logo opens the search; there it
   // turns into the way back. The menu holds three pages (§8): Verbindungen, Einstellungen, Typen &
   // Katalog. Esc closes the menu, goes back, and on the main view hides the popover.
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import {
     answerStart,
     getConnection,
@@ -20,7 +20,17 @@
     reach,
   } from "./lib/backend";
   import type { Connection, Day, PartOfDay } from "./lib/types";
-  import { PHASES, connectionShort, headDate, phaseAt, shift, shiftMonth, weekRange, weekdayLong } from "./lib/words";
+  import {
+    PHASES,
+    connectionShort,
+    headDate,
+    phaseAt,
+    shift,
+    shiftMonth,
+    weekRange,
+    weekday,
+    weekdayLong,
+  } from "./lib/words";
   import { Desk } from "./lib/desk.svelte";
   import Logo from "./lib/ui/Logo.svelte";
   import DeskLayer from "./lib/ui/DeskLayer.svelte";
@@ -33,6 +43,7 @@
   import WeekList from "./lib/ui/WeekList.svelte";
   import DayList from "./lib/ui/DayList.svelte";
   import ConnectionsView from "./lib/ui/ConnectionsView.svelte";
+  import SearchView from "./lib/ui/SearchView.svelte";
   import TypesView from "./lib/ui/TypesView.svelte";
   import SettingsView from "./lib/ui/SettingsView.svelte";
   import StartCard from "./lib/ui/StartCard.svelte";
@@ -71,6 +82,10 @@
   });
   let list = $state<DayList>();
   let query = $state("");
+  /** A hit of the search or a reminder: shown on its day as soon as the day has it. */
+  let seek: { date: string; uid: string } | null = null;
+  /** A type found by the search. */
+  let soughtType = $state<string | null>(null);
   let error = $state("");
   let nowMinutes = $state(minutesNow());
 
@@ -91,9 +106,37 @@
       [day, connection, startQuestion] = [d, c, q];
       shownMonth ||= firstOfMonth(d.date);
       error = "";
+      await tick();
+      point();
     } catch (e) {
       if (mine === loads) error = String(e);
     }
+  }
+
+  /** Brings the event in view that was looked for; a day far away gets its events only later. */
+  function point(): void {
+    if (!seek) return;
+    if (day?.date !== seek.date) {
+      seek = null;
+      return;
+    }
+    const row = document.querySelector<HTMLElement>(`[data-uid="${CSS.escape(seek.uid)}"]`);
+    if (!row) return;
+    seek = null;
+    row.scrollIntoView({ block: "center" });
+    row.classList.add("flash");
+    setTimeout(() => row.classList.remove("flash"), 1600);
+  }
+
+  /** The day of an event, with the event in view. */
+  function showEvent(date: string, uid: string | null): Promise<void> {
+    [view, zoom] = ["day", "w"];
+    menuOpen = false;
+    choosing = false;
+    selected = date;
+    shownMonth = firstOfMonth(date);
+    seek = uid ? { date, uid } : null;
+    return load();
   }
 
   function firstOfMonth(date: string): string {
@@ -187,6 +230,7 @@
   }
 
   function open(v: View): void {
+    soughtType = null;
     view = v;
     menuOpen = false;
     desk.toast = null;
@@ -210,6 +254,12 @@
     if (e.key === "z" && e.ctrlKey && !typing(e) && desk.toast?.undo) {
       e.preventDefault();
       desk.toast.undo();
+      return;
+    }
+    if (e.key === "f" && e.ctrlKey) {
+      e.preventDefault();
+      choosing = false;
+      open("search");
       return;
     }
     if (e.key === "Escape") {
@@ -263,18 +313,9 @@
     void onEventsChanged(() => void load());
     void onSynced(async () => (connection = await getConnection()));
     // a click on a reminder: its day, the event in view
-    void onOpenDay(async (date, uid) => {
+    void onOpenDay((date, uid) => {
       desk.sheet = desk.prep = null;
-      [view, zoom] = ["day", "w"];
-      menuOpen = false;
-      choosing = false;
-      selected = date;
-      await load();
-      if (!uid) return;
-      const row = document.querySelector<HTMLElement>(`[data-uid="${CSS.escape(uid)}"]`);
-      row?.scrollIntoView({ block: "center" });
-      row?.classList.add("flash");
-      setTimeout(() => row?.classList.remove("flash"), 1600);
+      void showEvent(date, uid);
     });
     void onHidden(() => (pinned = false));
     void onShown(() => {
@@ -282,6 +323,8 @@
       if (!(view === "connections" && connecting)) {
         selected = undefined;
         [view, zoom, shownMonth] = ["day", "w", ""];
+        query = "";
+        seek = null;
         menuOpen = false;
         choosing = false;
       }
@@ -320,7 +363,10 @@
               <strong>KW {day.weekNumber}</strong>
               {weekRange(day.week[0].date, day.week[6].date)}
             {:else}
-              <strong>{weekdayLong(day.date)}</strong>
+              <!-- with a year behind it, the long name has no room -->
+              <strong>
+                {day.date.slice(0, 4) === day.today.slice(0, 4) ? weekdayLong(day.date) : weekday(day.date)}
+              </strong>
               {headDate(day.date, day.today)}
             {/if}
             <svg class="arrow" viewBox="0 0 12 8" aria-hidden="true"><path d="M2 2l4 4 4-4" /></svg>
@@ -392,18 +438,18 @@
 
   {#if view === "search"}
     <main class="scroll">
-      <!-- svelte-ignore a11y_autofocus -->
-      <input
-        class="search"
-        type="search"
-        placeholder="Vorbereitungen, Termine oder Typen suchen …"
-        bind:value={query}
-        autofocus
+      <SearchView
+        bind:query
+        today={day?.today ?? ""}
+        onevent={(h) => void showEvent(h.show, h.uid)}
+        ontype={(id) => {
+          open("types");
+          soughtType = id;
+        }}
       />
-      <p class="empty">Die Suche kommt mit dem nächsten Schritt im Kern.</p>
     </main>
   {:else if view === "types"}
-    <main class="scroll"><TypesView /></main>
+    <main class="scroll"><TypesView sought={soughtType} /></main>
   {:else if view === "connections"}
     <main class="scroll">
       {#if startQuestion}<StartCard onanswer={onstart} />{/if}
@@ -489,11 +535,13 @@
     <span class="hint">
       {view === "day"
         ? zoom === "w"
-          ? "←/→ Tag · ↑/↓ Termin · Leertaste Chip · W Woche · P Planer · N neu"
+          ? "←/→ Tag · ↑/↓ Termin · Leertaste Chip · Strg+F Suche · P Planer · N neu"
           : `←/→ ${zoom === "t" ? "Tageszeit" : "Monat"} · Bild ↑/↓ Woche · Esc zurück`
         : view === "week"
           ? "←/→ Woche · W oder Esc zurück zum Tag"
-          : "Esc zurück"}
+          : view === "search"
+            ? "↑/↓ Treffer · Enter öffnen · Esc zurück"
+            : "Esc zurück"}
     </span>
   </footer>
 </div>
@@ -676,16 +724,6 @@
     --sx-accent-soft: var(--dl-ph-accent-soft);
     background: var(--sx-bg);
     color: var(--sx-ink);
-  }
-  .search {
-    width: 100%;
-    box-sizing: border-box;
-    padding: 8px 10px;
-    border: 1px solid var(--sx-line);
-    border-radius: var(--sx-radius-m);
-    background: var(--sx-field);
-    color: var(--sx-ink);
-    font: inherit;
   }
   .empty {
     margin: 4px 0;

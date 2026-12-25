@@ -274,7 +274,7 @@ private fun Frame(model: DayletModel) {
                 Page.Connections -> ConnectionsPage(model)
                 Page.Notify -> NotifyPage(model)
                 Page.Display -> DisplayPage()
-                Page.Search -> SearchPage()
+                Page.Search -> SearchPage(model)
                 Page.Day, Page.Week -> if (day != null) DayPage(model, day, nowMinutes)
             }
             NoticeSpot(model, Modifier.align(Alignment.BottomCenter))

@@ -62,7 +62,7 @@ Daylet/
 | **Chip** | Welcher Termin einen Chip trägt, was er fragt (mit Begründung) und was er anbietet; die Antwort wird gemerkt |
 | **Ereignisquellen** | Eine Schnittstelle `EventSource`; dahinter CalDAV/CardDAV (Desktop) oder die Kalender und Kontakte des Handys, abgeglichen von DAVx⁵ (Android, siehe 3.2) |
 | **Speicher und Abgleich** | SQLite als Zwischenspeicher, Warteschlange für Änderungen (offline), Abgleich mit der Daylet-Sammlung (siehe 3.3), Zusammenführen bei gleichzeitigen Änderungen |
-| **Suche** | Über Vorbereitungen, Ereignisse und Typen |
+| **Suche** | Über Vorbereitungen, Ereignisse und Typen, mit kleinen Tippfehlern; Serien nur einmal (`search`) |
 | **Katalog** | Typ-Katalog aus `bespex/Data` laden, prüfen, zwischenspeichern, mitgelieferte Kopie |
 
 Der Kern kennt keine Oberfläche. Er wird mit Tests geprüft, die bei Tasqlet bewährt sind: Folgen
@@ -277,7 +277,7 @@ Wie in der Vision entschieden, zuerst Bedienung, dann Technik. Für die Technik:
    Kontakts, Adresse der Sammlung am Kalender; erledigt 2026-12-16). Ergebnis als Entscheidung festhalten.
 2. **Kern ohne Netz:** Modell, Schatten, Sonne, Typen, Vorschläge in `daylet-core`, mit Tests
    und Beispieldaten aus dem Clickdummy. *Stand 2026-12-17:* Vorlauf, Vorkommen, Tagesansicht,
-   Sonne, Typen und Vorschläge fertig; Suche offen.
+   Sonne, Typen und Vorschläge fertig, Suche ebenso.
 3. **Desktop mit Mock:** Oberfläche nach dem Clickdummy in der Browser-Vorschau, Daten aus dem Kern.
    *Stand 2026-12-17:* erster Rahmen (Tray, Popover, Logo, Tag mit *Heute* und *Voraus*, Beispieldaten
    im Speicher, Vorschläge, Typen, Menü), siehe `desktop/CLAUDE.md`. Vorgezogen: die **Android-Oberfläche**

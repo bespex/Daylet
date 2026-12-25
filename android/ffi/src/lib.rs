@@ -345,6 +345,22 @@ impl Daylet {
         Ok(self.data.preparation(&id, |p| p.intended = intended)?)
     }
 
+    /// What the search finds, as JSON (`daylet_view::search::FoundDto`); `null` for less than two letters.
+    pub fn search(&self, query: String) -> Result<String> {
+        json(&self.data.search(&query, now()))
+    }
+
+    /// The first and last day the search goes over, to read the phone's events of them.
+    pub fn search_range(&self) -> Vec<String> {
+        let (from, to) = daylet_view::search::range(now().date());
+        vec![from.to_string(), to.to_string()]
+    }
+
+    /// The phone's events of these days (JSON of `SourceData`); `None` lets them go.
+    pub fn set_wide(&self, phone: Option<String>) -> Result<()> {
+        Ok(self.data.set_wide_phone(phone.as_deref())?)
+    }
+
     /// The chip of an event as JSON, for its sheet; `null` if it has none.
     pub fn event_chip(&self, uid: String, date: String) -> Result<String> {
         json(&self.data.chip(&key(uid, &date)?, now()))

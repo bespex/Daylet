@@ -42,6 +42,7 @@ pub mod preps;
 pub mod problem;
 pub mod rounds;
 pub mod saved;
+pub mod search;
 pub mod server;
 pub mod source;
 pub mod sync;
@@ -85,6 +86,8 @@ struct State {
     occurrences: Vec<Occurrence>,
     /// What the source handed over last; kept to choose calendars anew.
     source: SourceData,
+    /// The events of the years around, for the search only ([`Data::set_wide`]).
+    wide: Option<search::Wide>,
     settings: Settings,
     preparations: Vec<Preparation>,
     /// What was removed last, for *Rückgängig*.
@@ -397,6 +400,7 @@ impl Data {
                 events: Events::Example,
                 occurrences,
                 source: SourceData::default(),
+                wide: None,
                 settings: Settings::default(),
                 preparations,
                 removed: Vec::new(),
@@ -567,6 +571,7 @@ impl Data {
             st.settings = settings;
         }
         st.source = source;
+        st.wide = None;
         st.read = false; // only the calendars, their events follow
         st.unfold();
         Ok(())
@@ -577,6 +582,7 @@ impl Data {
         let mut st = self.state();
         st.events = Events::Example;
         st.source = SourceData::default();
+        st.wide = None;
         st.occurrences = std::mem::take(&mut Self::example(today).state().occurrences);
     }
 

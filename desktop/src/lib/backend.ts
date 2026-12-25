@@ -18,6 +18,7 @@ import type {
   Lead,
   Preparation,
   EventTime,
+  Found,
   NotifySettings,
   Offer,
   Outlook,
@@ -82,6 +83,16 @@ export function getChip(uid: string, date: string): Promise<Chip | null> {
 /** Answer the chip of an event, all at once. */
 export function answerChip(uid: string, date: string, answer: ChipAnswer): Promise<void> {
   return inTauri ? call("answer_chip", { uid, date, answer }) : Promise.resolve(mock.answerChip(uid, answer));
+}
+
+/** Events, preparations and types that fit; null for less than two letters. */
+export function search(query: string): Promise<Found | null> {
+  return inTauri ? call<Found | null>("search", { query }) : Promise.resolve(mock.search(query));
+}
+
+/** Read the years around for the search; false if a calendar did not answer. */
+export function readForSearch(): Promise<boolean> {
+  return inTauri ? call<boolean>("search_wide") : Promise.resolve(true);
 }
 
 /** Take the last answer to a chip back. */

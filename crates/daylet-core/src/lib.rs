@@ -5,7 +5,7 @@
 //! rule for the day on which a preparation is due ([`schedule`]) and the main view of a day
 //! ([`day`]), its sunshine ([`sun`]), types ([`types`]) and the chip an event gets ([`chip`]), the day in the week list
 //! ([`sheet`]), the outlook and the parts of the day ([`outlook`]), free time to plan with ([`openings`]), what the event sources deliver ([`sources`]) the reminders ([`notify`])
-//! and editing an event's time ([`edit`]). Search follows.
+//! editing an event's time ([`edit`]) and the search ([`search`]).
 
 pub mod absence;
 pub mod chip;
@@ -19,6 +19,7 @@ pub mod people;
 pub mod place;
 pub mod round;
 pub mod schedule;
+pub mod search;
 pub mod sheet;
 pub mod sources;
 pub mod sun;

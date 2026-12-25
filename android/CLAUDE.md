@@ -52,7 +52,10 @@ nach einer Änderung (`ChangeListener`) und durch `SyncJob` (JobScheduler). Zum 
 `adb reverse tcp:PORT tcp:PORT`, Adresse `http://127.0.0.1:PORT/`; `adb shell cmd jobscheduler run -f run.bespex.daylet 3`
 löst den wartenden Abgleich aus.
 
-Es fehlen: Suche, i18n.
+Suche (`SearchPage` in `Pages.kt`): rechnet `daylet_core::search`; beim Öffnen liest `Model.readForSearch` die Termine von
+`core.searchRange()` (zwei Jahre zurück, eines voraus) und gibt sie mit `setWide` an den Kern.
+
+Es fehlt: i18n.
 
 Zum Prüfen ohne Handy: einen Emulator mit `ANDROID_AVD_HOME=../.scratch/avd` anlegen und Kalender, Termine
 und Kontakte mit `adb shell content insert` einfügen (Kalender über die Sync-Adapter-URI mit

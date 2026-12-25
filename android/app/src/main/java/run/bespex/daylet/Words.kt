@@ -451,6 +451,21 @@ object Words {
     fun chipWhen(c: Chip, today: String): String =
         c.span?.let { spanDays(it, today) } ?: (dayAndMonth(c.date, today) + (c.slot?.let { ", ${it.start}" } ?: ""))
 
+    /** When and where a hit of the search is. */
+    fun hitLine(h: Hit, today: String): String {
+        val days = if (h.until != null) "${dayAndMonth(h.date, today)} – ${dayAndMonth(h.until, today)}"
+        else dayAndMonth(h.date, today) + (h.slot?.let { ", ${it.start}" } ?: "")
+        return if (h.place.isBlank()) days else "$days · ${h.place}"
+    }
+
+    /** What else a hit has to say: the preparation that was found, when a series was on last. */
+    fun hitMore(h: Hit, today: String): String =
+        listOfNotNull(h.preparation?.let { "Vorher: $it" }, h.last?.let { "zuletzt ${dayAndMonth(it, today)}" }).joinToString(" · ")
+
+    /** Nothing fits, and where it was looked for. */
+    fun foundNothing(f: SearchFound): String =
+        "Nichts gefunden" + (if (f.from != null && f.to != null) " von ${month(f.from)} bis ${month(f.to)}" else "") + "."
+
     /** How much else is on in the time of an entry. */
     fun during(n: Int): String = when (n) {
         0 -> "Sonst nichts in dieser Zeit"

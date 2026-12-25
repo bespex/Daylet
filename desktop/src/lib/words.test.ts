@@ -6,6 +6,9 @@ import {
   before,
   beforeDay,
   fit,
+  foundNothing,
+  hitLine,
+  hitMore,
   length,
   repeats,
   rule,
@@ -31,7 +34,7 @@ import {
   phaseAt,
   PHASES,
 } from "./words";
-import type { Chip } from "./types";
+import type { Chip, Found, Hit } from "./types";
 
 describe("words", () => {
   it("names dates in the head and the month", () => {
@@ -173,6 +176,30 @@ describe("words", () => {
   it("turns Android's colours into CSS", () => {
     expect(argb(-12627531)).toBe("#3f51b5");
     expect(argb(null)).toBeNull();
+  });
+});
+
+describe("the search", () => {
+  const h = { date: "2026-12-29", until: null, slot: { start: "09:00", end: "10:00" }, place: "" } as Hit;
+
+  it("says when and where a hit is", () => {
+    expect(hitLine(h, "2026-12-25")).toBe("Di 29. Dez, 09:00");
+    expect(hitLine({ ...h, slot: null, place: "Hamburg", until: "2026-12-30" }, "2026-12-25")).toBe(
+      "Di 29. Dez – Mi 30. Dez · Hamburg",
+    );
+  });
+
+  it("names the preparation and the last time", () => {
+    expect(hitMore({ ...h, preparation: null, last: null }, "2026-12-25")).toBe("");
+    expect(hitMore({ ...h, preparation: "Koffer packen", last: "2026-12-18" }, "2026-12-25")).toBe(
+      "Vorher: Koffer packen · zuletzt Fr 18. Dez",
+    );
+  });
+
+  it("says where nothing was found", () => {
+    const f = { from: "2024-12-25", to: "2027-12-25" } as Found;
+    expect(foundNothing(f)).toBe("Nichts gefunden von Dezember 2024 bis Dezember 2027.");
+    expect(foundNothing({ ...f, from: null })).toBe("Nichts gefunden.");
   });
 });
 

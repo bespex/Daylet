@@ -2,10 +2,16 @@
   // Typen & Katalog (app-beschreibung.md §5, §8): own types with their cues and preparations as
   // small marks, each with its lead (a click moves it on) and × to remove; a field to add one. Below
   // the catalog with Übernehmen.
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { editType, getTypes } from "../backend";
   import type { TypeEdit, Types } from "../types";
   import { leadLabel } from "../words";
+
+  interface Props {
+    /** A type the search found: brought in view. */
+    sought?: string | null;
+  }
+  let { sought = null }: Props = $props();
 
   let types = $state<Types | null>(null);
   let drafts = $state<Record<string, string>>({});
@@ -27,14 +33,18 @@
     await edit({ kind: "add", id, title });
   }
 
-  onMount(() => void load());
+  onMount(async () => {
+    await load();
+    await tick();
+    if (sought) document.querySelector(".type.sought")?.scrollIntoView({ block: "center" });
+  });
 </script>
 
 {#if types}
   <section>
     <h2 class="zone"><span>Deine Typen</span><span class="meta">{types.own.length}</span></h2>
     {#each types.own as t (t.id)}
-      <div class="type">
+      <div class="type" class:sought={t.id === sought}>
         <div class="name">{t.name}</div>
         <div class="cues">Erkennung: {t.cues.join(", ")}</div>
         <div class="marks">
@@ -93,6 +103,9 @@
 {/if}
 
 <style>
+  .type.sought .name {
+    color: var(--sx-accent-ink);
+  }
   section {
     display: flex;
     flex-direction: column;

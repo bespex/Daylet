@@ -10,7 +10,9 @@ import type {
   Connection,
   Day,
   EventTime,
+  Found,
   Hint,
+  Hit,
   Lead,
   Phrase,
   Problem,
@@ -270,6 +272,26 @@ export function chipLabel(c: Chip): string {
 export function chipWhen(c: Chip, today: string): string {
   if (c.span) return spanDays(c.span, today);
   return dayAndMonth(c.date, today) + (c.slot ? `, ${c.slot.start}` : "");
+}
+
+/** When and where a hit of the search is. */
+export function hitLine(h: Hit, today: string): string {
+  const days = h.until
+    ? spanDays({ date: h.date, until: h.until }, today)
+    : dayAndMonth(h.date, today) + (h.slot ? `, ${h.slot.start}` : "");
+  return h.place ? `${days} · ${h.place}` : days;
+}
+
+/** What else a hit has to say: the preparation that was found, when a series was on last. */
+export function hitMore(h: Hit, today: string): string {
+  const last = h.last && `zuletzt ${dayAndMonth(h.last, today)}`;
+  return [h.preparation && `Vorher: ${h.preparation}`, last].filter(Boolean).join(" · ");
+}
+
+/** Nothing fits, and where it was looked for. */
+export function foundNothing(f: Found): string {
+  const range = f.from && f.to ? ` von ${month(f.from)} bis ${month(f.to)}` : "";
+  return `Nichts gefunden${range}.`;
 }
 
 /** How much else is on in the time of an entry. */

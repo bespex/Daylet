@@ -14,6 +14,7 @@ import run.bespex.daylet.core.suggestNames
 import run.bespex.daylet.core.suggestPlaces
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -236,6 +237,41 @@ data class Chip(
     val during: List<During> = emptyList(),
     val place: String = "",
 )
+
+/** What the search found (`FoundDto`). */
+@Serializable
+data class SearchFound(
+    /** Going on or still to come, the next one first. */
+    val coming: List<Hit> = emptyList(),
+    /** Over, the last one first. */
+    val past: List<Hit> = emptyList(),
+    val types: List<TypeHit> = emptyList(),
+    /** Not all hits are listed. */
+    val more: Boolean = false,
+    /** The days that were searched. */
+    val from: String? = null,
+    val to: String? = null,
+)
+
+@Serializable
+data class Hit(
+    val uid: String,
+    val date: String,
+    /** The day to open: today for one that is going on. */
+    val show: String,
+    val title: String,
+    val slot: Slot? = null,
+    /** The last day, if it runs over several. */
+    val until: String? = null,
+    val place: String = "",
+    /** The preparation that was found. */
+    val preparation: String? = null,
+    /** A series: when it was on last. */
+    val last: String? = null,
+)
+
+@Serializable
+data class TypeHit(val id: String, val name: String, val preparations: List<String> = emptyList())
 
 @Serializable
 data class Day(
@@ -812,6 +848,64 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
         val known = places ?: return null
         if (title.isBlank()) return null
         return quietly { json.decodeFromString<PlaceOffers>(suggestPlaces(title, known)) }?.takeIf { it.offers.isNotEmpty() }
+    }
+
+    /** What is typed in the search; it stays for the way back from a hit. */
+    var query by mutableStateOf("")
+        private set
+    var found by mutableStateOf<SearchFound?>(null)
+        private set
+
+    /** The years around are being read for the search; or not all of them could be. */
+    var searchReading by mutableStateOf(false)
+        private set
+    var searchIncomplete by mutableStateOf(false)
+        private set
+    private var looking: Job? = null
+
+    fun search(typed: String) {
+        query = typed
+        looking?.cancel()
+        looking = viewModelScope.launch {
+            val answer = withContext(Dispatchers.Default) { quietly { json.decodeFromString<SearchFound?>(core.search(typed)) } }
+            found = answer
+        }
+    }
+
+    /** The search opens: what the day knows is found at once, the years around once they are read. */
+    suspend fun readForSearch() {
+        search(query)
+        if (!usesPhone || access != true) return
+        searchReading = true
+        try {
+            withContext(Dispatchers.IO) {
+                val (from, to) = core.searchRange().map(LocalDate::parse)
+                core.setWide(readPhone(daylet, from, to, daylet.hidden))
+            }
+            searchIncomplete = false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("DayletSearch", e)
+            searchIncomplete = true
+        } finally {
+            searchReading = false
+        }
+        search(query)
+    }
+
+    fun openHit(h: Hit) {
+        zoom = Zoom.Week
+        open(h.show, h.uid)
+    }
+
+    /** A type the search found, brought in view on its page. */
+    var soughtType by mutableStateOf<String?>(null)
+
+    fun openType(id: String) {
+        loadTypes()
+        soughtType = id
+        page = Page.Types
     }
 
     /** The names in the address book, read anew for every sheet that takes one. */

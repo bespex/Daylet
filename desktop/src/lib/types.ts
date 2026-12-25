@@ -193,6 +193,37 @@ export interface Chip {
 }
 
 /** The answer to an open chip, all at once; `chosen` are indices into its preparations. */
+/** What the search found (`FoundDto`). */
+export interface Found {
+  /** Going on or still to come, the next one first. */
+  coming: Hit[];
+  /** Over, the last one first. */
+  past: Hit[];
+  types: { id: string; name: string; preparations: string[] }[];
+  /** Not all hits are listed. */
+  more: boolean;
+  /** The days that were searched; null for the example. */
+  from: string | null;
+  to: string | null;
+}
+
+export interface Hit {
+  uid: string;
+  date: string;
+  /** The day to open: today for one that is going on. */
+  show: string;
+  title: string;
+  calendar: string | null;
+  slot: Slot | null;
+  /** The last day, if it runs over several. */
+  until: string | null;
+  place: string;
+  /** The preparation that was found. */
+  preparation: string | null;
+  /** A series: when it was on last. */
+  last: string | null;
+}
+
 export interface ChipAnswer {
   fits: boolean;
   free: boolean;

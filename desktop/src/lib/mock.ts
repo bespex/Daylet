@@ -22,6 +22,8 @@ import type {
   Preparation,
   EventTime,
   EventType,
+  Found,
+  Hit,
   NotifySettings,
   Offer,
   Outlook,
@@ -190,6 +192,35 @@ export function chip(uid: string): Chip | null {
       place: "Praxis Dr. Berg, Marktplatz 1",
     };
   return null;
+}
+
+/** A small search in what the example has; the real one is `daylet_core::search`. */
+export function search(typed: string): Found | null {
+  const query = typed.trim().toLowerCase();
+  if (query.length < 2) return null;
+  const hit = (date: string, title: string, start: string | null, more: Partial<Hit> = {}): Hit => ({
+    ...{ uid: title, date, show: date, title, calendar: "home", until: null, place: "", preparation: null, last: null },
+    slot: start ? { start, end: start } : null,
+    ...more,
+  });
+  const all = [
+    hit(TODAY, "Zahnarzt", "14:30", { uid: "dentist", place: "Praxis Dr. Berg, Marktplatz 1" }),
+    hit("2026-12-18", "Kurzreise nach Hamburg", "08:30", { uid: "trip", preparation: "Koffer packen" }),
+    hit(lea.date, "Leas Geburtstag", lea.slot.start, { uid: "lea", last: "2025-12-19" }),
+    hit(holiday.date, holiday.title, null, { uid: holiday.uid, until: holiday.until }),
+    hit("2026-05-12", "Zahnarzt", "09:00", { place: "Praxis Dr. Berg, Marktplatz 1" }),
+    hit("2025-10-02", "Zahnarzt Kontrolle", "11:00"),
+  ].filter((h) => `${h.title} ${h.place} ${h.preparation ?? ""}`.toLowerCase().includes(query));
+  return {
+    coming: all.filter((h) => h.date >= TODAY),
+    past: all.filter((h) => h.date < TODAY),
+    types: types()
+      .own.map((t) => ({ id: t.id, name: t.name, preparations: t.preparations.map((p) => p.title) }))
+      .filter((t) => [t.name, ...t.preparations].join(" ").toLowerCase().includes(query)),
+    more: false,
+    from: "2024-12-16",
+    to: "2027-12-16",
+  };
 }
 
 let dentistFits = true;

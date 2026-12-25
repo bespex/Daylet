@@ -209,8 +209,18 @@ darauf schaltet ihn weiter.
 
 ## 6. Suche
 
-Klick auf das Wortzeichen öffnet die Suche über Vorbereitungen, Ereignisse und Typen. Ein Treffer
-führt zum Tag des Ereignisses. Esc oder der Zurück-Pfeil führt zur Hauptansicht.
+Klick oder Tipp auf das Wortzeichen öffnet die Suche, am Desktop auch Strg+F. Gebaut (2026-12-25) auf beiden Geräten.
+
+- **Gesucht wird** beim Tippen, ab zwei Buchstaben, in Titel und Ort der Termine, in ihren Vorbereitungen und in den
+  eigenen Typen. Jedes Wort muss vorkommen. Umlaute und Großschreibung zählen nicht; ein kleiner Tippfehler zählt nur,
+  wenn sonst nichts passt.
+- **Ergebnis:** erst *Kommend*, dann *Vergangen*, jeweils das Nächstliegende zuerst, zuletzt *Typen*. Eine Serie steht
+  einmal da: mit dem nächsten Termin und „zuletzt …“, oder mit dem letzten, wenn sie vorbei ist.
+- **Ein Treffer** führt zum Tag und hebt den Termin hervor, ein Typ zu seiner Stelle unter *Typen & Katalog*.
+- **Zeitraum:** zwei Jahre zurück, ein Jahr voraus. Was der Tag schon kennt, ist sofort da; der Rest wird beim Öffnen
+  gelesen, bleibt auf dem Gerät und nur im Speicher. Lässt sich nicht alles lesen, sagt die Suche es.
+- Vorbereitungen vergangener Termine werden aufgeräumt und sind deshalb nicht zu finden.
+- Filter und gespeicherte Suchen gibt es mit Absicht nicht. Esc oder der Zurück-Pfeil führt zur Hauptansicht.
 
 ## 7. Plattformen
 
