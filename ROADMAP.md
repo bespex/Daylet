@@ -4,7 +4,7 @@ Ziel: Daylet merkt sich seine Daten dauerhaft, liest am Handy die echten Kalende
 eigenen Daten über CalDAV zwischen Desktop und Handy ab, auch nach Offline-Zeiten. Es erinnert an Termine, und der
 Desktop kann, was das Handy kann.
 
-Stand: 2026-12-24
+Stand: 2026-12-25
 
 ## E1: Offline speichern
 
@@ -227,3 +227,33 @@ Gebaut am 2026-12-25 (app-beschreibung.md §3).
 - [x] T58 Neue Funktionen am Chip: Anrufen, Schreiben, Folgetermin
 
 Prüfung: Auf beiden Geräten durchgespielt, Tests im Kern für Treffer und Funktionen.
+
+## E23: Jeden Termin von überall öffnen
+
+Status: offen
+
+Ziel: In jeder Ansicht öffnet ein Tipp oder Klick auf einen Termin sein Blatt zum Ansehen, Bearbeiten und Löschen.
+
+- [ ] T59 Android: Termine in Wochenliste und Monat direkt öffnen
+- [ ] T60 Desktop: Termine in den Planer-Wochen und im Hover-Kärtchen direkt öffnen
+
+Prüfung: Alle Ansichten auf beiden Geräten durchgespielt, mit Serie, mehrtägigem Termin und Geburtstag.
+
+## E24: Die Kalender-App ablösen
+
+Status: offen
+
+Ziel: Was der Durchsicht gegen die Vision (2026-12-24) nach noch fehlt, damit Daylet andere Kalender-Apps ersetzt (T14).
+
+Voraussetzung: E4 abgenommen (T56)
+
+- [ ] T61 Android 0.1.0 veröffentlichen
+- [ ] T62 Desktop: mehrere Konten
+- [ ] T35 Desktop: Einladungen sicher erkennen
+- [ ] T63 Einladungen beantworten: zusagen, vielleicht, absagen
+- [ ] T64 Serien: „dieser und alle folgenden“ ändern und löschen
+- [ ] T65 Eigene Typen löschen, umbenennen und ihre Stichworte ändern
+- [ ] T66 Desktop: freie Zeiten nach Dauer suchen und *Andere fragen*
+- [ ] T34 Prüfen, ob andere Kalender-Apps die Termine des Desktops zur richtigen Zeit zeigen
+
+Prüfung: Vier Wochen ohne andere Kalender-App, ohne ausgefallene Erinnerung und ohne verlorene Vorbereitung.

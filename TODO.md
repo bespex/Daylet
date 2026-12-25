@@ -1,12 +1,14 @@
 # TODO
 
-<!-- Nächste Kennungen: T59, I10. -->
+<!-- Nächste Kennungen: T67, I10. -->
 
 ## Offene Punkte
 <!-- Fragestellungen, offene Entscheidungen, notwendige Abklärungen -->
 - [ ] T14 Was fehlt Daylet, um die Kalender-App zu ersetzen?
-  - Warum: Das ist seit 2026-12-18 das Ziel. Termine anlegen, ändern und löschen geht am Handy. Zu klären:
-    zu- und absagen, „dieser und alle folgenden“.
+  - Warum: Das ist seit 2026-12-18 das Ziel. Termine anlegen, ändern und löschen geht auf beiden Geräten. Was aus
+    der Durchsicht vom 2026-12-24 noch fehlt, steht in T59 bis T66, T34, T35 und T56 (ROADMAP.md E23, E24).
+  - Fertig, wenn: vier Wochen ohne andere Kalender-App vergehen, ohne ausgefallene Erinnerung und ohne verlorene
+    Vorbereitung.
   - Siehe: I2, benutzerfuehrung.md, termine-bearbeiten.md, app-beschreibung.md §1, umsetzung.md#33-daylets-eigene-daten-im-kalender
 
 - [ ] T34 Zeigen andere Kalender-Apps die Termine des Desktops zur richtigen Zeit?
@@ -30,6 +32,48 @@
   - Warum: Geprüft sind Emulator, Desktop und Testserver, nicht aber die Kamera, DAVx⁵ und ein echter Anbieter.
   - Fertig, wenn: das Handy den Code vom Bildschirm liest, die Kalender von DAVx⁵ als dieselben gelten wie am
     Desktop und ein Haken in beide Richtungen ankommt.
+- [ ] T59 Android: Termine in Wochenliste und Monat direkt öffnen
+  - Warum: Dort ist nur der ganze Tag antippbar. Aus der Wochenliste führt der Weg über den Tag, im Monat erst ein
+    Doppeltipp auf den Tag und dann ein Tipp auf den Termin. Am Desktop öffnet ein Klick in beiden Listen den Termin.
+  - Fertig, wenn: ein Tipp auf den Termin sein Blatt öffnet (ansehen, verschieben, bearbeiten, löschen), auch bei
+    Serien, mehrtägigen Terminen und Geburtstagen, und ein Tipp daneben weiter den Tag wählt.
+  - Hinweis: `SheetEntry.Event` in `Model.kt` kennt Kalender, Tag und eigene Uhrzeit des Termins noch nicht, am Desktop
+    nutzt `WeekList.svelte` dafür `calendar`, `date` und `own`. Zeilen mit `SheetEvent` (`App.kt`) und `MonthSheetEvent`
+    (`ZoomViews.kt`); Trefferfläche mindestens 40 dp.
+- [ ] T60 Desktop: Termine in den Planer-Wochen und im Hover-Kärtchen direkt öffnen
+  - Warum: In der Ansicht *W* des Planers und im Kärtchen sind Termine nur Text. Erst der Klick auf den Tag zeigt sie
+    rechts, dort lassen sie sich öffnen. „+ 3 weitere“ führt auch nur dorthin.
+  - Fertig, wenn: Klick und rechte Maustaste auf einen Termin dasselbe tun wie in der Zeitachse.
+  - Siehe: `PlannerWeeks.svelte`, `DayCard.svelte`, `TimeAxis.svelte`
+- [ ] T61 Android 0.1.0 veröffentlichen
+  - Warum: Bisher gibt es die App nur als Testversion. Signatur, Ablauf und Text sind fertig.
+  - Fertig, wenn: T56 bestanden ist und die APK bei GitHub liegt. Vorher `release-notes/android-0.1.0.md` um Chip, Suche
+    und Folgetermin ergänzen.
+  - Hinweis: Die Testversion hat eine andere Signatur und muss vorher deinstalliert werden; erst abgleichen.
+  - Siehe: android/CLAUDE.md
+- [ ] T62 Desktop: mehrere Konten
+  - Warum: Ein zweites Konto ersetzt das erste; privat und Arbeit bei zwei Anbietern geht nicht.
+  - Vorschlag (noch nicht freigegeben): unter *Verbindungen* weitere Konten hinzufügen, Kalender und Kontakte erscheinen
+    gemeinsam. Eines trägt Daylets eigene Daten, das jetzige bleibt dafür voreingestellt.
+  - Fertig, wenn: beide Konten lesen und schreiben, ein gestörtes Konto das andere nicht aufhält, das Entfernen eines Kontos
+    die anderen unberührt lässt und das Handy weiter mit dem richtigen Konto gekoppelt ist.
+- [ ] T63 Einladungen beantworten: zusagen, vielleicht, absagen
+  - Warum: Dafür braucht man heute eine andere Kalender-App. Eine fremde Einladung lässt sich in Daylet auch nicht löschen,
+    nur ihre Erinnerung ändern.
+  - Voraussetzung: T35 (Einladungen sicher erkennen). Hängt mit T53 und I5 zusammen.
+  - Fertig, wenn: die Antwort auf beiden Geräten im Blatt steht, beim Einladenden ankommt und eine abgesagte Einladung
+    aus dem Tag verschwindet.
+- [ ] T64 Serien: „dieser und alle folgenden“ ändern und löschen
+  - Warum: „Der Kurs ist jetzt mittwochs“ geht nicht; es gibt nur diesen einen oder die ganze Serie.
+  - Fertig, wenn: es auf beiden Geräten geht, frühere Termine bleiben und Vorbereitungen mitkommen.
+  - Siehe: termine-bearbeiten.md
+- [ ] T65 Eigene Typen löschen, umbenennen und ihre Stichworte ändern
+  - Warum: Ein falsch gemerkter Typ schlägt sonst dauerhaft vor.
+  - Fertig, wenn: es auf beiden Geräten geht, mit *Rückgängig*.
+- [ ] T66 Desktop: freie Zeiten nach Dauer suchen und *Andere fragen*
+  - Warum: Beides gibt es nur am Handy, die Geräte sollen dasselbe können.
+  - Fertig, wenn: der Planer beides anbietet. Zu klären: ob Runden abgeglichen werden, heute bleiben sie auf dem Gerät.
+  - Siehe: benutzerfuehrung.md#frei-am-handy
 - [ ] T55 *Jetzt möglich* melden, wenn der Vorlauf beginnt
   - Warum: Für alles, was am Vorabend zu spät wäre. Zurückgestellt (2026-12-25), bis sich die Abendmeldung bewährt.
   - Fertig, wenn: sich die Meldung einschalten lässt; Vorgabe aus.
