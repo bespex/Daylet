@@ -1,0 +1,11 @@
+Daylet liest deine Termine und Geburtstage aus den Kalendern und Kontakten deines Smartphones (z. B. über DAVx5) und zeigt, was ein anstehender Termin noch braucht. Offene Vorbereitungen werfen Schatten – hakst du sie ab, wird der Tag klarer. Die freie Zeit dazwischen ist Sonne.
+
+Funktionen:
+- Dein Tag auf einen Blick: Termine, Geburtstage, offene Vorbereitungen und freie Zeit.
+- Termine direkt am Handy anlegen, verschieben und bearbeiten.
+- Freie Zeiträume finden und anderen vorschlagen.
+- Erinnerungen vor Terminen und ein ruhiger Rückblick am Abend für noch Offenes.
+- Synchronisiert Vorbereitungen und Daylet-Infos über dein CalDAV-Konto mit Daylet Desktop.
+- Lokal und Open Source: keine eigene Cloud, kein Tracking, keine Werbung.
+
+Teil von be spex – kleine, fokussierte Apps für deine Arbeitsweise.

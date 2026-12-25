@@ -1,0 +1,5 @@
+First preview release of Daylet for Android:
+- Daily overview with calendars, birthdays, preparations and free time
+- Create, move and edit events; find and offer free slots
+- Event reminders and evening check-in
+- Sync with Daylet Desktop via CalDAV

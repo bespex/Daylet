@@ -1,0 +1,11 @@
+Daylet reads your events and birthdays from your phone's calendars and contacts (for example via DAVx5) and shows what each coming event still needs. Open preparations are the event's shadow; tick them off and it shrinks. The time left free is sunshine.
+
+Features:
+- Your day at a glance: events, birthdays, open preparations and free time.
+- Create, move and edit events directly on your phone.
+- Find free time slots and offer them to others.
+- Reminders before events and an evening summary for what is still open.
+- Syncs preparations and Daylet details with Daylet Desktop via your CalDAV account.
+- Local-first and open source: no cloud of our own, no tracking, no ads.
+
+Part of be spex – small, focused apps for the way you work.

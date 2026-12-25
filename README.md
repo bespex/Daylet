@@ -9,22 +9,46 @@ still placeholders.
 
 ## Install
 
-Ubuntu 24.04+, Linux Mint 22+, Debian 13+. From the [be spex APT repository](https://bespex.run/apt/)
-(set it up once, updates then come with `apt upgrade`):
+### Desktop (Linux)
 
-```sh
-sudo apt install daylet
-```
+Ubuntu 24.04+, Linux Mint 22+, Debian 13+ (`x86_64`).
 
-Or take the `.deb` or the AppImage from the [releases](https://github.com/bespex/Daylet/releases).
-Start **Daylet** from the application menu: it lives in the tray. Set up your CalDAV account under
-*Connections* in its menu; without one Daylet shows sample data.
+- **APT repository (recommended):** set up the [be spex APT repository](https://bespex.run/apt/)
+  once so updates arrive with `sudo apt upgrade`:
+  ```sh
+  sudo apt install daylet
+  ```
+- **`.deb` package:** download `daylet_*_amd64.deb` from the
+  [latest release](https://github.com/bespex/Daylet/releases/latest) and run
+  `sudo apt install ./daylet_*_amd64.deb`.
+- **AppImage:** download `Daylet_*_amd64.AppImage` from the same release, make it executable
+  (`chmod +x Daylet_*_amd64.AppImage`) and run it (checks for updates itself).
 
 ### Android
 
-Android 13+. Take the `.apk` from the [releases](https://github.com/bespex/Daylet/releases) named *Daylet Android*. It reads the
-calendars and contacts of the phone (for a CalDAV account for example through DAVx⁵) and syncs what Daylet adds
-with the desktop.
+Requires **Android 13 or newer** (see [`android/README.md`](android/README.md)).
+
+- **Obtainium (automatic updates):** import
+  [`obtainium-spexlets.json`](https://bespex.github.io/obtainium-spexlets.json) in
+  [Obtainium](https://obtainium.imranr.dev/) (tracks the `android-v*` releases).
+- **Direct APK:** download `daylet-<version>.apk` from the
+  [releases](https://github.com/bespex/Daylet/releases) named *Daylet Android*, open it on your
+  phone and allow installation from your browser.
+- **F-Droid / IzzyOnDroid:** planned.
+
+> **Google Play Protect:** On first install outside the Play Store, Play Protect may ask for
+> confirmation. You can verify the APK against its `.sha256` file or with
+> `gh attestation verify <file> --owner bespex`.
+
+### First-time setup & pairing Desktop ↔ Phone
+
+1. Start **Daylet** from the application menu: it lives in the tray. Set up your CalDAV/CardDAV
+   account under *Connections* in its menu; without one Daylet shows sample data.
+2. On Android, grant calendar and contacts permissions (use e.g. [DAVx⁵](https://www.davx5.com/)
+   for your CalDAV/CardDAV account).
+3. To sync preparations and Daylet details between desktop and phone (requires Daylet Desktop
+   newer than `0.4.0` with a CalDAV account): open *Verbindungen → Handy verbinden* on the desktop
+   and *Einstellungen → Verbindungen* on the phone, then scan the QR code.
 
 ### AI assistants (MCP)
 

@@ -1,0 +1,5 @@
+Erste Vorschauversion von Daylet für Android:
+- Tagesüberblick mit Kalendern, Geburtstagen, Vorbereitungen und freier Zeit
+- Termine anlegen, verschieben und bearbeiten; freie Zeiten vorschlagen
+- Terminerinnerungen und Abendrückblick
+- Synchronisation mit Daylet Desktop über CalDAV
