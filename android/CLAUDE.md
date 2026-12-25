@@ -78,6 +78,8 @@ und Kontakte mit `adb shell content insert` einfügen (Kalender über die Sync-A
 - Der Schlüssel liegt lokal in `~/.config/daylet-dev/` (`release.jks`, `release.env`), bei GitHub als Secrets
   `DAYLET_KEYSTORE_B64`, `DAYLET_KEYSTORE_PASSWORD`, `DAYLET_KEY_ALIAS`, `DAYLET_KEY_PASSWORD`. Nie ausgeben, nie ins
   Repository. Ohne ihn gibt es keine Updates mehr. Lokal: `set -a; . ~/.config/daylet-dev/release.env; set +a; ./gradlew assembleRelease`.
+- Debug-Versionen tragen den Commit im Namen (`0.1.0-a1b2c3d`, mit `+` bei nicht committeten Änderungen), zu sehen unter
+  *Einstellungen* und in den App-Infos; Releases nicht.
 - Release und Debug haben verschiedene Signaturen: Beim Wechsel erst deinstallieren (löscht, was nicht abgeglichen ist).
 
 ## Bauen und prüfen

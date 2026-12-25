@@ -36,6 +36,14 @@ android {
     }
     buildTypes {
         release { signingConfig = signingConfigs.findByName("release") }
+        // A test build says which commit it is from: 0.1.0-a1b2c3d, with a + for changes not committed
+        debug {
+            val commit = providers.exec {
+                commandLine("git", "describe", "--always", "--exclude=*", "--abbrev=7", "--dirty=+")
+                isIgnoreExitValue = true
+            }.standardOutput.asText.get().trim()
+            if (commit.isNotEmpty()) versionNameSuffix = "-$commit"
+        }
     }
 
     buildFeatures { compose = true }
