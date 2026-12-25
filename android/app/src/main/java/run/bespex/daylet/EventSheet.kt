@@ -644,8 +644,10 @@ private fun ColumnScope.WhichStep(model: DayletModel, edit: EventEdit) {
         Problem(edit)
     }
     Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        fun act(whole: Boolean) = if (edit.deleting) model.deleteEvent(edit, whole) else model.saveEvent(edit, whole)
+        fun act(whole: Boolean, following: Boolean = false) =
+            if (edit.deleting) model.deleteEvent(edit, whole, following) else model.saveEvent(edit, whole, following)
         if (edit.mayOne) SheetButton("Nur ${Words.longDay(day, today())}", Modifier.fillMaxWidth(), filled = !edit.deleting) { act(false) }
+        SheetButton("Ab ${Words.longDay(day, today())} alle folgenden", Modifier.fillMaxWidth()) { act(whole = false, following = true) }
         if (edit.deleting || edit.mayAll) SheetButton(Words.wholeSeries(e.repeat.orEmpty(), day), Modifier.fillMaxWidth()) { act(true) }
         Cancel(edit)
     }

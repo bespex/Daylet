@@ -97,6 +97,7 @@ fn carry_out(app: &AppHandle, order: &Order) -> Result<Value, String> {
                 place.start,
                 content,
                 false,
+                None,
             ))?;
         }
         Order::DeleteEvent { event_id } => {
@@ -108,6 +109,7 @@ fn carry_out(app: &AppHandle, order: &Order) -> Result<Value, String> {
                 place.date,
                 place.start,
                 false,
+                None,
             ))?;
         }
         Order::AddPreparation { event_id, title } => {

@@ -10,7 +10,7 @@
 use std::hash::{BuildHasher, Hasher};
 use std::sync::Mutex;
 
-use bespex_dav::{Client, Deleted, Kind, Precondition, Url, Written};
+use bespex_dav::{Client, Deleted, Error as DavError, Kind, Precondition, Url, Written};
 use chrono::{Local, NaiveDateTime, NaiveTime, Utc};
 use daylet_view::edit::{ChangeDto, DraftDto, EventPrepDto, OfferDto, RoomDto};
 use daylet_view::ics::{self, ContentDto, EventDto};
@@ -33,6 +33,7 @@ fn time(start: Option<&str>) -> Option<NaiveTime> {
 #[derive(Default)]
 pub struct Undo(Mutex<Option<Step>>);
 
+#[derive(Clone)]
 struct Step {
     calendar: String,
     uid: String,
@@ -40,11 +41,14 @@ struct Step {
     /// The object before; `None`: there was none (a new event).
     before: Option<String>,
     after: After,
-    /// Preparations moved along: back from the second to the first.
-    moved: Option<(String, String, String)>,
+    /// A split series object created for *dieser und alle folgenden*: `(uid, url, etag)`.
+    created: Option<(String, String, Option<String>)>,
+    /// Preparations moved along: `(from_uid, from_date, to_uid, to_date)`.
+    moved: Option<(String, String, String, String)>,
 }
 
 /// The object after a change.
+#[derive(Clone)]
 enum After {
     Gone,
     /// There, with its ETag if the server gives one.
@@ -189,13 +193,41 @@ fn place_target(place: &str) -> Option<Url> {
     Url::parse_with_params("https://www.openstreetmap.org/search", &[("query", place)]).ok()
 }
 
+/// Turns a CalDAV client error into a short German message for the user; details go to stderr.
+fn dav_error(e: DavError) -> String {
+    match e {
+        DavError::Address(detail) => {
+            eprintln!("daylet: event write address error: {detail}");
+            "Die Adresse des Servers passt nicht.".into()
+        }
+        DavError::Network(detail) => {
+            eprintln!("daylet: event write network error: {detail}");
+            "Der Server antwortet nicht. Bist du online?".into()
+        }
+        DavError::Unauthorized => {
+            "Anmeldung abgelehnt. Prüfe die Zugangsdaten unter Verbindungen.".into()
+        }
+        DavError::NotFound(detail) => {
+            eprintln!("daylet: event write not found: {detail}");
+            "Der Kalender oder Termin ist auf dem Server nicht mehr da.".into()
+        }
+        other @ (DavError::Status { .. } | DavError::Answer(_)) => {
+            eprintln!("daylet: event write server error: {other}");
+            "Der Server hat unerwartet geantwortet.".into()
+        }
+    }
+}
+
 fn client(app: &AppHandle) -> Result<Client, String> {
     let a = account::access(app).ok_or("Die Kalender sind noch nicht geladen.")?;
-    Client::new(&a.address, &a.user, &a.password).map_err(|e| e.to_string())
+    Client::new(&a.address, &a.user, &a.password).map_err(dav_error)
 }
 
 fn url(s: &str) -> Result<Url, String> {
-    Url::parse(s).map_err(|e| e.to_string())
+    Url::parse(s).map_err(|e| {
+        eprintln!("daylet: invalid calendar url {s:?}: {e}");
+        "Die Adresse des Kalenders passt nicht.".into()
+    })
 }
 
 const CONFLICT: &str = "Der Termin wurde inzwischen anderswo geändert. Daylet lädt ihn neu.";
@@ -231,7 +263,7 @@ fn put(client: &Client, object: &CalendarObject, body: String) -> Result<Calenda
     let place = url(&object.url)?;
     match client
         .put(&place, Kind::Calendar, &body, &condition(&object.etag))
-        .map_err(|e| e.to_string())?
+        .map_err(dav_error)?
     {
         Written::Stored { etag } => {
             let (etag, body) = stored(client, &place, etag, body);
@@ -263,8 +295,10 @@ async fn writing<T: Send + 'static>(
     .map_err(|e| e.to_string())?
 }
 
-/// *Sichern*: `content` over the occurrence on `date` (at `start`), or over its `whole` series.
+/// *Sichern*: `content` over the occurrence on `date` (at `start`), over its `following`
+/// occurrences, or over its `whole` series.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn save_event(
     app: AppHandle,
     calendar: String,
@@ -273,13 +307,100 @@ pub async fn save_event(
     start: Option<String>,
     content: ContentDto,
     whole: bool,
+    following: Option<bool>,
 ) -> Result<(), String> {
+    let following = following.unwrap_or(false);
     writing(app, move |app| {
         let data = app.state::<Data>();
         let object = data
             .object(&calendar, &uid)
             .ok_or("Der Termin ist nicht mehr da.")?;
         let day = parse_date(&date)?;
+        if following {
+            let split_uid = new_uid();
+            let cli = client(app)?;
+            let (written, created, moved) = match ics::save_following(
+                &object.body,
+                day,
+                time(start.as_deref()),
+                &content,
+                &split_uid,
+                Utc::now(),
+            )? {
+                ics::SplitResult::InPlace(body) => {
+                    let written = put(&cli, &object, body)?;
+                    data.take_object(&calendar, &uid, Some(written.clone()));
+                    let moved = (content.time.first != date).then(|| {
+                        (
+                            uid.clone(),
+                            date.clone(),
+                            uid.clone(),
+                            content.time.first.clone(),
+                        )
+                    });
+                    (written, None, moved)
+                }
+                ics::SplitResult::Split {
+                    truncated,
+                    created: new_body,
+                } => {
+                    let written = put(&cli, &object, truncated)?;
+                    let address = url(&calendar)?;
+                    let place = cli
+                        .entry_url(&address, &format!("{split_uid}.ics"))
+                        .map_err(dav_error)?;
+                    let (new_etag, new_body) = match cli
+                        .put(&place, Kind::Calendar, &new_body, &Precondition::Create)
+                        .map_err(dav_error)?
+                    {
+                        Written::Stored { etag } => stored(&cli, &place, etag, new_body),
+                        Written::Conflict => return Err(CONFLICT.into()),
+                    };
+                    data.take_object(&calendar, &uid, Some(written.clone()));
+                    data.take_object(
+                        &calendar,
+                        &split_uid,
+                        Some(CalendarObject {
+                            calendar: calendar.clone(),
+                            url: place.to_string(),
+                            etag: new_etag.clone(),
+                            body: new_body,
+                            uid: split_uid.clone(),
+                        }),
+                    );
+                    let moved = Some((
+                        uid.clone(),
+                        date.clone(),
+                        split_uid.clone(),
+                        content.time.first.clone(),
+                    ));
+                    (
+                        written,
+                        Some((split_uid, place.to_string(), new_etag)),
+                        moved,
+                    )
+                }
+            };
+            if !content.place.trim().is_empty() {
+                crate::places::forget(app);
+            }
+            if let Some((fu, from, tu, to)) = &moved {
+                data.move_event(&key(fu.clone(), from)?, &key(tu.clone(), to)?)?;
+            }
+            *app.state::<Undo>()
+                .0
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()) = Some(Step {
+                calendar,
+                uid,
+                url: object.url.clone(),
+                before: Some(object.body),
+                after: After::At(written.etag.clone()),
+                created,
+                moved,
+            });
+            return Ok(());
+        }
         let body = ics::save(
             &object.body,
             day,
@@ -295,10 +416,16 @@ pub async fn save_event(
         let after = After::At(written.etag.clone());
         data.take_object(&calendar, &uid, Some(written));
         // preparations go along with one occurrence; a series keeps its days
-        let moved = (!whole && content.time.first != date)
-            .then(|| (uid.clone(), date.clone(), content.time.first.clone()));
-        if let Some((u, from, to)) = &moved {
-            data.move_event(&key(u.clone(), from)?, &key(u.clone(), to)?)?;
+        let moved = (!whole && content.time.first != date).then(|| {
+            (
+                uid.clone(),
+                date.clone(),
+                uid.clone(),
+                content.time.first.clone(),
+            )
+        });
+        if let Some((fu, from, tu, to)) = &moved {
+            data.move_event(&key(fu.clone(), from)?, &key(tu.clone(), to)?)?;
         }
         *app.state::<Undo>()
             .0
@@ -309,6 +436,7 @@ pub async fn save_event(
             url: object.url.clone(),
             before: Some(object.body),
             after,
+            created: None,
             moved,
         });
         Ok(())
@@ -333,10 +461,10 @@ pub async fn create_event(
         let address = url(&calendar)?;
         let place = client
             .entry_url(&address, &format!("{uid}.ics"))
-            .map_err(|e| e.to_string())?;
+            .map_err(dav_error)?;
         let (etag, body) = match client
             .put(&place, Kind::Calendar, &body, &Precondition::Create)
-            .map_err(|e| e.to_string())?
+            .map_err(dav_error)?
         {
             Written::Stored { etag } => stored(&client, &place, etag, body),
             Written::Conflict => return Err(CONFLICT.into()),
@@ -368,6 +496,7 @@ pub async fn create_event(
             url: place.to_string(),
             before: None,
             after: After::At(etag),
+            created: None,
             moved: None,
         });
         Ok(uid)
@@ -375,7 +504,8 @@ pub async fn create_event(
     .await
 }
 
-/// *Termin löschen*: the occurrence on `date` (at `start`), or its `whole` series.
+/// *Termin löschen*: the occurrence on `date` (at `start`), its `following` occurrences, or its
+/// `whole` series.
 #[tauri::command]
 pub async fn delete_event(
     app: AppHandle,
@@ -384,7 +514,9 @@ pub async fn delete_event(
     date: String,
     start: Option<String>,
     whole: bool,
+    following: Option<bool>,
 ) -> Result<(), String> {
+    let following = following.unwrap_or(false);
     writing(app, move |app| {
         let data = app.state::<Data>();
         let object = data
@@ -392,8 +524,12 @@ pub async fn delete_event(
             .ok_or("Der Termin ist nicht mehr da.")?;
         let day = parse_date(&date)?;
         let client = client(app)?;
-        let after = match ics::delete(&object.body, day, time(start.as_deref()), whole, Utc::now())?
-        {
+        let next_body = if following {
+            ics::delete_following(&object.body, day, time(start.as_deref()), Utc::now())?
+        } else {
+            ics::delete(&object.body, day, time(start.as_deref()), whole, Utc::now())?
+        };
+        let after = match next_body {
             Some(body) => {
                 let written = put(&client, &object, body)?;
                 let after = After::At(written.etag.clone());
@@ -403,7 +539,7 @@ pub async fn delete_event(
             None => {
                 match client
                     .delete(&url(&object.url)?, object.etag.as_deref())
-                    .map_err(|e| e.to_string())?
+                    .map_err(dav_error)?
                 {
                     Deleted::Done | Deleted::Gone => {}
                     Deleted::Conflict => return Err(CONFLICT.into()),
@@ -421,6 +557,7 @@ pub async fn delete_event(
             url: object.url.clone(),
             before: Some(object.body),
             after,
+            created: None,
             moved: None,
         });
         Ok(())
@@ -438,7 +575,7 @@ fn take_back(client: &Client, step: &Step) -> Result<Option<CalendarObject>, Str
             After::Gone => return Ok(None),
             After::At(etag) => etag.as_deref(),
         };
-        return match client.delete(&place, etag).map_err(|e| e.to_string())? {
+        return match client.delete(&place, etag).map_err(dav_error)? {
             Deleted::Done | Deleted::Gone => Ok(None),
             Deleted::Conflict => Err(CONFLICT.into()),
         };
@@ -449,7 +586,7 @@ fn take_back(client: &Client, step: &Step) -> Result<Option<CalendarObject>, Str
     };
     match client
         .put(&place, Kind::Calendar, body, &expected)
-        .map_err(|e| e.to_string())?
+        .map_err(dav_error)?
     {
         Written::Stored { etag } => {
             let (etag, body) = stored(client, &place, etag, body.clone());
@@ -474,14 +611,36 @@ pub async fn undo_event(app: AppHandle) -> Result<(), String> {
             .0
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .take()
+            .clone()
             .ok_or("Da ist nichts mehr rückgängig zu machen.")?;
         let client = client(app)?;
         let data = app.state::<Data>();
-        let object = take_back(&client, &step)?;
+        let object = match take_back(&client, &step) {
+            Ok(object) => object,
+            Err(e) => {
+                if e == CONFLICT {
+                    // The server moved on, so this undo step is no longer valid.
+                    app.state::<Undo>()
+                        .0
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .take();
+                }
+                return Err(e);
+            }
+        };
+        if let Some((created_uid, created_url, created_etag)) = &step.created {
+            let _ = client.delete(&url(created_url)?, created_etag.as_deref());
+            data.take_object(&step.calendar, created_uid, None);
+        }
+        app.state::<Undo>()
+            .0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
         data.take_object(&step.calendar, &step.uid, object);
-        if let Some((u, from, to)) = &step.moved {
-            data.move_event(&key(u.clone(), to)?, &key(u.clone(), from)?)?;
+        if let Some((fu, from, tu, to)) = &step.moved {
+            data.move_event(&key(tu.clone(), to)?, &key(fu.clone(), from)?)?;
         }
         Ok(())
     })
@@ -568,6 +727,7 @@ mod tests {
             url: place.to_string(),
             before: before.map(event),
             after,
+            created: None,
             moved: None,
         };
 

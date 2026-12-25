@@ -21,6 +21,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.time.LocalDate
@@ -993,19 +994,34 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
         daylet.remind()
     }
 
-    /** *Sichern*: a series asks what is meant, if both are possible. */
+    /** *Sichern*: a series asks what is meant (this one, this and following, or whole series). */
     fun save(e: EventEdit) {
         val event = e.event ?: return create(e)
         when {
             !e.changed -> e.back()
-            e.mayOne && e.mayAll -> { e.deleting = false; e.go(Step.Which) }
-            else -> saveEvent(e, whole = !e.mayOne && event.series)
+            event.series -> { e.deleting = false; e.go(Step.Which) }
+            else -> saveEvent(e, whole = false, following = false)
         }
     }
 
-    fun saveEvent(e: EventEdit, whole: Boolean) {
+    fun saveEvent(e: EventEdit, whole: Boolean, following: Boolean = false) {
         val event = e.event ?: return
-        val (old, new) = event.key to event.keyOf(e.new)
+        val old = event.key
+        if (following) {
+            calendar({ EventStore.saveFollowing(daylet, event, e.new) }) { (undo, newUid) ->
+                editing = null
+                val newKey = newUid to e.new.time.first
+                moved(old, newKey, whole = false)
+                val t = e.new.time
+                val text = if (EventStore.sameTime(event.content.time, t)) "Gesichert"
+                else "Ab ${Words.dayAndMonth(t.first, LocalDate.now().toString())} geändert"
+                notice = Notice(text) {
+                    calendar({ EventStore.restore(daylet, undo) }) { moved(newKey, old, whole = false) }
+                }
+            }
+            return
+        }
+        val new = event.keyOf(e.new)
         calendar({ EventStore.save(daylet, event, e.new, whole) }) { undo ->
             editing = null
             moved(old, new, whole)
@@ -1072,7 +1088,7 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private class Deleted(val event: PhoneEvent, val whole: Boolean, val hidden: Hidden)
+    private class Deleted(val event: PhoneEvent, val whole: Boolean, val following: Boolean, val hidden: Hidden)
 
     private var deleted: Deleted? = null
 
@@ -1091,15 +1107,16 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
      * Daylet stops showing the event at once; the calendar deletes it when the notice has gone
      * ([settle]). So the undo brings back the very same event, with its guests and history.
      */
-    fun deleteEvent(e: EventEdit, whole: Boolean) {
+    fun deleteEvent(e: EventEdit, whole: Boolean, following: Boolean = false) {
         val event = e.event ?: return
         settle()
         editing = null
-        val hidden = Hidden(event.id, event.begin.takeIf { event.series && !whole })
-        deleted = Deleted(event, whole, hidden)
+        val hidden = Hidden(event.id, event.begin.takeIf { event.series && !whole }, following = following)
+        deleted = Deleted(event, whole, following, hidden)
         daylet.hidden += hidden
         refreshPhone()
         val text = when {
+            following -> "${event.content.title} ab ${Words.dayAndMonth(event.content.time.first, LocalDate.now().toString())} gelöscht"
             whole -> "${Words.wholeSeries(event.repeat.orEmpty(), event.content.time.first)} gelöscht"
             event.series -> "${event.content.title} am ${Words.dayAndMonth(event.content.time.first, LocalDate.now().toString())} gelöscht"
             else -> "${event.content.title} gelöscht"
@@ -1119,7 +1136,8 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
         if (notice?.gone != null) notice = null
         daylet.scope.launch(Dispatchers.IO) {
             val failed = try {
-                EventStore.delete(daylet, event, gone.whole)
+                if (gone.following) EventStore.deleteFollowing(daylet, event)
+                else EventStore.delete(daylet, event, gone.whole)
                 false
             } catch (e: Exception) {
                 Log.w("DayletEvents", e)
@@ -1363,4 +1381,33 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
     fun removePrep(type: String, index: Int) = edit("remove", type, "index" to index)
     fun addPrep(type: String, title: String) = edit("add", type, "title" to title)
     fun copyType(type: String) = edit("copy", type)
+
+    fun updateType(type: String, name: String, cues: List<String>) = attempt {
+        val body = JsonObject(
+            mapOf(
+                "kind" to JsonPrimitive("update"),
+                "id" to JsonPrimitive(type),
+                "name" to JsonPrimitive(name),
+                "cues" to JsonArray(cues.map { JsonPrimitive(it) }),
+            ),
+        )
+        core.editType(body.toString())
+        loadTypes()
+        load()
+        notice = Notice("Typ „${name.trim()}“ geändert.") { undoType() }
+    }
+
+    fun deleteType(type: EventType) = attempt {
+        val body = JsonObject(mapOf("kind" to JsonPrimitive("delete"), "id" to JsonPrimitive(type.id)))
+        core.editType(body.toString())
+        loadTypes()
+        load()
+        notice = Notice("Typ „${type.name}“ gelöscht.") { undoType() }
+    }
+
+    private fun undoType() = attempt {
+        core.undoType()
+        loadTypes()
+        load()
+    }
 }

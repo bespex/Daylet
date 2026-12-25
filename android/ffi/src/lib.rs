@@ -537,6 +537,11 @@ impl Daylet {
             serde_json::from_str(&edit).map_err(|e| DayletError::Invalid(e.to_string()))?;
         Ok(self.data.edit_type(edit)?)
     }
+
+    /// Take the last type rename, cue edit, or deletion back.
+    pub fn undo_type(&self) -> Result<()> {
+        Ok(self.data.undo_type()?)
+    }
 }
 
 #[cfg(test)]

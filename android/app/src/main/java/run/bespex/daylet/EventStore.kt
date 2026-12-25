@@ -83,8 +83,8 @@ data class PhoneEvent(
         (uid.ifBlank { standInUid(c.title, c.time.first, if (c.time.allDay) "" else c.time.from) }) to c.time.first
 }
 
-/** The way back after a change: the row and what stood there. */
-class Undo(val id: Long, val values: ContentValues, val reminders: List<Int>)
+/** The way back after a change: the row and what stood there, plus any split series row to delete. */
+class Undo(val id: Long, val values: ContentValues, val reminders: List<Int>, val createdId: Long? = null)
 
 fun mayWrite(context: Context) =
     context.checkSelfPermission(Manifest.permission.WRITE_CALENDAR) == PackageManager.PERMISSION_GRANTED
@@ -281,8 +281,104 @@ object EventStore {
     }
 
     fun restore(c: Context, undo: Undo) {
+        if (undo.createdId != null) remove(c, undo.createdId)
         update(c, undo.id, undo.values)
         if (reminders(c, undo.id) != undo.reminders) setReminders(c, undo.id, undo.reminders)
+    }
+
+    /**
+     * Write [new] over this occurrence and all following occurrences of the series. Earlier
+     * occurrences stay untouched; returns the undo handle and the UID of the resulting series.
+     */
+    fun saveFollowing(c: Context, e: PhoneEvent, new: EventContent): Pair<Undo, String> {
+        val master = row(c, e.id, WHAT + REPEATS + arrayOf(Events.CALENDAR_ID))
+        val rrule = master.getAsString(Events.RRULE).orEmpty()
+        check(rrule.isNotBlank()) { "Der Termin hat keine Serienregel." }
+        val masterStart = master.getAsLong(Events.DTSTART)
+        val oldDay = LocalDate.parse(e.content.time.first)
+        val newDay = LocalDate.parse(new.time.first)
+        val undoValues = row(c, e.id, WHAT + REPEATS)
+
+        if (e.begin <= masterStart) {
+            // Very first occurrence: update master in place (day and weekday may change).
+            val values = ContentValues().apply {
+                put(Events.TITLE, new.title.trim())
+                put(Events.EVENT_LOCATION, new.place.trim())
+                put(Events.DESCRIPTION, new.notes.trim())
+                put(Events.RRULE, shiftRule(rrule, oldDay, newDay, dropCount = false))
+            }
+            span(values, e.content.time, new.time)
+            asLength(values, new.time)
+            update(c, e.id, values)
+            if (new.reminders != e.content.reminders) setReminders(c, e.id, new.reminders)
+            return Undo(e.id, undoValues, e.content.reminders) to e.uid
+        }
+
+        // Truncate existing series before this occurrence and create a new series from new.time.first.
+        val truncated = truncateRule(rrule, oldDay, e.content.time.allDay)
+        update(c, e.id, ContentValues().apply { put(Events.RRULE, truncated) })
+        c.contentResolver.delete(
+            Events.CONTENT_URI,
+            "${Events.ORIGINAL_ID} = ? AND ${Events.ORIGINAL_INSTANCE_TIME} >= ?",
+            arrayOf("${e.id}", "${e.begin}"),
+        )
+        val calendarId = master.getAsLong(Events.CALENDAR_ID)
+        val nextRule = shiftRule(rrule, oldDay, newDay, dropCount = true)
+        val (createdId, createdUid) = create(c, calendarId, new, nextRule)
+        return Undo(e.id, undoValues, e.content.reminders, createdId) to createdUid
+    }
+
+    /** Delete this occurrence and all following occurrences of the series. */
+    fun deleteFollowing(c: Context, e: PhoneEvent) {
+        val master = row(c, e.id, arrayOf(Events.DTSTART, Events.RRULE))
+        val rrule = master.getAsString(Events.RRULE).orEmpty()
+        val masterStart = master.getAsLong(Events.DTSTART)
+        if (rrule.isBlank() || e.begin <= masterStart) {
+            delete(c, e, whole = true)
+            return
+        }
+        val truncated = truncateRule(rrule, LocalDate.parse(e.content.time.first), e.content.time.allDay)
+        update(c, e.id, ContentValues().apply { put(Events.RRULE, truncated) })
+        c.contentResolver.delete(
+            Events.CONTENT_URI,
+            "${Events.ORIGINAL_ID} = ? AND ${Events.ORIGINAL_INSTANCE_TIME} >= ?",
+            arrayOf("${e.id}", "${e.begin}"),
+        )
+    }
+
+    private fun truncateRule(rule: String, cutoff: LocalDate, allDay: Boolean): String {
+        val prev = cutoff.minusDays(1)
+        val until = if (allDay) prev.format(DateTimeFormatter.BASIC_ISO_DATE) else "${prev.format(DateTimeFormatter.BASIC_ISO_DATE)}T235959Z"
+        val parts = rule.split(';').map { it.trim() }.filter {
+            val up = it.uppercase()
+            it.isNotEmpty() && !up.startsWith("UNTIL=") && !up.startsWith("COUNT=")
+        }
+        return (parts + "UNTIL=$until").joinToString(";")
+    }
+
+    private fun rfcWeekday(day: LocalDate): String = when (day.dayOfWeek) {
+        java.time.DayOfWeek.MONDAY -> "MO"
+        java.time.DayOfWeek.TUESDAY -> "TU"
+        java.time.DayOfWeek.WEDNESDAY -> "WE"
+        java.time.DayOfWeek.THURSDAY -> "TH"
+        java.time.DayOfWeek.FRIDAY -> "FR"
+        java.time.DayOfWeek.SATURDAY -> "SA"
+        java.time.DayOfWeek.SUNDAY -> "SU"
+    }
+
+    private fun shiftRule(rule: String, oldDay: LocalDate, newDay: LocalDate, dropCount: Boolean): String {
+        val oldWd = rfcWeekday(oldDay)
+        val newWd = rfcWeekday(newDay)
+        return rule.split(';').mapNotNull { raw ->
+            val part = raw.trim()
+            if (part.isEmpty()) return@mapNotNull null
+            val up = part.uppercase()
+            if (dropCount && up.startsWith("COUNT=")) return@mapNotNull null
+            if (oldWd != newWd && up.startsWith("BYDAY=") && up.removePrefix("BYDAY=") == oldWd) {
+                return@mapNotNull "BYDAY=$newWd"
+            }
+            part
+        }.joinToString(";")
     }
 
     /** Delete the occurrence, or its [whole] series. */

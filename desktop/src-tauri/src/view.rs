@@ -6,12 +6,20 @@ use chrono::{Local, NaiveDateTime};
 use daylet_view::absence::SpanDto;
 use daylet_view::chip::{ChipAnswer, ChipDto, PersonDto, ReachDto};
 use daylet_view::edit::DayChoiceDto;
+use daylet_view::free::FreeTimeDto;
 use daylet_view::preps::{PreparationChange, PreparationDto, parse_lead};
+use daylet_view::rounds::RoundDto;
 use daylet_view::{Absence, Data, DayDto, OutlookDto, TypeEdit, TypesDto, key, parse_date};
 use tauri::{AppHandle, Manager};
 
 fn now() -> NaiveDateTime {
     Local::now().naive_local()
+}
+
+/// Non-empty if the local database could not be opened at startup and edits won't be saved.
+#[tauri::command]
+pub fn storage_error(app: AppHandle) -> Option<String> {
+    app.state::<crate::StorageError>().0.clone()
 }
 
 /// The view of a day (`YYYY-MM-DD`), or of today.
@@ -218,5 +226,58 @@ pub fn types(app: AppHandle) -> TypesDto {
 /// Change an own type or take a catalog type over.
 #[tauri::command]
 pub fn edit_type(app: AppHandle, edit: TypeEdit) -> Result<(), String> {
-    app.state::<Data>().edit_type(edit)
+    app.state::<Data>().edit_type(edit)?;
+    crate::account::tell(&app);
+    Ok(())
+}
+
+/// Take the last type rename, cue edit, or deletion back.
+#[tauri::command]
+pub fn undo_type(app: AppHandle) -> Result<(), String> {
+    app.state::<Data>().undo_type()?;
+    crate::account::tell(&app);
+    Ok(())
+}
+
+/// Free stretches of at least `length` minutes in `window` over `days` days from `start`.
+#[tauri::command]
+pub fn free_times(
+    app: AppHandle,
+    start: String,
+    days: u32,
+    window: String,
+    length: u32,
+) -> Result<Vec<FreeTimeDto>, String> {
+    let start = parse_date(&start)?;
+    app.state::<Data>()
+        .free_times(start, days.min(90), &window, length, now())
+}
+
+/// Open rounds (*Andere fragen*) kept on this device.
+#[tauri::command]
+pub fn rounds(app: AppHandle) -> Result<Vec<RoundDto>, String> {
+    app.state::<Data>().rounds(now())
+}
+
+/// Save a new or updated round (*Andere fragen*).
+#[tauri::command]
+pub fn put_round(app: AppHandle, round: RoundDto) -> Result<RoundDto, String> {
+    app.state::<Data>().put_round(&round, now())
+}
+
+/// Record who can make which offered times of a round.
+#[tauri::command]
+pub fn answer_round(
+    app: AppHandle,
+    id: String,
+    name: String,
+    suits: Vec<usize>,
+) -> Result<(), String> {
+    app.state::<Data>().answer_round(&id, &name, &suits, now())
+}
+
+/// Close a round (*Andere fragen*).
+#[tauri::command]
+pub fn end_round(app: AppHandle, id: String) -> Result<(), String> {
+    app.state::<Data>().end_round(&id, now())
 }

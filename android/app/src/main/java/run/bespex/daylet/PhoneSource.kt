@@ -46,7 +46,12 @@ const val DAYS_BACK = 14L
 const val DAYS_AHEAD = 120L
 
 /** An event deleted in Daylet that can still come back: left out until the calendar deletes it. */
-data class Hidden(val id: Long, /** One occurrence only. */ val begin: Long?)
+data class Hidden(
+    val id: Long,
+    /** One occurrence, or the cutoff when [following] is true; `null` hides the whole event. */
+    val begin: Long?,
+    val following: Boolean = false,
+)
 
 private val hhmm = DateTimeFormatter.ofPattern("HH:mm")
 
@@ -127,7 +132,13 @@ private fun readEvents(context: Context, from: LocalDate, to: LocalDate, address
         while (cur.moveToNext()) {
             if (!cur.isNull(6) && cur.getInt(6) == I.STATUS_CANCELED) continue
             val calendar = addresses[cur.getLong(4)] ?: continue
-            if (hidden.any { it.id == cur.getLong(7) && (it.begin == null || it.begin == cur.getLong(0)) }) continue
+            if (hidden.any {
+                    it.id == cur.getLong(7) && (
+                        it.begin == null ||
+                            if (it.following) cur.getLong(0) >= it.begin else cur.getLong(0) == it.begin
+                        )
+                }
+            ) continue
             val allDay = cur.getInt(2) == 1
             val title = cur.getString(3).orEmpty()
             val uid = cur.getString(5).orEmpty()

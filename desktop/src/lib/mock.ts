@@ -23,6 +23,7 @@ import type {
   EventTime,
   EventType,
   Found,
+  FreeTime,
   Hit,
   NotifySettings,
   Offer,
@@ -31,6 +32,7 @@ import type {
   PlaceOffers,
   Problem,
   Room,
+  Round,
   SheetEntry,
   Target,
   TimeChange,
@@ -856,10 +858,21 @@ export function types(): Types {
   return structuredClone(types_);
 }
 
+let typeBefore: { kind: "updated"; value: EventType } | { kind: "deleted"; pos: number; value: EventType } | null =
+  null;
+
 export function editType(edit: TypeEdit): void {
   if (edit.kind === "copy") {
     const i = types_.catalog.findIndex((t) => t.id === edit.id);
     if (i >= 0) types_.own.push({ ...types_.catalog.splice(i, 1)[0], id: `t-${nextId++}` });
+    return;
+  }
+  if (edit.kind === "delete") {
+    const pos = types_.own.findIndex((x) => x.id === edit.id);
+    if (pos >= 0) {
+      const [removed] = types_.own.splice(pos, 1);
+      typeBefore = { kind: "deleted", pos, value: structuredClone(removed) };
+    }
     return;
   }
   const t: EventType | undefined = types_.own.find((x) => x.id === edit.id);
@@ -869,9 +882,86 @@ export function editType(edit: TypeEdit): void {
     if (p) p.lead = LEADS[(LEADS.indexOf(p.lead) + 1) % LEADS.length];
   } else if (edit.kind === "remove") {
     t.preparations.splice(edit.index, 1);
+  } else if (edit.kind === "update") {
+    const name = edit.name.trim();
+    if (!name) return;
+    typeBefore = { kind: "updated", value: structuredClone(t) };
+    t.name = name;
+    t.cues = edit.cues.map((c) => c.trim()).filter(Boolean);
   } else if (edit.title.trim()) {
     t.preparations.push({ title: edit.title.trim(), lead: "sameDay" });
   }
+}
+
+export function undoType(): void {
+  const b = typeBefore;
+  typeBefore = null;
+  if (!b) return;
+  if (b.kind === "deleted") {
+    types_.own.splice(Math.min(b.pos, types_.own.length), 0, b.value);
+  } else {
+    const i = types_.own.findIndex((x) => x.id === b.value.id);
+    if (i >= 0) types_.own[i] = b.value;
+    else types_.own.push(b.value);
+  }
+}
+
+const mockRounds: Round[] = [];
+
+export function freeTimes(start: string, days: number, window: string, length: number): FreeTime[] {
+  const [from, until] =
+    window === "morning"
+      ? [480, 720]
+      : window === "afternoon"
+        ? [720, 1080]
+        : window === "evening"
+          ? [1080, 1320]
+          : [480, 1320];
+  if (until - from < length) return [];
+  const out: FreeTime[] = [];
+  const base = new Date(`${start}T12:00:00`);
+  for (let i = 0; i < Math.min(days, 14); i += 2) {
+    const d = new Date(base.getTime() + i * 86_400_000);
+    const date = d.toISOString().slice(0, 10);
+    out.push({
+      date,
+      from,
+      until,
+      allDay: window === "wholeDay",
+      wholeDay: [],
+      after: null,
+      before: null,
+      offered: mockRounds.find((r) => r.offers.some((o) => o.first === date))?.title ?? null,
+    });
+  }
+  return out;
+}
+
+export function rounds(): Round[] {
+  return structuredClone(mockRounds);
+}
+
+export function putRound(round: Round): Round {
+  const copy = structuredClone(round);
+  if (!copy.id) copy.id = `r-${nextId++}`;
+  const i = mockRounds.findIndex((r) => r.id === copy.id);
+  if (i >= 0) mockRounds[i] = copy;
+  else mockRounds.push(copy);
+  return structuredClone(copy);
+}
+
+export function answerRound(id: string, name: string, suits: number[]): void {
+  const r = mockRounds.find((x) => x.id === id);
+  if (!r) return;
+  const trimmed = name.trim();
+  const i = r.answers.findIndex((a) => a.name.toLowerCase() === trimmed.toLowerCase());
+  if (i >= 0) r.answers[i].suits = [...suits];
+  else r.answers.push({ name: trimmed, suits: [...suits] });
+}
+
+export function endRound(id: string): void {
+  const i = mockRounds.findIndex((x) => x.id === id);
+  if (i >= 0) mockRounds.splice(i, 1);
 }
 
 const account: Connection = {

@@ -79,15 +79,25 @@ fn own_data() -> bool {
     std::env::var_os(DATA_DIR_ENV).is_some_and(|d| !d.is_empty())
 }
 
-/// The stored data, or the example in memory if they cannot be opened (said on stderr).
-fn open_data(today: chrono::NaiveDate, events: daylet_view::Events) -> daylet_view::Data {
+/// Error from opening the local database at startup, if Daylet had to fall back to in-memory data.
+pub(crate) struct StorageError(pub(crate) Option<String>);
+
+/// The stored data, or the example in memory if they cannot be opened (said on stderr and kept for
+/// the UI to warn the user).
+fn open_data(
+    today: chrono::NaiveDate,
+    events: daylet_view::Events,
+) -> (daylet_view::Data, StorageError) {
     let opened = data_dir()
         .ok_or_else(|| "no data folder".to_string())
         .and_then(|dir| daylet_view::Data::open(&dir, today, events));
-    opened.unwrap_or_else(|e| {
-        eprintln!("daylet: own data not available, nothing will be kept: {e}");
-        daylet_view::Data::example(today)
-    })
+    match opened {
+        Ok(data) => (data, StorageError(None)),
+        Err(e) => {
+            eprintln!("daylet: own data not available, nothing will be kept: {e}");
+            (daylet_view::Data::example(today), StorageError(Some(e)))
+        }
+    }
 }
 
 pub fn run() {
@@ -141,11 +151,13 @@ pub fn run() {
         daylet_view::Events::Example
     };
     moved::take_over();
+    let (data, storage_error) = open_data(today, events);
     let app = tauri::Builder::default()
         .plugin(hotkey::plugin())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .manage(open_data(today, events))
+        .manage(data)
+        .manage(storage_error)
         .manage(account)
         .manage(sync::SyncState::default())
         .manage(providers::load())
@@ -154,6 +166,7 @@ pub fn run() {
         .manage(search::Search::default())
         .manage(reminders::Reminders::default())
         .invoke_handler(tauri::generate_handler![
+            view::storage_error,
             view::day,
             view::month,
             view::outlook,
@@ -175,6 +188,12 @@ pub fn run() {
             view::learn_type,
             view::types,
             view::edit_type,
+            view::undo_type,
+            view::free_times,
+            view::rounds,
+            view::put_round,
+            view::answer_round,
+            view::end_round,
             account::connection,
             account::connect,
             account::disconnect,

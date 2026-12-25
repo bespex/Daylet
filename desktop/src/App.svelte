@@ -8,6 +8,7 @@
     answerStart,
     getConnection,
     getStartQuestion,
+    getStorageError,
     getDay,
     hidePopover,
     openPlanner,
@@ -87,6 +88,7 @@
   /** A type found by the search. */
   let soughtType = $state<string | null>(null);
   let error = $state("");
+  let storageError = $state<string | null>(null);
   let nowMinutes = $state(minutesNow());
 
   function minutesNow(): number {
@@ -101,9 +103,14 @@
     const mine = ++loads;
     if (selected) void reach(selected);
     try {
-      const [d, c, q] = await Promise.all([getDay(selected), getConnection(), getStartQuestion()]);
+      const [d, c, q, se] = await Promise.all([
+        getDay(selected),
+        getConnection(),
+        getStartQuestion(),
+        storageError === null ? getStorageError() : Promise.resolve(storageError),
+      ]);
       if (mine !== loads) return;
-      [day, connection, startQuestion] = [d, c, q];
+      [day, connection, startQuestion, storageError] = [d, c, q, se];
       shownMonth ||= firstOfMonth(d.date);
       error = "";
       await tick();
@@ -436,6 +443,12 @@
     {/if}
   </header>
 
+  {#if storageError}
+    <div class="storage-warn" role="alert">
+      Eigene Daten konnten nicht geöffnet werden – Änderungen werden nicht gespeichert.
+    </div>
+  {/if}
+
   {#if view === "search"}
     <main class="scroll">
       <SearchView
@@ -449,7 +462,7 @@
       />
     </main>
   {:else if view === "types"}
-    <main class="scroll"><TypesView sought={soughtType} /></main>
+    <main class="scroll"><TypesView sought={soughtType} {desk} onchange={load} /></main>
   {:else if view === "connections"}
     <main class="scroll">
       {#if startQuestion}<StartCard onanswer={onstart} />{/if}
@@ -555,6 +568,13 @@
     background: var(--sx-bg);
     border: 1px solid var(--sx-line);
     box-sizing: border-box;
+  }
+  .storage-warn {
+    padding: 8px 14px;
+    font-size: 13px;
+    color: var(--sx-danger);
+    background: color-mix(in srgb, var(--sx-danger) 10%, var(--sx-bg));
+    border-bottom: 1px solid color-mix(in srgb, var(--sx-danger) 25%, var(--sx-line));
   }
   .head {
     position: relative;

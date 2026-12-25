@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import android.provider.Settings
@@ -503,9 +504,52 @@ fun TypesPage(model: DayletModel) {
         item { HorizontalDivider(color = p.line) }
         item { ZoneTitle("Deine Typen", "${types.own.size}") }
         items(types.own, key = { it.id }) { t ->
+            var editing by remember(t.id) { mutableStateOf(false) }
+            var nameDraft by remember(t.id, t.name) { mutableStateOf(t.name) }
+            var cuesDraft by remember(t.id, t.cues) { mutableStateOf(t.cues.joinToString(", ")) }
             Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                Text(t.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (t.id == sought) p.accentInk else p.ink)
-                Text("Erkennung: ${t.cues.joinToString(", ")}", fontSize = 13.sp, color = p.ink2)
+                if (editing) {
+                    OutlinedTextField(
+                        value = nameDraft,
+                        onValueChange = { nameDraft = it },
+                        label = { Text("Name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = cuesDraft,
+                        onValueChange = { cuesDraft = it },
+                        label = { Text("Stichworte (mit Komma getrennt)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Fill("Sichern", {
+                            val trimmed = nameDraft.trim()
+                            if (trimmed.isNotEmpty()) {
+                                val cues = cuesDraft.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                                model.updateType(t.id, trimmed, cues)
+                                editing = false
+                            }
+                        })
+                        Quiet("Abbrechen", "Ändern abbrechen", {
+                            nameDraft = t.name
+                            cuesDraft = t.cues.joinToString(", ")
+                            editing = false
+                        })
+                    }
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(t.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (t.id == sought) p.accentInk else p.ink)
+                            Text("Erkennung: ${t.cues.joinToString(", ").ifEmpty { "keine Stichworte" }}", fontSize = 13.sp, color = p.ink2)
+                        }
+                        Quiet("Ändern", "${t.name} ändern", { editing = true }, color = p.ink2)
+                        Quiet("Löschen", "${t.name} löschen", { model.deleteType(t) }, color = p.ink3)
+                    }
+                }
                 Spacer(Modifier.height(6.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     t.preparations.forEachIndexed { i, prep ->

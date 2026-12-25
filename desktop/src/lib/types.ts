@@ -261,7 +261,42 @@ export type TypeEdit =
   | { kind: "cycleLead"; id: string; index: number }
   | { kind: "remove"; id: string; index: number }
   | { kind: "add"; id: string; title: string }
+  | { kind: "update"; id: string; name: string; cues: string[] }
+  | { kind: "delete"; id: string }
   | { kind: "copy"; id: string };
+
+/** An appointment next to a free stretch and the minute it ends or begins. */
+export interface Beside {
+  title: string;
+  at: number;
+}
+
+/** A free stretch of a day (minutes since midnight), returned by `free_times`. */
+export interface FreeTime {
+  date: string;
+  from: number;
+  until: number;
+  allDay: boolean;
+  wholeDay: string[];
+  after: Beside | null;
+  before: Beside | null;
+  offered: string | null;
+}
+
+export interface RoundAnswer {
+  name: string;
+  suits: number[];
+}
+
+/** A round of *Andere fragen*, kept locally on this device. */
+export interface Round {
+  id: string;
+  title: string;
+  offers: EventTime[];
+  answers: RoundAnswer[];
+  best: number[];
+  over: boolean;
+}
 
 /** Why the account could not be reached or kept (src-tauri/src/account.rs). */
 export type Problem =

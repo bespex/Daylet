@@ -372,3 +372,83 @@ fn the_desktop_reads_place_alarms_and_a_refusal() {
     assert!(!dentist.declined);
     assert!(events.iter().find(|e| e.uid == "no").unwrap().declined);
 }
+
+#[test]
+fn unmanaged_valarms_survive_reminder_edits() {
+    let ics = cal(
+        "BEGIN:VEVENT\r\nUID:alm\r\nDTSTAMP:20261201T000000Z\r\nSUMMARY:Termin\r\n\
+         DTSTART:20261216T100000Z\r\nDTEND:20261216T110000Z\r\n\
+         BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT15M\r\nEND:VALARM\r\n\
+         BEGIN:VALARM\r\nACTION:EMAIL\r\nTRIGGER:-PT30M\r\nDESCRIPTION:Mail\r\nEND:VALARM\r\n\
+         BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER;VALUE=DATE-TIME:20261216T090000Z\r\nEND:VALARM\r\n\
+         BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER;RELATED=END:-PT5M\r\nEND:VALARM\r\n\
+         END:VEVENT\r\n",
+    );
+    let e = event(&ics, d(12, 16), None, "").unwrap();
+    assert_eq!(e.content.reminders, [15]);
+    let mut new = content(&e);
+    new.reminders = vec![60];
+    let saved = save(&ics, d(12, 16), None, &new, false, now()).unwrap();
+    assert!(saved.contains("TRIGGER:-PT1H"), "{saved}");
+    assert!(!saved.contains("TRIGGER:-PT15M"), "{saved}");
+    assert!(saved.contains("ACTION:EMAIL"), "{saved}");
+    assert!(
+        saved.contains("TRIGGER;VALUE=DATE-TIME:20261216T090000Z"),
+        "{saved}"
+    );
+    assert!(saved.contains("TRIGGER;RELATED=END:-PT5M"), "{saved}");
+}
+
+#[test]
+fn delete_following_truncates_series_or_drops_from_first() {
+    let ics = cal(SYNC);
+    // Deleting from the first occurrence removes the whole object.
+    assert!(
+        delete_following(&ics, d(11, 30), None, now())
+            .unwrap()
+            .is_none()
+    );
+    // Deleting from the second occurrence truncates with UNTIL=20261213T235959Z.
+    let kept = delete_following(&ics, d(12, 14), None, now())
+        .unwrap()
+        .unwrap();
+    assert!(kept.contains("UNTIL=20261213T235959Z"), "{kept}");
+    assert!(event(&kept, d(12, 7), None, "").is_some());
+    assert!(event(&kept, d(12, 14), None, "").is_none());
+}
+
+#[test]
+fn save_following_splits_series_and_shifts_weekday() {
+    let ics = cal(
+        "BEGIN:VEVENT\r\nUID:kurs\r\nDTSTAMP:20261201T000000Z\r\nSUMMARY:Kurs\r\n\
+         DTSTART:20261207T180000\r\nDTEND:20261207T190000\r\n\
+         RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=10\r\nEND:VEVENT\r\n",
+    );
+    let e = event(&ics, d(12, 14), None, "").unwrap();
+    let mut new = content(&e);
+    // Move Monday 2026-12-14 -> Wednesday 2026-12-16
+    new.time.first = "2026-12-16".into();
+    new.time.last = "2026-12-16".into();
+    new.title = "Kurs (neu)".into();
+    let SplitResult::Split { truncated, created } =
+        save_following(&ics, d(12, 14), None, &new, "kurs-new", now()).unwrap()
+    else {
+        panic!("expected split");
+    };
+    assert!(truncated.contains("UNTIL=20261213T235959Z"), "{truncated}");
+    assert!(!truncated.contains("COUNT="), "{truncated}");
+    assert!(event(&truncated, d(12, 7), None, "").is_some());
+    assert!(event(&truncated, d(12, 14), None, "").is_none());
+
+    assert!(created.contains("UID:kurs-new"), "{created}");
+    assert!(created.contains("BYDAY=WE"), "{created}");
+    assert!(!created.contains("COUNT="), "{created}");
+    assert_eq!(
+        event(&created, d(12, 16), None, "").unwrap().content.title,
+        "Kurs (neu)"
+    );
+    assert_eq!(
+        event(&created, d(12, 23), None, "").unwrap().content.title,
+        "Kurs (neu)"
+    );
+}

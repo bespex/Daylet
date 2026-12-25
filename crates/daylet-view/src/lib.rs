@@ -94,6 +94,8 @@ struct State {
     removed: Vec<Preparation>,
     /// How it was before the last answer to a chip, for *Rückgängig*.
     before: Option<chip::Before>,
+    /// How a type was before the last rename/cue change or deletion, for *Rückgängig*.
+    type_before: Option<TypeBefore>,
     /// The calendars were read since the start, not only shown as they were kept.
     read: bool,
     types: Vec<EventType>,
@@ -405,6 +407,7 @@ impl Data {
                 preparations,
                 removed: Vec::new(),
                 before: None,
+                type_before: None,
                 read: false,
                 types,
                 catalog,
@@ -689,25 +692,41 @@ impl Data {
             st.types.push(new);
             return Ok(());
         }
+        if let TypeEdit::Delete { id } = &edit {
+            let pos = st
+                .types
+                .iter()
+                .position(|t| &t.id == id)
+                .ok_or_else(|| format!("unknown type {id}"))?;
+            let removed = st.types.remove(pos);
+            st.forget(Kind::Type, &removed.id)?;
+            st.type_before = Some(TypeBefore::Deleted(pos, removed));
+            return Ok(());
+        }
         let id = match &edit {
             TypeEdit::CycleLead { id, .. }
             | TypeEdit::Remove { id, .. }
-            | TypeEdit::Add { id, .. } => id.clone(),
-            TypeEdit::Copy { .. } => unreachable!(),
+            | TypeEdit::Add { id, .. }
+            | TypeEdit::Update { id, .. } => id.clone(),
+            TypeEdit::Copy { .. } | TypeEdit::Delete { .. } => unreachable!(),
         };
-        let t = st
+        let pos = st
             .types
-            .iter_mut()
-            .find(|t| t.id == id)
+            .iter()
+            .position(|t| t.id == id)
             .ok_or_else(|| format!("unknown type {id}"))?;
+        let old = st.types[pos].clone();
         match edit {
             TypeEdit::CycleLead { index, .. } => {
-                let p = t.preparations.get_mut(index).ok_or("no such preparation")?;
+                let p = st.types[pos]
+                    .preparations
+                    .get_mut(index)
+                    .ok_or("no such preparation")?;
                 p.lead = p.lead.next();
             }
             TypeEdit::Remove { index, .. } => {
-                if index < t.preparations.len() {
-                    t.preparations.remove(index);
+                if index < st.types[pos].preparations.len() {
+                    st.types[pos].preparations.remove(index);
                 }
             }
             TypeEdit::Add { title, .. } => {
@@ -715,13 +734,75 @@ impl Data {
                 if title.is_empty() {
                     return Err("empty title".into());
                 }
-                t.preparations
+                st.types[pos]
+                    .preparations
                     .push(TypePreparation::new(title, Lead::SameDay));
             }
-            TypeEdit::Copy { .. } => {}
+            TypeEdit::Update { name, cues, .. } => {
+                let name = name.trim();
+                if name.is_empty() {
+                    return Err("Name darf nicht leer sein.".into());
+                }
+                let t = &mut st.types[pos];
+                t.name = name.to_string();
+                // Keep non-keyword cues (Birthday, Calendar) intact and replace keyword cues.
+                let fixed: Vec<Cue> = t
+                    .cues
+                    .iter()
+                    .filter(|c| !matches!(c, Cue::Keyword(_)))
+                    .cloned()
+                    .collect();
+                let fixed_labels: HashSet<String> = fixed
+                    .iter()
+                    .map(|c| match c {
+                        Cue::Birthday => "Kontakte".to_string(),
+                        Cue::Calendar(cal) => format!("Kalender {cal}"),
+                        Cue::Keyword(k) => k.clone(),
+                    })
+                    .collect();
+                let mut next_cues = fixed;
+                let mut seen: HashSet<String> = HashSet::new();
+                for raw in cues {
+                    let word = raw.trim();
+                    if word.is_empty() || fixed_labels.contains(word) {
+                        continue;
+                    }
+                    let lower = word.to_lowercase();
+                    if seen.insert(lower) {
+                        next_cues.push(Cue::Keyword(word.to_string()));
+                    }
+                }
+                t.cues = next_cues;
+                st.type_before = Some(TypeBefore::Updated(old));
+            }
+            TypeEdit::Copy { .. } | TypeEdit::Delete { .. } => {}
         }
-        let record = Record::Type(t.clone());
+        let record = Record::Type(st.types[pos].clone());
         st.save(record)
+    }
+
+    /// Take the last type rename, cue edit, or deletion back.
+    pub fn undo_type(&self) -> Result<(), String> {
+        let mut st = self.state();
+        let Some(before) = st.type_before.take() else {
+            return Ok(());
+        };
+        match before {
+            TypeBefore::Deleted(pos, t) => {
+                let at = pos.min(st.types.len());
+                st.save(Record::Type(t.clone()))?;
+                st.types.insert(at, t);
+            }
+            TypeBefore::Updated(old) => {
+                st.save(Record::Type(old.clone()))?;
+                if let Some(slot) = st.types.iter_mut().find(|t| t.id == old.id) {
+                    *slot = old;
+                } else {
+                    st.types.push(old);
+                }
+            }
+        }
+        Ok(())
     }
 
     /// `weeks` weeks from the one of `start` on, for the outlook.
@@ -1334,6 +1415,11 @@ impl PhraseDto {
     }
 }
 
+enum TypeBefore {
+    Updated(EventType),
+    Deleted(usize, EventType),
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum TypeEdit {
@@ -1349,6 +1435,16 @@ pub enum TypeEdit {
     Add {
         id: String,
         title: String,
+    },
+    /// Rename an own type and update its keyword cues.
+    Update {
+        id: String,
+        name: String,
+        cues: Vec<String>,
+    },
+    /// Remove an own type (reversible via `undo_type`).
+    Delete {
+        id: String,
     },
     /// Take a catalog type over into the own ones.
     Copy {
@@ -1692,5 +1788,35 @@ mod tests {
                 .is_err()
         );
         assert_eq!(data.types().catalog.len(), 3);
+
+        // T65: rename, update cues, delete, and undo.
+        data.edit_type(TypeEdit::Update {
+            id: "t-doc".into(),
+            name: "Praxis".into(),
+            cues: vec!["Zahnarzt".into(), "Hausarzt".into(), "zahnarzt".into()],
+        })
+        .unwrap();
+        let renamed = data
+            .types()
+            .own
+            .into_iter()
+            .find(|t| t.id == "t-doc")
+            .unwrap();
+        assert_eq!(renamed.name, "Praxis");
+        assert_eq!(renamed.cues, vec!["Zahnarzt", "Hausarzt"]);
+        data.undo_type().unwrap();
+        let restored = data
+            .types()
+            .own
+            .into_iter()
+            .find(|t| t.id == "t-doc")
+            .unwrap();
+        assert_eq!(restored.name, "Arzttermin");
+
+        data.edit_type(TypeEdit::Delete { id: "t-doc".into() })
+            .unwrap();
+        assert!(data.types().own.iter().all(|t| t.id != "t-doc"));
+        data.undo_type().unwrap();
+        assert!(data.types().own.iter().any(|t| t.id == "t-doc"));
     }
 }

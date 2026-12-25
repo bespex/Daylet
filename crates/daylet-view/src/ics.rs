@@ -246,6 +246,205 @@ pub fn delete(
     Ok(Some(object.to_string()))
 }
 
+/// Result of changing a recurring series from one occurrence onward (*dieser und alle folgenden*).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SplitResult {
+    /// The occurrence was the first one: the existing object was updated in place.
+    InPlace(String),
+    /// Earlier occurrences stay in `truncated`; the changed series starts anew in `created`.
+    Split { truncated: String, created: String },
+}
+
+/// The object without the occurrence on `date` and all following occurrences of its series;
+/// `None`: the occurrence is the first (or not a series), so the whole object is deleted.
+pub fn delete_following(
+    ics: &str,
+    date: NaiveDate,
+    start: Option<NaiveTime>,
+    now: DateTime<Utc>,
+) -> Result<Option<String>, String> {
+    let mut object = Object::parse(ics).ok_or("Der Termin lässt sich nicht lesen.")?;
+    let _found = object
+        .find(date, start)
+        .ok_or("Der Termin ist nicht mehr da.")?;
+    let Some(master) = object.master() else {
+        return Ok(None);
+    };
+    if !master.repeats() || master.start_date().is_some_and(|first| date <= first) {
+        return Ok(None);
+    }
+    truncate_before(&mut object, date, now)?;
+    Ok(Some(object.to_string()))
+}
+
+/// Writes `new` over the occurrence on `date` and all following occurrences of its series.
+/// Earlier occurrences remain untouched; if `date` is after the first occurrence, the series is
+/// split into the truncated existing object and a new series object with `new_uid`.
+pub fn save_following(
+    ics: &str,
+    date: NaiveDate,
+    start: Option<NaiveTime>,
+    new: &ContentDto,
+    new_uid: &str,
+    now: DateTime<Utc>,
+) -> Result<SplitResult, String> {
+    let mut object = Object::parse(ics).ok_or("Der Termin lässt sich nicht lesen.")?;
+    let found = object
+        .find(date, start)
+        .ok_or("Der Termin ist nicht mehr da.")?;
+    let old_time = found.draft();
+    let master_idx = object.master_index().ok_or("Die Serie fehlt.")?;
+    let rrule = object.root.children[master_idx]
+        .prop("RRULE")
+        .map(|p| p.value.clone())
+        .ok_or("Der Termin hat keine Serienregel.")?;
+    let first = object.root.children[master_idx].start_date();
+    let old_day = parse(&old_time.first)?;
+    let new_day = parse(&new.time.first)?;
+
+    if first.is_some_and(|f| date <= f) {
+        let zones = object.cal.build_owned_tz_resolver();
+        let target = &mut object.root.children[master_idx];
+        target.set(Prop::text("SUMMARY", new.title.trim()));
+        for (name, value) in [("LOCATION", &new.place), ("DESCRIPTION", &new.notes)] {
+            if value.trim().is_empty() {
+                target.remove(name);
+            } else {
+                target.set(Prop::text(name, value.trim()));
+            }
+        }
+        let form = target.start_form();
+        target.set_time(&new.time, form, &zones);
+        let shifted = shift_rrule(&rrule, old_day, new_day, false);
+        target.set(Prop::new("RRULE", shifted));
+        let sequence = target
+            .prop("SEQUENCE")
+            .and_then(|s| s.value.trim().parse::<i64>().ok())
+            .unwrap_or(0);
+        target.set(Prop::new("SEQUENCE", (sequence + 1).to_string()));
+        if new.reminders != target.reminders() {
+            target.set_reminders(&new.reminders);
+        }
+        target.set(Prop::new("DTSTAMP", stamp(now)));
+        target.set(Prop::new("LAST-MODIFIED", stamp(now)));
+        return Ok(SplitResult::InPlace(object.to_string()));
+    }
+
+    truncate_before(&mut object, date, now)?;
+    let next_rule = shift_rrule(&rrule, old_day, new_day, true);
+    let created = create(new_uid, new, Some(&next_rule), now);
+    Ok(SplitResult::Split {
+        truncated: object.to_string(),
+        created,
+    })
+}
+
+/// Truncates a recurring object so no occurrences remain on or after `cutoff`.
+fn truncate_before(
+    object: &mut Object,
+    cutoff: NaiveDate,
+    now: DateTime<Utc>,
+) -> Result<(), String> {
+    let prev = cutoff.pred_opt().ok_or("Das Datum liegt zu weit zurück.")?;
+    let master_idx = object.master_index().ok_or("Die Serie fehlt.")?;
+    let all_day = matches!(object.root.children[master_idx].start_form(), Form::Date);
+    let until = if all_day {
+        prev.format("%Y%m%d").to_string()
+    } else {
+        format!("{}T235959Z", prev.format("%Y%m%d"))
+    };
+
+    // Drop exception VEVENTs on or after cutoff.
+    let mut keep_children = Vec::with_capacity(object.root.children.len());
+    for (i, child) in object.root.children.drain(..).enumerate() {
+        if i != master_idx
+            && child.name == "VEVENT"
+            && child
+                .prop("RECURRENCE-ID")
+                .and_then(|p| ics_date(&p.value))
+                .is_some_and(|d| d >= cutoff)
+        {
+            continue;
+        }
+        keep_children.push(child);
+    }
+    object.root.children = keep_children;
+
+    let master_idx = object.master_index().ok_or("Die Serie fehlt.")?;
+    let master = &mut object.root.children[master_idx];
+    let old_rule = master
+        .prop("RRULE")
+        .map(|p| p.value.clone())
+        .ok_or("Der Termin hat keine Serienregel.")?;
+    let mut parts: Vec<String> = old_rule
+        .split(';')
+        .filter(|part| {
+            let up = part.trim().to_ascii_uppercase();
+            !up.is_empty() && !up.starts_with("UNTIL=") && !up.starts_with("COUNT=")
+        })
+        .map(|s| s.trim().to_string())
+        .collect();
+    parts.push(format!("UNTIL={until}"));
+    master.set(Prop::new("RRULE", parts.join(";")));
+
+    // Drop EXDATE properties on or after cutoff.
+    master.props.retain(|p| {
+        if p.name != "EXDATE" {
+            return true;
+        }
+        !ics_date(&p.value).is_some_and(|d| d >= cutoff)
+    });
+
+    master.set(Prop::new("DTSTAMP", stamp(now)));
+    master.set(Prop::new("LAST-MODIFIED", stamp(now)));
+    Ok(())
+}
+
+fn ics_date(value: &str) -> Option<NaiveDate> {
+    let digits: String = value.trim().chars().take(8).collect();
+    NaiveDate::parse_from_str(&digits, "%Y%m%d").ok()
+}
+
+fn rfc_weekday(day: NaiveDate) -> &'static str {
+    use chrono::Datelike;
+    match day.weekday() {
+        chrono::Weekday::Mon => "MO",
+        chrono::Weekday::Tue => "TU",
+        chrono::Weekday::Wed => "WE",
+        chrono::Weekday::Thu => "TH",
+        chrono::Weekday::Fri => "FR",
+        chrono::Weekday::Sat => "SA",
+        chrono::Weekday::Sun => "SU",
+    }
+}
+
+/// Adjusts an `RRULE` for a split series: drops `COUNT` when requested and shifts a single
+/// matching `BYDAY` weekday if the event moved to another day of the week.
+fn shift_rrule(rule: &str, old_day: NaiveDate, new_day: NaiveDate, drop_count: bool) -> String {
+    let old_wd = rfc_weekday(old_day);
+    let new_wd = rfc_weekday(new_day);
+    rule.split(';')
+        .filter_map(|part| {
+            let trimmed = part.trim();
+            if trimmed.is_empty() {
+                return None;
+            }
+            let up = trimmed.to_ascii_uppercase();
+            if drop_count && up.starts_with("COUNT=") {
+                return None;
+            }
+            if old_wd != new_wd
+                && let Some(val) = up.strip_prefix("BYDAY=")
+                && val == old_wd
+            {
+                return Some(format!("BYDAY={new_wd}"));
+            }
+            Some(trimmed.to_string())
+        })
+        .collect::<Vec<_>>()
+        .join(";")
+}
+
 /// A new calendar object with one event; `rule` an `RRULE` value like `FREQ=WEEKLY`.
 pub fn create(uid: &str, content: &ContentDto, rule: Option<&str>, now: DateTime<Utc>) -> String {
     let mut event = Comp::new("VEVENT");
@@ -885,27 +1084,45 @@ impl Comp {
         });
     }
 
+    /// Whether a `VALARM` is a standard relative-to-start display alarm managed by Daylet.
+    /// Non-display (e.g. EMAIL/AUDIO), absolute (`VALUE=DATE-TIME`), or end-relative (`RELATED=END`)
+    /// alarms are left untouched when reminders are edited.
+    fn is_managed_alarm(c: &Comp) -> bool {
+        if c.name != "VALARM" {
+            return false;
+        }
+        if let Some(action) = c.prop("ACTION")
+            && !action.value.trim().eq_ignore_ascii_case("DISPLAY")
+        {
+            return false;
+        }
+        let Some(t) = c.prop("TRIGGER") else {
+            return false;
+        };
+        if t.param("VALUE")
+            .is_some_and(|v| v.eq_ignore_ascii_case("DATE-TIME"))
+            || t.param("RELATED")
+                .is_some_and(|r| r.eq_ignore_ascii_case("END"))
+        {
+            return false;
+        }
+        duration_minutes(&t.value).is_some()
+    }
+
     /// Minutes before the start of its alarms that count from the start.
     fn reminders(&self) -> Vec<i64> {
         self.children
             .iter()
-            .filter(|c| c.name == "VALARM")
+            .filter(|c| Self::is_managed_alarm(c))
             .filter_map(|a| {
                 let t = a.prop("TRIGGER")?;
-                if t.param("VALUE")
-                    .is_some_and(|v| v.eq_ignore_ascii_case("DATE-TIME"))
-                    || t.param("RELATED")
-                        .is_some_and(|r| r.eq_ignore_ascii_case("END"))
-                {
-                    return None;
-                }
                 duration_minutes(&t.value).map(|m| -m)
             })
             .collect()
     }
 
     fn set_reminders(&mut self, reminders: &[i64]) {
-        self.children.retain(|c| c.name != "VALARM");
+        self.children.retain(|c| !Self::is_managed_alarm(c));
         for &m in reminders {
             let mut alarm = Comp::new("VALARM");
             alarm.set(Prop::new("ACTION", "DISPLAY".into()));

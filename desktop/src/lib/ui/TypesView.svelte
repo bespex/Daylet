@@ -3,26 +3,81 @@
   // small marks, each with its lead (a click moves it on) and × to remove; a field to add one. Below
   // the catalog with Übernehmen.
   import { onMount, tick } from "svelte";
-  import { editType, getTypes } from "../backend";
-  import type { TypeEdit, Types } from "../types";
+  import { editType, getTypes, undoType } from "../backend";
+  import type { Desk } from "../desk.svelte";
+  import type { EventType, TypeEdit, Types } from "../types";
   import { leadLabel } from "../words";
 
   interface Props {
     /** A type the search found: brought in view. */
     sought?: string | null;
+    desk?: Desk;
+    onchange?: () => void;
   }
-  let { sought = null }: Props = $props();
+  let { sought = null, desk, onchange }: Props = $props();
 
   let types = $state<Types | null>(null);
   let drafts = $state<Record<string, string>>({});
+  let editingId = $state<string | null>(null);
+  let editName = $state("");
+  let editCues = $state("");
+  let failed = $state("");
 
   async function load(): Promise<void> {
-    types = await getTypes();
+    try {
+      types = await getTypes();
+    } catch (e) {
+      failed = String(e);
+    }
   }
 
-  async function edit(e: TypeEdit): Promise<void> {
-    await editType(e);
-    await load();
+  async function edit(e: TypeEdit, undoText?: string): Promise<void> {
+    failed = "";
+    try {
+      await editType(e);
+      await load();
+      onchange?.();
+      if (undoText && desk) {
+        desk.show(undoText, async () => {
+          desk.toast = null;
+          try {
+            await undoType();
+            await load();
+            onchange?.();
+          } catch (err) {
+            failed = String(err);
+          }
+        });
+      }
+    } catch (err) {
+      failed = String(err);
+    }
+  }
+
+  function startEdit(t: EventType): void {
+    editingId = t.id;
+    editName = t.name;
+    editCues = t.cues.join(", ");
+  }
+
+  async function saveEdit(id: string, ev: SubmitEvent): Promise<void> {
+    ev.preventDefault();
+    const name = editName.trim();
+    if (!name) {
+      failed = "Name darf nicht leer sein.";
+      return;
+    }
+    const cues = editCues
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    editingId = null;
+    await edit({ kind: "update", id, name, cues }, `Typ „${name}“ geändert.`);
+  }
+
+  async function removeType(t: EventType): Promise<void> {
+    if (editingId === t.id) editingId = null;
+    await edit({ kind: "delete", id: t.id }, `Typ „${t.name}“ gelöscht.`);
   }
 
   async function add(id: string, ev: SubmitEvent): Promise<void> {
@@ -40,13 +95,42 @@
   });
 </script>
 
+{#if failed}
+  <p class="bad" role="alert">{failed}</p>
+{/if}
+
 {#if types}
   <section>
     <h2 class="zone"><span>Deine Typen</span><span class="meta">{types.own.length}</span></h2>
     {#each types.own as t (t.id)}
       <div class="type" class:sought={t.id === sought}>
-        <div class="name">{t.name}</div>
-        <div class="cues">Erkennung: {t.cues.join(", ")}</div>
+        {#if editingId === t.id}
+          <form class="edit-form" onsubmit={(e) => saveEdit(t.id, e)}>
+            <label>
+              <span>Name</span>
+              <input bind:value={editName} required />
+            </label>
+            <label>
+              <span>Stichworte (mit Komma getrennt)</span>
+              <input bind:value={editCues} placeholder="z. B. Zahnarzt, Praxis" />
+            </label>
+            <div class="edit-actions">
+              <button type="submit" class="fill">Sichern</button>
+              <button type="button" class="quiet" onclick={() => (editingId = null)}>Abbrechen</button>
+            </div>
+          </form>
+        {:else}
+          <div class="head">
+            <div>
+              <div class="name">{t.name}</div>
+              <div class="cues">Erkennung: {t.cues.join(", ") || "keine Stichworte"}</div>
+            </div>
+            <div class="row-actions">
+              <button class="quiet" onclick={() => startEdit(t)}>Ändern</button>
+              <button class="quiet danger" onclick={() => removeType(t)}>Löschen</button>
+            </div>
+          </div>
+        {/if}
         <div class="marks">
           {#each t.preparations as p, i (i)}
             <span class="mark">
@@ -205,5 +289,61 @@
   }
   .empty {
     color: var(--sx-ink-3);
+  }
+  .bad {
+    margin: 0 0 10px;
+    font-size: 13px;
+    color: var(--sx-danger);
+  }
+  .row-actions {
+    display: flex;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .quiet {
+    border: 0;
+    background: none;
+    color: var(--sx-ink-2);
+    font: inherit;
+    font-size: 12px;
+    padding: 3px 6px;
+    border-radius: var(--sx-radius-s);
+    cursor: pointer;
+  }
+  .quiet:hover {
+    background: var(--sx-raised, var(--sx-panel));
+    color: var(--sx-ink);
+  }
+  .quiet.danger:hover {
+    color: var(--sx-danger);
+  }
+  .edit-form {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 4px;
+  }
+  .edit-form label {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 11.5px;
+    color: var(--sx-ink-2);
+  }
+  .edit-form input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 5px 8px;
+    border: 1px solid var(--sx-line);
+    border-radius: var(--sx-radius-m);
+    background: var(--sx-field);
+    color: var(--sx-ink);
+    font: inherit;
+    font-size: 13px;
+  }
+  .edit-actions {
+    display: flex;
+    gap: 8px;
+    align-items: center;
   }
 </style>

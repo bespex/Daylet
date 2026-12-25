@@ -44,6 +44,7 @@
   import DayCard from "./lib/ui/DayCard.svelte";
   import DayList, { type EventRef } from "./lib/ui/DayList.svelte";
   import DeskLayer from "./lib/ui/DeskLayer.svelte";
+  import FreePanel from "./lib/ui/FreePanel.svelte";
   import PlannerMonths from "./lib/ui/PlannerMonths.svelte";
   import PlannerWeeks from "./lib/ui/PlannerWeeks.svelte";
   import SunBar from "./lib/ui/SunBar.svelte";
@@ -65,6 +66,8 @@
   let axisFrom = $state(axisFor(selected, selected, range));
   let fit = $state<FitKind | null>(null);
   let onlyWeekend = $state(false);
+  /** *Frei* & *Andere fragen* panel in place of the time axis. */
+  let freeMode = $state(false);
   /** The appointment of the chosen day the keyboard is on. */
   let picked = $state<number | null>(null);
 
@@ -442,6 +445,15 @@
       >
         Nur Wochenende
       </button>
+      <button
+        class="btn"
+        class:on={freeMode}
+        aria-pressed={freeMode}
+        title="Freie Zeiten nach Dauer suchen und andere fragen"
+        onclick={() => (freeMode = !freeMode)}
+      >
+        Frei &amp; Fragen
+      </button>
     </div>
     <button class="btn new" title="Neuer Termin am gewählten Tag (N)" onclick={() => newOn(selected)}>+ Termin</button>
   </header>
@@ -479,7 +491,9 @@
     </aside>
 
     <main>
-      {#if range === "w" && horizon}
+      {#if freeMode}
+        <FreePanel {today} startFrom={selected} {desk} onpick={(date, at) => newOn(date, at)} onselect={select} />
+      {:else if range === "w" && horizon}
         <PlannerWeeks
           weeks={horizon.weeks}
           routine={horizon.routine}

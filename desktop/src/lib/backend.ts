@@ -18,13 +18,16 @@ import type {
   Lead,
   Preparation,
   EventTime,
+  FitKind,
   Found,
+  FreeTime,
   NotifySettings,
   Offer,
   Outlook,
   People,
   PlaceOffers,
   Room,
+  Round,
   Target,
   TimeChange,
   TypeEdit,
@@ -37,6 +40,11 @@ const inTauri = "__TAURI_INTERNALS__" in window;
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   const { invoke } = await import("@tauri-apps/api/core");
   return invoke<T>(cmd, args);
+}
+
+/** Non-null if Daylet could not open its local database at startup and edits won't be saved. */
+export function getStorageError(): Promise<string | null> {
+  return inTauri ? call<string | null>("storage_error") : Promise.resolve(null);
 }
 
 /** The view of a day, or of today. */
@@ -153,6 +161,38 @@ export function getTypes(): Promise<Types> {
 /** Change an own type or take a catalog type over. */
 export function editType(edit: TypeEdit): Promise<void> {
   return inTauri ? call("edit_type", { edit }) : Promise.resolve(mock.editType(edit));
+}
+
+/** Take the last type rename, cue edit, or deletion back. */
+export function undoType(): Promise<void> {
+  return inTauri ? call("undo_type") : Promise.resolve(mock.undoType());
+}
+
+/** Free stretches of at least `length` minutes in `window` over `days` days from `start`. */
+export function getFreeTimes(start: string, days: number, window: FitKind, length: number): Promise<FreeTime[]> {
+  return inTauri
+    ? call<FreeTime[]>("free_times", { start, days, window, length })
+    : Promise.resolve(mock.freeTimes(start, days, window, length));
+}
+
+/** Open rounds (*Andere fragen*) kept on this device. */
+export function getRounds(): Promise<Round[]> {
+  return inTauri ? call<Round[]>("rounds") : Promise.resolve(mock.rounds());
+}
+
+/** Save a new or updated round (*Andere fragen*). */
+export function putRound(round: Round): Promise<Round> {
+  return inTauri ? call<Round>("put_round", { round }) : Promise.resolve(mock.putRound(round));
+}
+
+/** Record who can make which offered times of a round. */
+export function answerRound(id: string, name: string, suits: number[]): Promise<void> {
+  return inTauri ? call("answer_round", { id, name, suits }) : Promise.resolve(mock.answerRound(id, name, suits));
+}
+
+/** Close a round (*Andere fragen*). */
+export function endRound(id: string): Promise<void> {
+  return inTauri ? call("end_round", { id }) : Promise.resolve(mock.endRound(id));
 }
 
 /** The account and how its last read went. */
@@ -322,7 +362,7 @@ export function wholeSeriesPossible(old: EventTime, next: EventTime): Promise<bo
   return inTauri ? call<boolean>("whole_series", { old, new: next }) : Promise.resolve(mock.wholeSeries(old, next));
 }
 
-/** *Sichern*: the content over the occurrence, or over its whole series. Throws the reason. */
+/** *Sichern*: the content over the occurrence, its following occurrences, or its whole series. Throws the reason. */
 export function saveEvent(
   calendar: string,
   uid: string,
@@ -330,9 +370,10 @@ export function saveEvent(
   start: string | null,
   content: EventContent,
   whole: boolean,
+  following = false,
 ): Promise<void> {
   return inTauri
-    ? call("save_event", { calendar, uid, date, start, content, whole })
+    ? call("save_event", { calendar, uid, date, start, content, whole, following })
     : mock.saveEvent(uid, date, content, whole);
 }
 
@@ -348,15 +389,18 @@ export function createEvent(
     : mock.createEvent(calendar, content, rule, offer);
 }
 
-/** Delete the occurrence, or its whole series. */
+/** Delete the occurrence, its following occurrences, or its whole series. */
 export function deleteEvent(
   calendar: string,
   uid: string,
   date: string,
   start: string | null,
   whole: boolean,
+  following = false,
 ): Promise<void> {
-  return inTauri ? call("delete_event", { calendar, uid, date, start, whole }) : mock.deleteEvent(uid, date, whole);
+  return inTauri
+    ? call("delete_event", { calendar, uid, date, start, whole, following })
+    : mock.deleteEvent(uid, date, whole);
 }
 
 /** Take the last change of an event back. */

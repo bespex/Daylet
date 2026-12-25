@@ -427,20 +427,30 @@
   // ---- preparations ------------------------------------------------------------------------------
 
   async function toggle(id: string): Promise<void> {
-    await togglePreparation(id);
-    await loadPreps();
-    onchanged();
+    problem = null;
+    try {
+      await togglePreparation(id);
+      await loadPreps();
+      onchanged();
+    } catch (e) {
+      problem = String(e);
+    }
   }
 
   async function addPrep(e: SubmitEvent): Promise<void> {
     e.preventDefault();
     const title = prepTitle.trim();
     if (!ref || !title) return;
-    await addPreparation(ref.uid, ref.date, title, prepLead);
-    prepTitle = "";
-    prepLead = "sameDay";
-    await loadPreps();
-    onchanged();
+    problem = null;
+    try {
+      await addPreparation(ref.uid, ref.date, title, prepLead);
+      prepTitle = "";
+      prepLead = "sameDay";
+      await loadPreps();
+      onchanged();
+    } catch (err) {
+      problem = String(err);
+    }
   }
 
   // ---- writing -----------------------------------------------------------------------------------
@@ -458,24 +468,24 @@
     }
   }
 
-  /** *Sichern*: a series asks what is meant, if both are possible. */
+  /** *Sichern*: a series asks what is meant (this one, this and following, or whole series). */
   async function save(): Promise<void> {
     await pending;
     if (busy || !next.title.trim()) return;
     if (fresh) return create();
     if (!detail) return;
     if (!changed) return back();
-    if (mayOne && mayAll) {
+    if (detail.series) {
       deleting = false;
       go("which");
-    } else void store(!mayOne && detail.series);
+    } else void store(false, false);
   }
 
-  function store(whole: boolean): Promise<void> {
+  function store(whole: boolean, following = false): Promise<void> {
     return writing(async () => {
       const d = detail!;
       const old = ref!.date;
-      await saveEvent(d.calendar, d.uid, old, start, $state.snapshot(next), whole);
+      await saveEvent(d.calendar, d.uid, old, start, $state.snapshot(next), whole, following);
       const time = next.time;
       const same =
         time.allDay === content.time.allDay &&
@@ -484,9 +494,11 @@
         (time.allDay || (time.from === content.time.from && time.until === content.time.until));
       const text = same
         ? "Gesichert"
-        : whole
-          ? `${wholeSeries(d.repeat ?? "", old)} geändert`
-          : `Verschoben auf ${dayAndMonth(time.first, today)}${time.allDay ? "" : `, ${time.from}`}`;
+        : following
+          ? `Ab ${dayAndMonth(time.first, today)} geändert`
+          : whole
+            ? `${wholeSeries(d.repeat ?? "", old)} geändert`
+            : `Verschoben auf ${dayAndMonth(time.first, today)}${time.allDay ? "" : `, ${time.from}`}`;
       onshow(whole ? old : time.first);
       ondone(text, undoEvent);
     });
@@ -531,16 +543,18 @@
     else void drop(false);
   }
 
-  function drop(whole: boolean): Promise<void> {
+  function drop(whole: boolean, following = false): Promise<void> {
     return writing(async () => {
       const d = detail!;
       const date = ref!.date;
-      await deleteEvent(d.calendar, d.uid, date, start, whole);
-      const text = whole
-        ? `${wholeSeries(d.repeat ?? "", content.time.first)} gelöscht`
-        : d.series
-          ? `${content.title} am ${dayAndMonth(content.time.first, today)} gelöscht`
-          : `${content.title} gelöscht`;
+      await deleteEvent(d.calendar, d.uid, date, start, whole, following);
+      const text = following
+        ? `${content.title} ab ${dayAndMonth(content.time.first, today)} gelöscht`
+        : whole
+          ? `${wholeSeries(d.repeat ?? "", content.time.first)} gelöscht`
+          : d.series
+            ? `${content.title} am ${dayAndMonth(content.time.first, today)} gelöscht`
+            : `${content.title} gelöscht`;
       ondone(text, undoEvent);
     });
   }
@@ -841,7 +855,13 @@
               <path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z" /><circle cx="12" cy="10" r="2" />
             </svg>
             <div class="grow selectable">{content.place}</div>
-            <button class="quiet accent" onclick={() => openPlace(content.place)}>
+            <button
+              class="quiet accent"
+              onclick={() =>
+                openPlace(content.place).catch((e) => {
+                  problem = String(e);
+                })}
+            >
               {placeIsLink(content.place) ? "Öffnen" : "Route"}
             </button>
           </div>
@@ -1135,13 +1155,16 @@
             class:filled={!deleting}
             data-first
             disabled={busy}
-            onclick={() => (deleting ? drop(false) : store(false))}
+            onclick={() => (deleting ? drop(false, false) : store(false, false))}
           >
             Nur {longDay(day, today)}
           </button>
         {/if}
+        <button class="btn" disabled={busy} onclick={() => (deleting ? drop(false, true) : store(false, true))}>
+          Ab {longDay(day, today)} alle folgenden
+        </button>
         {#if deleting || mayAll}
-          <button class="btn" disabled={busy} onclick={() => (deleting ? drop(true) : store(true))}>
+          <button class="btn" disabled={busy} onclick={() => (deleting ? drop(true, false) : store(true, false))}>
             {wholeSeries(detail.repeat ?? "", day)}
           </button>
         {/if}
