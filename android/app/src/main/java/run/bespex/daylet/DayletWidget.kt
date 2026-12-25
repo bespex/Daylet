@@ -13,7 +13,6 @@ import android.text.TextPaint
 import android.util.SizeF
 import android.util.TypedValue
 import android.util.Log
-import android.view.Gravity
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
@@ -383,7 +382,7 @@ internal object DayletWidget {
                 val start = (busy[0] - sun.frameStart).coerceIn(0, span)
                 val end = (busy[1] - sun.frameStart).coerceIn(start, span)
                 views.setViewLayoutWidth(viewId, (widthDp * (end - start).toFloat() / span).coerceAtLeast(2f), TypedValue.COMPLEX_UNIT_DIP)
-                views.setViewLayoutMargin(viewId, Gravity.LEFT, widthDp * start.toFloat() / span, TypedValue.COMPLEX_UNIT_DIP)
+                views.setViewLayoutMargin(viewId, RemoteViews.MARGIN_LEFT, widthDp * start.toFloat() / span, TypedValue.COMPLEX_UNIT_DIP)
                 views.setInt(viewId, "setBackgroundColor", palette.busy.toArgb())
                 views.setViewVisibility(viewId, android.view.View.VISIBLE)
             }
@@ -393,7 +392,7 @@ internal object DayletWidget {
         val current = java.time.LocalTime.now()
         val now = current.hour * 60 + current.minute
         if (now in sun.frameStart until sun.frameEnd) {
-            views.setViewLayoutMargin(nowId, Gravity.LEFT, widthDp * (now - sun.frameStart).toFloat() / span, TypedValue.COMPLEX_UNIT_DIP)
+            views.setViewLayoutMargin(nowId, RemoteViews.MARGIN_LEFT, widthDp * (now - sun.frameStart).toFloat() / span, TypedValue.COMPLEX_UNIT_DIP)
             views.setInt(nowId, "setBackgroundColor", palette.ink.toArgb())
             views.setViewVisibility(nowId, android.view.View.VISIBLE)
         } else {
