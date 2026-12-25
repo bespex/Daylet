@@ -244,6 +244,7 @@
       choosing = false;
       selected = date;
       await load();
+      if (!uid) return;
       const row = document.querySelector<HTMLElement>(`[data-uid="${CSS.escape(uid)}"]`);
       row?.scrollIntoView({ block: "center" });
       row?.classList.add("flash");

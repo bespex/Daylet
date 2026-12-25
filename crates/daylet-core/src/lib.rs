@@ -28,7 +28,8 @@ pub use day::{AgendaEntry, AheadEntry, AheadGroup, AheadHint, DayView, DueEntry,
 pub use edit::{Change, Draft, Repeat, Room, Taken, new_draft, repeat, room};
 pub use model::{Lead, Occurrence, OccurrenceKey, Origin, Preparation, When};
 pub use notify::{
-    DayRule, Details, DetailsMap, Notice, NoticeDay, NoticeLog, NotifySettings, Plan, notices, plan,
+    Daily, DayRule, Details, DetailsMap, Notice, NoticeDay, NoticeLog, NotifySettings,
+    OpenPreparation, Plan, notices, plan,
 };
 pub use openings::{Beside, Opening, openings, whole_day_titles};
 pub use outlook::{Gap, Phase, PhaseFree, Window, routine_titles};

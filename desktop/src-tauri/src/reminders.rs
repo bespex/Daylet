@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use chrono::{Local, NaiveDate, NaiveDateTime};
 use daylet_view::Data;
-use daylet_view::notify::{NoticeDto, NotificationsDto};
+use daylet_view::notify::{NoticeDto, NotificationsDto, OpenDto};
 use futures_util::StreamExt;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
@@ -42,6 +42,8 @@ struct Shown {
     said: String,
     /// The core's id of the message, for *Später*.
     id: String,
+    /// The only preparation still open, for *Erledigt* and *Morgen*.
+    open: Option<String>,
     /// One message per occurrence: this names it.
     tag: String,
     date: String,
@@ -94,7 +96,7 @@ async fn round(app: &AppHandle, bus: &Connection) -> Result<Duration, String> {
     let today = now.date();
     for n in &plan.notices {
         let there = standing.iter().find(|(_, s)| s.tag == n.tag);
-        let said = format!("{}\n{}\n{}", n.title, body(n, today), n.place);
+        let said = format!("{}\n{}\n{}", title(n), body(n, today), n.place);
         // a message standing as it is stays untouched: putting it anew would pop it up again
         if there.is_some_and(|(_, s)| s.said == said) || (!n.fresh && there.is_none()) {
             continue;
@@ -111,6 +113,7 @@ async fn round(app: &AppHandle, bus: &Connection) -> Result<Duration, String> {
                     Shown {
                         said,
                         id: n.id.clone(),
+                        open: only_open(n).map(|p| p.id.clone()),
                         tag: n.tag.clone(),
                         date: n.date.clone(),
                         uid: n.uid.clone(),
@@ -148,7 +151,13 @@ async fn notify(
 ) -> zbus::Result<u32> {
     let body = body(n, today);
     let mut actions = vec!["default", "Anzeigen"];
-    if !n.birthday {
+    if let Some(p) = only_open(n) {
+        actions.extend(["done", "Erledigt"]);
+        if n.evening && p.may_wait {
+            actions.extend(["tomorrow", "Morgen"]);
+        }
+    }
+    if !n.birthday && !n.evening {
         actions.extend(["later", "Später"]);
     }
     if !n.place.trim().is_empty() {
@@ -179,7 +188,7 @@ async fn notify(
                 "Daylet",
                 replaces.unwrap_or(0),
                 "daylet",
-                n.title.as_str(),
+                title(n).as_str(),
                 body.as_str(),
                 actions,
                 hints,
@@ -197,9 +206,42 @@ async fn close(bus: &Connection, number: u32) {
         .await;
 }
 
+/// The preparation to tick off from the message; with several it would be unclear which is meant.
+fn only_open(n: &NoticeDto) -> Option<&OpenDto> {
+    match n.open.as_slice() {
+        [one] => Some(one),
+        _ => None,
+    }
+}
+
+fn title(n: &NoticeDto) -> String {
+    match n.open.len() {
+        _ if !n.evening => n.title.clone(),
+        1 => "Heute noch offen".into(),
+        many => format!("Heute noch offen: {many}"),
+    }
+}
+
+/// "Geschenk besorgen (Lea, morgen)". The message in the evening goes at midnight, so *morgen*
+/// stays true.
+fn open_line(p: &OpenDto, today: NaiveDate) -> String {
+    let day = if p.date == today.to_string() {
+        "heute".into()
+    } else if today.succ_opt().is_some_and(|t| p.date == t.to_string()) {
+        "morgen".into()
+    } else {
+        short_date(&p.date)
+    };
+    format!("{} ({}, {day})", p.title, p.event)
+}
+
 /// "Sa, 19.12. · 10:00–11:00 · Marktplatz 1", then the preparations still open. Never "morgen": the
 /// message may still stand there the day after.
 fn body(n: &NoticeDto, today: NaiveDate) -> String {
+    if n.evening {
+        let lines: Vec<String> = n.open.iter().map(|p| open_line(p, today)).collect();
+        return escape(&lines.join("\n"));
+    }
     let mut parts: Vec<String> = Vec::new();
     let is_today = n.date == today.to_string();
     if !is_today {
@@ -225,7 +267,8 @@ fn body(n: &NoticeDto, today: NaiveDate) -> String {
     }
     let mut text = escape(&parts.join(" · "));
     if !n.open.is_empty() {
-        text.push_str(&format!("\nNoch offen: {}", escape(&n.open.join(", "))));
+        let titles: Vec<&str> = n.open.iter().map(|p| p.title.as_str()).collect();
+        text.push_str(&format!("\nNoch offen: {}", escape(&titles.join(", "))));
     }
     text
 }
@@ -307,6 +350,20 @@ async fn act(app: &AppHandle, bus: &Connection, number: u32, shown: &Shown, key:
             lock(app).remove(&number);
             wake(app);
         }
+        "done" | "tomorrow" => {
+            let Some(id) = &shown.open else { return };
+            let data = app.state::<Data>();
+            let changed = if key == "done" {
+                data.finish(id)
+            } else {
+                data.put_off(id, Local::now().date_naive())
+            };
+            if let Err(e) = changed {
+                eprintln!("daylet: preparation: {e}");
+            }
+            // many servers take a message away once a button is pressed; the timer shows what is left
+            crate::account::tell(app);
+        }
         "route" => {
             let _ = crate::events::open_place(shown.place.clone());
         }
@@ -354,11 +411,39 @@ mod tests {
     use super::*;
     use daylet_view::SlotDto;
 
+    fn prep(title: &str, date: &str) -> OpenDto {
+        OpenDto {
+            id: title.into(),
+            title: title.into(),
+            event: "Lea".into(),
+            date: date.into(),
+            may_wait: false,
+        }
+    }
+
+    #[test]
+    fn the_evening_message_names_what_is_open_and_for_what() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 19).unwrap();
+        let mut n = notice("2026-12-19", None, "", &["Geschenk"]);
+        n.evening = true;
+        assert_eq!(title(&n), "Heute noch offen");
+        assert_eq!(body(&n, today), "Geschenk (Lea, morgen)");
+        assert!(only_open(&n).is_some());
+        n.open.push(prep("Koffer", "2026-12-22"));
+        assert_eq!(title(&n), "Heute noch offen: 2");
+        assert_eq!(
+            body(&n, today),
+            "Geschenk (Lea, morgen)\nKoffer (Lea, Di, 22.12.)"
+        );
+        assert!(only_open(&n).is_none());
+    }
+
     fn notice(date: &str, slot: Option<(&str, &str)>, place: &str, open: &[&str]) -> NoticeDto {
         NoticeDto {
             id: "x".into(),
             tag: "t".into(),
             fresh: true,
+            evening: false,
             uid: "u".into(),
             date: date.into(),
             title: "Zahnarzt".into(),
@@ -368,7 +453,7 @@ mod tests {
             }),
             birthday: false,
             place: place.into(),
-            open: open.iter().map(|s| s.to_string()).collect(),
+            open: open.iter().map(|s| prep(s, "2026-12-20")).collect(),
             until: "2026-12-19T11:00:00".into(),
         }
     }

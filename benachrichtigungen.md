@@ -1,6 +1,6 @@
 # Daylet – Konzept Benachrichtigungen
 
-Stand: 2026-12-19 · Status: freigegeben, Etappe N1 gebaut (Erinnerungen an Termine am Handy), N4 und N5 am Desktop gebaut · Grundlage: [app-beschreibung.md](app-beschreibung.md),
+Stand: 2026-12-19 · Status: freigegeben, Etappe N1 gebaut (Erinnerungen an Termine am Handy), N2 bis auf *Jetzt möglich* (2026-12-25), N4 und N5 am Desktop gebaut · Grundlage: [app-beschreibung.md](app-beschreibung.md),
 [umsetzung.md](umsetzung.md)
 
 Anlass (entschieden 2026-12-18): Daylet soll die Kalender-App ersetzen. Dann muss es auch an Termine
@@ -29,6 +29,9 @@ Regeln dazu:
 
 - **Offene Vorbereitungen** kommen als **eine** Meldung am Tag, auch wenn es mehrere sind. Ist alles
   erledigt, kommt keine.
+- Was abends schon die Meldung des Termins selbst sagt, steht nicht noch einmal in der Sammelmeldung: Die Tonne steht
+  bei der Müllabfuhr. Hat ein Termin des Abends keine eigene Erinnerung, steht seine Vorbereitung in der Sammelmeldung.
+- Die Sammelmeldung verschwindet um Mitternacht; was dann noch offen ist, meldet sich am nächsten Abend wieder.
 - Vorbereitungen *am Tag* eines Termins mit Uhrzeit stehen in dessen Erinnerung, nicht in der
   Sammelmeldung: Um 18:00 wäre der Zahnarzt vorbei. Bei ganztägigen Terminen und Geburtstagen stehen sie
   in deren Meldung.
@@ -90,15 +93,16 @@ Testmeldung senden                ›
 | Art | Knöpfe | Tippen öffnet |
 |---|---|---|
 | Termin | **Später**, **Route** (nur mit Ort) | den Tag mit dem Termin |
-| Termin mit offener Vorbereitung | **Erledigt**, **Später** | den Tag mit dem Termin |
+| Termin mit genau einer offenen Vorbereitung | **Erledigt**, **Später**, **Route** (nur mit Ort) | den Tag mit dem Termin |
 | Sammelmeldung, eine Vorbereitung | **Erledigt**, **Morgen** (nur, wenn das vor dem Ereignis noch geht) | *Heute* |
 | Sammelmeldung, mehrere | keine, da unklar wäre, welche gemeint ist | *Heute* |
-| Geburtstag | keine | den Tag mit dem Geburtstag |
+| Geburtstag | **Erledigt**, wenn genau eine Vorbereitung offen ist | den Tag mit dem Geburtstag |
 | Überblick | keine | den Tag |
 
 - **Antippen** öffnet Daylet auf dem Tag des Termins, rollt zu ihm und hebt ihn kurz hervor (entschieden 2026-12-18).
 - *Später* heißt in 10 Minuten, aber spätestens zum Beginn; bei ganztägigen Terminen in einer Stunde.
-- Die Meldung nennt das Datum statt „morgen“: Sie kann am nächsten Tag noch dastehen.
+- Die Meldung zu einem Termin nennt das Datum statt „morgen“: Sie kann am nächsten Tag noch dastehen. Die
+  Sammelmeldung sagt „morgen“, sie geht um Mitternacht.
 - *Morgen* nimmt die Vorbereitung für den nächsten Tag vor, wie *↑* in der App.
 - Eine Terminerinnerung verschwindet von selbst, wenn der Termin vorbei ist.
 - Wird etwas in der App erledigt, verschwindet es auch aus der Meldung.
@@ -135,7 +139,7 @@ Testmeldung senden                ›
 4. **Neu stellen** nach jeder Änderung in der App, nach Änderungen am Kalender (`JobScheduler` beobachtet ihn), spätestens täglich,
    nach Neustart, App-Update, Uhr- oder Zeitzonenwechsel.
 5. **Nachholen:** War das Handy aus, erscheint, was noch nicht vorbei ist; der Rest entfällt still.
-6. **Je Art ein Kanal** (Termine mit Uhrzeit; ganztägige und Geburtstage; später Vorbereitungen, Überblick), damit Ton und Wichtigkeit getrennt einstellbar sind.
+6. **Je Art ein Kanal** (Termine mit Uhrzeit; ganztägige und Geburtstage; offene Vorbereitungen; später Überblick), damit Ton und Wichtigkeit getrennt einstellbar sind.
 7. **Ein Kern je App-Prozess** (`DayletApp`), damit Meldung und App denselben Stand haben.
 
 Verworfen: das Erinnerungssignal des Android-Kalenders. Es kennt nur Erinnerungen, die am Termin stehen,
@@ -155,7 +159,7 @@ Gebaut (`desktop/src-tauri/src/reminders.rs`):
 - Eine Meldung bleibt stehen, bis der Termin vorbei ist; danach nimmt Daylet sie weg. Neu gesendet wird sie nur,
   wenn sich ihr Text ändert, sonst springt sie auf manchem Desktop jedes Mal wieder auf.
 - Knöpfe: *Anzeigen* (öffnet das Popover auf dem Tag, der Termin leuchtet kurz auf), *Später*, *Route*; steht ein Link
-  im Ort, *Link öffnen* (Videokonferenz). *Erledigt* für Vorbereitungen folgt mit N2.
+  im Ort, *Link öffnen* (Videokonferenz). *Erledigt* und *Morgen* für Vorbereitungen.
 - Aus, bis man es unter *Einstellungen* einschaltet (`Data::notify_off_until_chosen`); dort auch *Testmeldung*.
 
 ## 6. Grenzen

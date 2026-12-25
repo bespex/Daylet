@@ -7,8 +7,8 @@
 
 use chrono::{NaiveDate, NaiveTime};
 use daylet_core::{
-    Absence, Cue, DayFrame, DayRule, EventType, Lead, NoticeDay, NotifySettings, OccurrenceKey,
-    Preparation, TypePreparation,
+    Absence, Cue, Daily, DayFrame, DayRule, EventType, Lead, NoticeDay, NotifySettings,
+    OccurrenceKey, Preparation, TypePreparation,
 };
 use serde::{Deserialize, Serialize};
 
@@ -210,6 +210,13 @@ struct WireNotify {
     timed: Option<u32>,
     all_day: WireDayRule,
     birthday: WireDayRule,
+    open: WireDaily,
+}
+
+#[derive(Serialize, Deserialize)]
+struct WireDaily {
+    on: bool,
+    at: NaiveTime,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -238,6 +245,10 @@ impl From<NotifySettings> for WireNotify {
             timed: n.timed,
             all_day: n.all_day.into(),
             birthday: n.birthday.into(),
+            open: WireDaily {
+                on: n.open.on,
+                at: n.open.at,
+            },
         }
     }
 }
@@ -248,6 +259,10 @@ impl From<WireNotify> for NotifySettings {
             timed: n.timed,
             all_day: n.all_day.into(),
             birthday: n.birthday.into(),
+            open: Daily {
+                on: n.open.on,
+                at: n.open.at,
+            },
         }
     }
 }
@@ -518,6 +533,10 @@ mod tests {
                     birthday: DayRule {
                         on: None,
                         ..NotifySettings::default().birthday
+                    },
+                    open: Daily {
+                        on: false,
+                        at: NaiveTime::from_hms_opt(19, 30, 0).unwrap(),
                     },
                     ..NotifySettings::default()
                 },

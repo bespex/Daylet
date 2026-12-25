@@ -72,15 +72,11 @@ Prüfung: Verschobener und abgesagter Termin, Neustart und Tiefschlaf im Emulato
 
 ## E6: Vorbereitungen melden
 
-Status: offen
+Status: erledigt
 
-Ziel: Was heute noch offen ist, meldet sich einmal am Abend und lässt sich dort erledigen.
+Ergebnis: Was heute noch offen ist, meldet sich einmal am Abend, am Handy und am Desktop, und lässt sich dort erledigen oder auf morgen legen.
 
-Voraussetzung: E5
-
-- [ ] T15 Offene Vorbereitungen melden
-
-Prüfung: Ein Haken aus der Meldung steht in der App; ist alles erledigt, kommt keine Meldung.
+- [x] T15 Offene Vorbereitungen melden
 
 ## E7: Regeln und Tagesüberblick
 
@@ -91,6 +87,7 @@ Ziel: Erinnerungen lassen sich je Kalender und je Typ einstellen, ein Überblick
 Voraussetzung: E5
 
 - [ ] T16 Erinnerungen je Kalender und je Typ, Tagesüberblick
+- [ ] T55 *Jetzt möglich* melden, wenn der Vorlauf beginnt
 
 Prüfung: Tests im Kern für jede Ebene der Rangfolge.
 

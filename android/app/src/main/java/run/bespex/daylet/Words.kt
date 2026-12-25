@@ -374,14 +374,31 @@ object Words {
      * The line under the title of a reminder: "10:00–11:00 · Marktplatz 1", "Sa, 19.12.". Never "morgen": the
      * message may still stand there the day after.
      */
-    fun noticeText(m: NoticeMessage, today: String): String = listOfNotNull(
+    fun noticeText(m: NoticeMessage, today: String): String = if (m.evening) m.open.joinToString(", ") { openPrep(it, today) } else listOfNotNull(
         if (m.date != today) shortDate(m.date) else if (m.slot == null) "Heute" else null,
         m.slot?.let { if (it.start == it.end) it.start else "${it.start}–${it.end}" },
         m.place.lineSequence().first().trim().ifEmpty { null },
     ).joinToString(" · ")
 
+    fun noticeTitle(m: NoticeMessage): String = when {
+        !m.evening -> m.title
+        m.open.size == 1 -> "Heute noch offen"
+        else -> "Heute noch offen: ${m.open.size}"
+    }
+
+    /** "Geschenk besorgen (Lea, morgen)"; the message in the evening goes at midnight, so *morgen* stays true. */
+    fun openPrep(p: OpenPrep, today: String): String {
+        val day = when (p.date) {
+            today -> "heute"
+            Dates.shift(today, 1) -> "morgen"
+            else -> dayAndMonth(p.date, today)
+        }
+        return "${p.title} (${p.event}, $day)"
+    }
+
     /** On a lock screen that hides contents. */
     fun noticePublic(m: NoticeMessage): String = when {
+        m.evening -> "Vorbereitungen offen"
         m.birthday -> "Geburtstag"
         m.slot != null -> "Termin um ${m.slot.start}"
         else -> "Ganztägiger Termin"

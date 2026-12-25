@@ -13,6 +13,7 @@ import run.bespex.daylet.core.suggestNames
 import run.bespex.daylet.core.suggestPlaces
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -266,7 +267,11 @@ data class DayRule(val on: String, val at: String)
 
 /** *Einstellungen → Benachrichtigungen*; [timed] in minutes before, `null` for none. */
 @Serializable
-data class NotifySettings(val enabled: Boolean, val timed: Int?, val allDay: DayRule, val birthday: DayRule)
+data class NotifySettings(val enabled: Boolean, val timed: Int?, val allDay: DayRule, val birthday: DayRule, val open: Daily)
+
+/** A message once a day, at `HH:MM`. */
+@Serializable
+data class Daily(val on: Boolean, val at: String)
 
 /** A day to choose and how much of it is free. */
 @Serializable
@@ -451,6 +456,7 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
     init {
         load()
         daylet.openError?.let { error = it }
+        viewModelScope.launch { daylet.changedOutside.drop(1).collect { load() } }
     }
 
     /**
@@ -1128,6 +1134,7 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
     fun intend(id: String, date: String?) = attempt {
         core.intendPreparation(id, date)
         load()
+        daylet.remind()
     }
 
     fun accept(s: Suggestion, chosen: List<Int>) = attempt {

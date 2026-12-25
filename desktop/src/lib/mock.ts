@@ -1202,6 +1202,7 @@ let notify: NotifySettings = {
   timed: 15,
   allDay: { on: "eve", at: "18:00" },
   birthday: { on: "day", at: "09:00" },
+  open: { on: true, at: "18:00" },
 };
 let startAtLogin = false;
 

@@ -4,12 +4,15 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{NaiveDateTime, NaiveTime};
-use daylet_core::{DayRule, Notice, NoticeDay, NoticeLog, NotifySettings, Origin, notices, plan};
+use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
+use daylet_core::{
+    Daily, DayRule, Notice, NoticeDay, NoticeLog, NotifySettings, OpenPreparation, Origin, notices,
+    plan,
+};
 use daylet_store::{Record, Settings};
 use serde::{Deserialize, Serialize};
 
-use crate::{Data, Events, SlotDto, State};
+use crate::{Data, Events, SlotDto, State, hhmm};
 
 const LOG: &str = "notify.log";
 const OFF: &str = "notify.off";
@@ -115,6 +118,16 @@ impl Data {
         st.save_notice_log(log)
     }
 
+    /// *Erledigt* on a message: done, however often it is pressed.
+    pub fn finish(&self, id: &str) -> Result<(), String> {
+        self.preparation(id, |p| p.done = true)
+    }
+
+    /// *Morgen* on a message: resolved for the day after `today`.
+    pub fn put_off(&self, id: &str, today: NaiveDate) -> Result<(), String> {
+        self.preparation(id, |p| p.intended = today.succ_opt())
+    }
+
     /// Reminders on this device on or off. Switched on, only what comes from now on is announced.
     pub fn notify_on_device(&self, on: bool) -> Result<(), String> {
         let st = self.state();
@@ -152,6 +165,10 @@ impl Data {
             timed: n.timed,
             all_day: DayRuleDto::of(n.all_day),
             birthday: DayRuleDto::of(n.birthday),
+            open: DailyDto {
+                on: n.open.on,
+                at: hhmm(n.open.at),
+            },
         })
     }
 
@@ -163,6 +180,10 @@ impl Data {
                 timed: new.timed,
                 all_day: new.all_day.rule()?,
                 birthday: new.birthday.rule()?,
+                open: Daily {
+                    on: new.open.on,
+                    at: time(&new.open.at)?,
+                },
             },
             ..st.settings.clone()
         };
@@ -191,6 +212,9 @@ pub struct NoticeDto {
     pub tag: String,
     /// New: to be announced. Else only to be kept up to date if it still stands there.
     pub fresh: bool,
+    /// The message in the evening about all that is open; then there is no event: `uid` and `title`
+    /// are empty, `date` is its day.
+    pub evening: bool,
     pub uid: String,
     pub date: String,
     pub title: String,
@@ -198,23 +222,49 @@ pub struct NoticeDto {
     pub birthday: bool,
     pub place: String,
     /// Preparations still open.
-    pub open: Vec<String>,
+    pub open: Vec<OpenDto>,
     pub until: String,
+}
+
+/// A preparation a message names.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenDto {
+    pub id: String,
+    pub title: String,
+    pub event: String,
+    pub date: String,
+    /// *Morgen* is still before the event.
+    pub may_wait: bool,
+}
+
+impl OpenDto {
+    fn of(p: &OpenPreparation) -> Self {
+        Self {
+            id: p.id.clone(),
+            title: p.title.clone(),
+            event: p.event.clone(),
+            date: p.day.to_string(),
+            may_wait: p.may_wait,
+        }
+    }
 }
 
 impl NoticeDto {
     fn of(n: &Notice, fresh: bool) -> Self {
+        let o = n.occurrence.as_ref();
         Self {
             id: n.id.clone(),
             tag: n.tag.clone(),
             fresh,
-            uid: n.occurrence.key.uid.clone(),
-            date: n.occurrence.day().to_string(),
-            title: n.occurrence.title.clone(),
-            slot: SlotDto::of(n.occurrence.when),
-            birthday: n.occurrence.origin == Origin::Contacts,
+            evening: o.is_none(),
+            uid: o.map(|o| o.key.uid.clone()).unwrap_or_default(),
+            date: o.map_or(n.at.date(), |o| o.day()).to_string(),
+            title: o.map(|o| o.title.clone()).unwrap_or_default(),
+            slot: o.and_then(|o| SlotDto::of(o.when)),
+            birthday: o.is_some_and(|o| o.origin == Origin::Contacts),
             place: n.place.clone(),
-            open: n.open.clone(),
+            open: n.open.iter().map(OpenDto::of).collect(),
             until: n.until.format(TIME).to_string(),
         }
     }
@@ -231,6 +281,19 @@ pub struct NotifyDto {
     pub timed: Option<u32>,
     pub all_day: DayRuleDto,
     pub birthday: DayRuleDto,
+    pub open: DailyDto,
+}
+
+/// A message once a day.
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DailyDto {
+    pub on: bool,
+    /// `HH:MM`
+    pub at: String,
+}
+
+fn time(at: &str) -> Result<NaiveTime, String> {
+    NaiveTime::parse_from_str(at, "%H:%M").map_err(|e| format!("{at}: {e}"))
 }
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -256,7 +319,7 @@ impl DayRuleDto {
                 Some(NoticeDay::SameDay) => DayRuleOn::Day,
                 None => DayRuleOn::Never,
             },
-            at: r.at.format("%H:%M").to_string(),
+            at: hhmm(r.at),
         }
     }
 
@@ -267,8 +330,7 @@ impl DayRuleDto {
                 DayRuleOn::Day => Some(NoticeDay::SameDay),
                 DayRuleOn::Never => None,
             },
-            at: NaiveTime::parse_from_str(&self.at, "%H:%M")
-                .map_err(|e| format!("{}: {e}", self.at))?,
+            at: time(&self.at)?,
         })
     }
 }
@@ -336,6 +398,44 @@ mod tests {
         // a calendar that no longer counts is quiet
         data.choose_calendar("b", false).unwrap();
         assert!(data.notifications(at(14, 1)).unwrap().notices.is_empty());
+    }
+
+    #[test]
+    fn the_evening_message_and_its_buttons() {
+        use daylet_core::{Lead, OccurrenceKey};
+        let data = phone();
+        data.set_phone(
+            r#"{"from": "2026-12-14", "to": "2027-01-31",
+              "calendars": [{"address": "a", "name": "Privat"}],
+              "events": [
+                {"uid": "reise", "calendar": "a", "title": "Reise", "date": "2026-12-21",
+                 "start": "08:00", "end": "09:00"}
+              ]}"#,
+        )
+        .unwrap();
+        let day = |d| NaiveDate::from_ymd_opt(2026, 12, d).unwrap();
+        let trip = OccurrenceKey::new("reise", day(21));
+        data.add_preparation_with(&trip, "Koffer", Lead::DayBefore)
+            .unwrap();
+        let id = data.state().preparations[0].id.clone();
+        data.preparation(&id, |p| p.intended = Some(day(18)))
+            .unwrap();
+        data.notified("2026-12-18T08:00:00", &[]).unwrap();
+
+        let n = data.notifications(at(18, 0)).unwrap().notices;
+        assert!(n[0].evening && n[0].fresh && n[0].open[0].may_wait);
+        assert_eq!(
+            (n[0].date.as_str(), n[0].open[0].id.as_str()),
+            ("2026-12-18", id.as_str())
+        );
+        data.put_off(&id, day(18)).unwrap();
+        let later = data.notifications(at(18, 1)).unwrap();
+        assert!(later.notices.is_empty());
+        assert_eq!(later.next.as_deref(), Some("2026-12-19T18:00:00"));
+        data.finish(&id).unwrap();
+        data.finish(&id).unwrap();
+        assert!(data.state().preparations[0].done);
+        assert!(data.notifications(at(18, 1)).unwrap().next.as_deref() > Some("2026-12-20"));
     }
 
     #[test]

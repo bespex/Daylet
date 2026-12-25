@@ -1,6 +1,6 @@
 # TODO
 
-<!-- Nächste Kennungen: T55, I10. -->
+<!-- Nächste Kennungen: T56, I10. -->
 
 ## Offene Punkte
 <!-- Fragestellungen, offene Entscheidungen, notwendige Abklärungen -->
@@ -32,9 +32,9 @@
   - Fertig, wenn: Zugang per QR-Code vom Desktop oder Eingabe, Ablage im Keystore, Abgleich über
     WorkManager, und eine Änderung am Handy erscheint am Desktop.
   - [ ] Schalter „Geburtstage aus Kontakten“ auch am Handy (die Einstellung gibt es, nur der Desktop zeigt sie).
-- [ ] T15 Offene Vorbereitungen melden
-  - Fertig, wenn: abends eine Sammelmeldung kommt, *Erledigt* und *Morgen* aus der Meldung wirken, auch in der
-    Terminerinnerung, und *Jetzt möglich* sich einschalten lässt.
+- [ ] T55 *Jetzt möglich* melden, wenn der Vorlauf beginnt
+  - Warum: Für alles, was am Vorabend zu spät wäre. Zurückgestellt (2026-12-25), bis sich die Abendmeldung bewährt.
+  - Fertig, wenn: sich die Meldung einschalten lässt; Vorgabe aus.
   - Siehe: benachrichtigungen.md#2-was-daylet-meldet
 - [ ] T16 Erinnerungen je Kalender und je Typ, Tagesüberblick
   - Fertig, wenn: die Rangfolge aus dem Konzept gilt und im Kern für jede Ebene geprüft ist.

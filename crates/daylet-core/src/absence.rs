@@ -243,7 +243,11 @@ mod tests {
             &Default::default(),
             &NotifySettings::default(),
         );
-        assert!(said.iter().all(|n| n.occurrence.title != "Jour fixe"));
+        assert!(said.iter().all(|n| {
+            n.occurrence
+                .as_ref()
+                .is_some_and(|o| o.title != "Jour fixe")
+        }));
     }
 
     #[test]

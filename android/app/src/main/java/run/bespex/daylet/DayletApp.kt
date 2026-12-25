@@ -9,6 +9,7 @@ import run.bespex.daylet.core.Daylet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -96,6 +97,9 @@ class DayletApp : Application() {
         readUntil = until
         phoneRead = true
     }
+
+    /** Counts what a message changed: an open page then reads its day anew. */
+    val changedOutside = MutableStateFlow(0)
 
     /** Bring the reminders up to date in the background. */
     fun remind() {

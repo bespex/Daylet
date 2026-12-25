@@ -331,6 +331,16 @@ impl Daylet {
         Ok(self.data.snooze(&id, now())?)
     }
 
+    /// *Erledigt* on a message: the preparation is done, however often it is pressed.
+    pub fn finish_preparation(&self, id: String) -> Result<()> {
+        Ok(self.data.finish(&id)?)
+    }
+
+    /// *Morgen* on a message.
+    pub fn put_off_preparation(&self, id: String) -> Result<()> {
+        Ok(self.data.put_off(&id, now().date())?)
+    }
+
     /// Reminders on this device on or off.
     pub fn notify_on_device(&self, on: bool) -> Result<()> {
         Ok(self.data.notify_on_device(on)?)

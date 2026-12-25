@@ -40,19 +40,24 @@ fun routeTo(place: String): Intent? =
     if (place.isBlank() || "://" in place) null
     else Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(place)))
 
-/** One message as the core hands it over (`NoticeDto`). */
+/** A preparation still open, as a message names it (`OpenDto`). */
+@Serializable
+data class OpenPrep(val id: String, val title: String, val event: String, val date: String, val mayWait: Boolean)
+
+/** One message as the core hands it over (`NoticeDto`); [evening]: about all that is open today, without an event. */
 @Serializable
 data class NoticeMessage(
     val id: String,
     val tag: String,
     val fresh: Boolean,
+    val evening: Boolean = false,
     val uid: String,
     val date: String,
     val title: String,
     val slot: Slot? = null,
     val birthday: Boolean = false,
     val place: String = "",
-    val open: List<String> = emptyList(),
+    val open: List<OpenPrep> = emptyList(),
     val until: String,
 )
 
@@ -66,6 +71,8 @@ fun mayNotify(context: Context) =
 object Reminders {
     const val ALARM = "run.bespex.daylet.ALARM"
     const val LATER = "run.bespex.daylet.LATER"
+    const val DONE = "run.bespex.daylet.DONE"
+    const val TOMORROW = "run.bespex.daylet.TOMORROW"
     const val EXTRA_ID = "id"
     const val EXTRA_TAG = "tag"
     const val EXTRA_DATE = "date"
@@ -76,6 +83,9 @@ object Reminders {
 
     /** All-day events and birthdays: a hint for the day. */
     private const val CHANNEL_DAYS = "days"
+
+    /** What is still open in the evening. */
+    private const val CHANNEL_OPEN = "open"
     private const val ONE = 1
     private const val TAG_TEST = "test"
     private const val LOG = "DayletReminders"
@@ -93,6 +103,7 @@ object Reminders {
             listOf(
                 NotificationChannel(CHANNEL_EVENTS, "Termine mit Uhrzeit", NotificationManager.IMPORTANCE_HIGH),
                 NotificationChannel(CHANNEL_DAYS, "Ganztägige Termine und Geburtstage", NotificationManager.IMPORTANCE_DEFAULT),
+                NotificationChannel(CHANNEL_OPEN, "Offene Vorbereitungen", NotificationManager.IMPORTANCE_DEFAULT),
             ),
         )
     }
@@ -121,6 +132,20 @@ object Reminders {
             }
             manager(app).cancel(tag, ONE)
         }
+        update(app)
+    }
+
+    /** *Erledigt* and *Morgen*: the message then says what is left, or goes. */
+    suspend fun settle(app: DayletApp, id: String, done: Boolean) {
+        withContext(Dispatchers.IO) {
+            try {
+                if (done) app.core.finishPreparation(id) else app.core.putOffPreparation(id)
+            } catch (e: Exception) {
+                // removed meanwhile: the update takes it out of the message
+                Log.w(LOG, "preparation not changed", e)
+            }
+        }
+        app.changedOutside.value++
         update(app)
     }
 
@@ -162,27 +187,38 @@ object Reminders {
     private fun message(c: Context, m: NoticeMessage): Notification {
         val today = LocalDate.now().toString()
         val text = Words.noticeText(m, today)
-        val channel = if (m.slot != null) CHANNEL_EVENTS else CHANNEL_DAYS
+        val channel = when {
+            m.evening -> CHANNEL_OPEN
+            m.slot != null -> CHANNEL_EVENTS
+            else -> CHANNEL_DAYS
+        }
         fun builder() = Notification.Builder(c, channel)
             .setSmallIcon(R.drawable.ic_notify)
             .setColor(c.getColor(R.color.daylet))
-            .setCategory(Notification.CATEGORY_EVENT)
+            .setCategory(if (m.evening) Notification.CATEGORY_REMINDER else Notification.CATEGORY_EVENT)
             .setOnlyAlertOnce(!m.fresh)
             .setShowWhen(m.slot != null)
             .also { b -> m.slot?.let { b.setWhen(instant("${m.date}T${it.start}").toEpochMilli()) } }
 
         val b = builder()
-            .setContentTitle(m.title)
+            .setContentTitle(Words.noticeTitle(m))
             .setContentText(text)
-            .setContentIntent(openDay(c, m.date, m.uid))
+            .setContentIntent(openDay(c, m.date, m.uid.ifEmpty { null }))
             .setAutoCancel(true)
             .setTimeoutAfter(Duration.between(Instant.now(), instant(m.until)).toMillis().coerceAtLeast(1))
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setPublicVersion(builder().setContentTitle(Words.noticePublic(m)).build())
-        if (m.open.isNotEmpty()) {
-            b.setStyle(Notification.BigTextStyle().bigText("$text\nNoch offen: ${m.open.joinToString(", ")}"))
+        if (m.evening) {
+            b.setStyle(Notification.BigTextStyle().bigText(m.open.joinToString("\n") { Words.openPrep(it, today) }))
+        } else if (m.open.isNotEmpty()) {
+            b.setStyle(Notification.BigTextStyle().bigText("$text\nNoch offen: ${m.open.joinToString(", ") { it.title }}"))
         }
-        if (!m.birthday) {
+        // with several it would be unclear which one is meant
+        m.open.singleOrNull()?.let { p ->
+            b.addAction(action(c, "Erledigt", prepIntent(c, DONE, p.id)))
+            if (m.evening && p.mayWait) b.addAction(action(c, "Morgen", prepIntent(c, TOMORROW, p.id)))
+        }
+        if (!m.birthday && !m.evening) {
             val later = Intent(c, ReminderReceiver::class.java).setAction(LATER).setData(unique(m.id))
                 .putExtra(EXTRA_ID, m.id).putExtra(EXTRA_TAG, m.tag)
             b.addAction(action(c, "Später", PendingIntent.getBroadcast(c, 0, later, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)))
@@ -192,6 +228,12 @@ object Reminders {
         }
         return b.build()
     }
+
+    private fun prepIntent(c: Context, what: String, id: String): PendingIntent = PendingIntent.getBroadcast(
+        c, 0,
+        Intent(c, ReminderReceiver::class.java).setAction(what).setData(unique(id)).putExtra(EXTRA_ID, id),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
 
     private fun action(c: Context, label: String, intent: PendingIntent) =
         Notification.Action.Builder(Icon.createWithResource(c, R.drawable.ic_notify), label, intent).build()
@@ -227,7 +269,7 @@ object Reminders {
     }
 }
 
-/** The alarm, *Später* and what the system tells: restart, update of the app, clock, time zone. */
+/** The alarm, the buttons of the messages and what the system tells: restart, update of the app, clock, time zone. */
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext as DayletApp
@@ -238,6 +280,10 @@ class ReminderReceiver : BroadcastReceiver() {
                 val tag = intent.getStringExtra(Reminders.EXTRA_TAG)
                 if (intent.action == Reminders.LATER && id != null && tag != null) {
                     Reminders.later(app, id, tag)
+                } else if (intent.action == Reminders.DONE && id != null) {
+                    Reminders.settle(app, id, done = true)
+                } else if (intent.action == Reminders.TOMORROW && id != null) {
+                    Reminders.settle(app, id, done = false)
                 } else {
                     // moved or cancelled since the alarm was set? The calendar knows.
                     Reminders.update(app, reread = true)

@@ -404,4 +404,6 @@ export interface NotifySettings {
   timed: number | null;
   allDay: DayRule;
   birthday: DayRule;
+  /** In the evening, what is still open today; `at` as HH:MM. */
+  open: { on: boolean; at: string };
 }

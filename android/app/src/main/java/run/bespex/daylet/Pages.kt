@@ -301,23 +301,31 @@ private fun NotifySection(model: DayletModel, n: NotifySettings) {
         DayRuleRows("Geburtstage", n.birthday) { model.changeNotify(n.copy(birthday = it)) }
         Spacer(Modifier.height(4.dp))
         Body("Steht am Termin selbst eine Erinnerung, gilt diese.", quiet = true)
+        Setting("Abends, was heute noch offen ist", if (n.open.on) "an" else "aus") {
+            model.changeNotify(n.copy(open = n.open.copy(on = !n.open.on)))
+        }
+        if (n.open.on) TimeSetting(n.open.at) { model.changeNotify(n.copy(open = n.open.copy(at = it))) }
     }
 }
 
 /** Eve, day or never, and the time; changing the day brings its usual time. */
 @Composable
 private fun DayRuleRows(label: String, rule: DayRule, onChange: (DayRule) -> Unit) {
-    val context = LocalContext.current
     Choice(label, Words.noticeDay(rule.on), listOf("eve", "day", "never"), { Words.noticeDay(it) }) {
         if (it != rule.on) {
             onChange(DayRule(it, when (it) { "eve" -> "18:00"; "day" -> "09:00"; else -> rule.at }))
         }
     }
-    if (rule.on != "never") {
-        Setting("Uhrzeit", rule.at, indent = true) {
-            val (h, m) = rule.at.split(":").map { it.toInt() }
-            TimePickerDialog(context, R.style.TimeDialog, { _, hour, minute -> onChange(rule.copy(at = "%02d:%02d".format(Locale.ROOT, hour, minute))) }, h, m, true).show()
-        }
+    if (rule.on != "never") TimeSetting(rule.at) { onChange(rule.copy(at = it)) }
+}
+
+/** The time (`HH:MM`) of the setting above. */
+@Composable
+private fun TimeSetting(at: String, onChange: (String) -> Unit) {
+    val context = LocalContext.current
+    Setting("Uhrzeit", at, indent = true) {
+        val (h, m) = at.split(":").map { it.toInt() }
+        TimePickerDialog(context, R.style.TimeDialog, { _, hour, minute -> onChange("%02d:%02d".format(Locale.ROOT, hour, minute)) }, h, m, true).show()
     }
 }
 

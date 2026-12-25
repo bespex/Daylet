@@ -271,6 +271,23 @@
     {@render dayRule("Ganztägige Termine", n.allDay, (allDay) => change({ ...n, allDay }))}
     {@render dayRule("Geburtstage", n.birthday, (birthday) => change({ ...n, birthday }))}
     <p class="quiet">Steht am Termin selbst eine Erinnerung, gilt diese.</p>
+    <div class="row">
+      <label class="label" for="open-evening">Abends, was heute noch offen ist</label>
+      {#if n.open.on}
+        <TimeField
+          value={n.open.at}
+          label="Offene Vorbereitungen, Uhrzeit"
+          onpick={(at) => change({ ...n, open: { ...n.open, at } })}
+        />
+      {/if}
+      <input
+        id="open-evening"
+        type="checkbox"
+        class="switch"
+        checked={n.open.on}
+        onchange={(e) => change({ ...n, open: { ...n.open, on: e.currentTarget.checked } })}
+      />
+    </div>
   </section>
 {/if}
 
