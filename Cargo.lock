@@ -282,6 +282,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "bespex-desktop"
+version = "0.1.0"
+source = "git+https://github.com/bespex/kit?tag=desktop-v0.1.0#b2e7516eb81deedbd6c2894ff3145ab7fb9a6eae"
+dependencies = [
+ "dirs",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-plugin-dialog",
+ "tauri-plugin-global-shortcut",
+ "tauri-plugin-updater",
+ "tokio",
+ "x11rb",
+ "zbus 5.19.0",
+]
+
+[[package]]
 name = "bespex-spexlet"
 version = "0.1.0"
 source = "git+https://github.com/bespex/kit?tag=spexlet-v0.1.0#1eca23f67728af066b95790a38e7085b0d4812a8"
@@ -858,6 +875,7 @@ name = "daylet"
 version = "0.5.0"
 dependencies = [
  "bespex-dav",
+ "bespex-desktop",
  "bespex-spexlet",
  "chrono",
  "daylet-view",
@@ -872,11 +890,9 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
- "tauri-plugin-global-shortcut",
  "tauri-plugin-updater",
  "tempfile",
  "tokio",
- "x11rb",
  "zbus 5.19.0",
 ]
 

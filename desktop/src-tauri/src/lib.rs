@@ -15,7 +15,7 @@ mod instance;
 mod moved;
 mod places;
 mod planner;
-mod platform;
+pub use bespex_desktop::platform;
 mod popover;
 mod providers;
 mod reminders;
