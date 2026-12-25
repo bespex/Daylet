@@ -1,6 +1,8 @@
 package run.bespex.daylet
 
 import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -100,11 +103,22 @@ fun ChipSheet(model: DayletModel, chip: Chip) {
     var free by remember(chip) { mutableStateOf(chip.span?.free == true) }
     var away by remember(chip) { mutableStateOf(chip.span?.away == true) }
     val chosen = remember(chip) { mutableStateListOf<Int>().apply { addAll(chip.preparations.indices) } }
-    var listed by remember(chip) { mutableStateOf(false) }
+    /** The act whose list is open. */
+    var listed by remember(chip) { mutableStateOf<String?>(null) }
+    val list = { act: String -> listed = act.takeIf { it != listed } }
+    val people by produceState(People(), chip) { value = model.people(chip) }
     val close = {
         model.chip = null
         val span = chip.span
         if (!chip.open && span != null && (free != span.free || away != span.away)) model.answer(span, free, away)
+    }
+    val start = { intent: Intent, missing: String ->
+        close()
+        try {
+            context.startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            model.notice = Notice(missing)
+        }
     }
     val answer = { fits: Boolean -> model.answerChip(chip, fits, free, away, chosen.sorted()) }
 
@@ -149,32 +163,22 @@ fun ChipSheet(model: DayletModel, chip: Chip) {
             } else {
                 Column(Modifier.padding(top = 10.dp)) {
                     if ("during" in chip.actions) {
-                        Act(Words.during(chip.during.size), Icons.Clock, enabled = chip.during.isNotEmpty(), open = listed) { listed = !listed }
-                        if (listed) for (d in chip.during) Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 44.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(enabled = model.usesPhone, role = Role.Button, onClickLabel = "Termin ansehen") {
-                                    close()
-                                    model.openEvent(d.calendar, d.uid, d.date, d.slot, d.title)
-                                }
-                                .padding(start = 34.dp, top = 4.dp, bottom = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column {
-                                Text(d.title, fontSize = 15.sp, color = p.ink)
-                                Text(Words.dayAndMonth(d.date, today) + (d.slot?.let { ", ${it.start}" } ?: ""), fontSize = 13.sp, color = p.ink3)
+                        Act(Words.during(chip.during.size), Icons.Clock, enabled = chip.during.isNotEmpty(), open = listed == "during") { list("during") }
+                        if (listed == "during") for (d in chip.during) {
+                            Choice(d.title, Words.dayAndMonth(d.date, today) + (d.slot?.let { ", ${it.start}" } ?: ""), model.usesPhone) {
+                                close()
+                                model.openEvent(d.calendar, d.uid, d.date, d.slot, d.title)
                             }
                         }
                     }
+                    Ways(people.calls, Icons.Phone, "anrufen", "Anrufen", listed == "calls", { list("calls") }) {
+                        start(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", it.to, null)), "Auf dem Handy ist keine Telefon-App.")
+                    }
+                    Ways(people.mails, Icons.Mail, "schreiben", "Schreiben", listed == "mails", { list("mails") }) {
+                        start(Intent(Intent.ACTION_SENDTO, Uri.fromParts("mailto", it.to, null)), "Auf dem Handy ist keine Mail-App.")
+                    }
                     if ("route" in chip.actions) Act("Route", Icons.Pin) {
-                        close()
-                        try {
-                            routeTo(chip.place)?.let { context.startActivity(it) }
-                        } catch (_: ActivityNotFoundException) {
-                            model.notice = Notice("Auf dem Handy ist keine Karten-App.")
-                        }
+                        routeTo(chip.place)?.let { start(it, "Auf dem Handy ist keine Karten-App.") }
                     }
                     if ("celebrate" in chip.actions) Act("Zeit zum Feiern finden", Icons.Clock) {
                         close()
@@ -184,6 +188,19 @@ fun ChipSheet(model: DayletModel, chip: Chip) {
                         close()
                         model.showCalendars()
                     }
+                    if ("follow" in chip.actions) {
+                        Act("Folgetermin", Icons.Again, open = listed == "follow") { list("follow") }
+                        if (listed == "follow") {
+                            for (l in chip.later) Choice(Words.laterStep(l.step), Words.dayAndMonth(l.date, today)) {
+                                close()
+                                model.follow(chip, l.date)
+                            }
+                            Choice("Anderer Tag …") {
+                                close()
+                                model.follow(chip, null)
+                            }
+                        }
+                    }
                 }
                 if (chip.typeName != null) {
                     HorizontalDivider(Modifier.padding(vertical = 6.dp), color = p.line)
@@ -191,6 +208,35 @@ fun ChipSheet(model: DayletModel, chip: Chip) {
                 }
             }
         }
+    }
+}
+
+/** Whom to call or write to: one at once, under their name; several to choose from. */
+@Composable
+private fun Ways(
+    all: List<Reach>, icon: String, verb: String, many: String, open: Boolean, onOpen: () -> Unit, onPick: (Reach) -> Unit,
+) {
+    if (all.isEmpty()) return
+    all.singleOrNull()?.let { one -> return Act("${one.name} $verb", icon) { onPick(one) } }
+    Act(many, icon, open = open, onClick = onOpen)
+    if (open) for (w in all) Choice(w.name, w.to) { onPick(w) }
+}
+
+/** One of several below its [Act]. */
+@Composable
+private fun Choice(text: String, more: String = "", enabled: Boolean = true, onClick: () -> Unit) {
+    val p = dl
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(start = 34.dp, top = 4.dp, bottom = 4.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(text, fontSize = 15.sp, color = p.ink)
+        if (more.isNotEmpty()) Text(more, fontSize = 13.sp, color = p.ink3)
     }
 }
 

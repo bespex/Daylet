@@ -27,6 +27,7 @@ import type {
   NotifySettings,
   Offer,
   Outlook,
+  People,
   PlaceOffers,
   Problem,
   Room,
@@ -154,7 +155,16 @@ const lea = {
 
 /** The chips of the example, as `daylet_core::chip` gives them. */
 export function chip(uid: string): Chip | null {
-  const none = { open: false, reason: null, span: null, preparations: [], actions: [], during: [], place: "" };
+  const none = {
+    open: false,
+    reason: null,
+    span: null,
+    preparations: [],
+    actions: [],
+    during: [],
+    place: "",
+    later: [],
+  };
   if (uid === holiday.uid) {
     if (holiday.answered && !holiday.free && !holiday.away) return null;
     const { date, title } = holiday;
@@ -188,8 +198,14 @@ export function chip(uid: string): Chip | null {
       ...none,
       ...{ uid, date: TODAY, title: "Zahnarzt", calendar: "home", slot: { start: "14:30", end: "15:30" } },
       ...{ typeName: "Arzttermin", reason: { kind: "keyword", word: "Arzt" } },
-      actions: ["route"],
+      actions: ["route", "follow"],
       place: "Praxis Dr. Berg, Marktplatz 1",
+      later: [
+        { step: "fourWeeks", date: "2027-01-13" },
+        { step: "threeMonths", date: "2027-03-17" },
+        { step: "sixMonths", date: "2027-06-16" },
+        { step: "oneYear", date: "2027-12-15" },
+      ],
     };
   return null;
 }
@@ -221,6 +237,27 @@ export function search(typed: string): Found | null {
     from: "2024-12-16",
     to: "2027-12-16",
   };
+}
+
+export function people(uid: string): People {
+  if (uid === "dentist")
+    return {
+      calls: [{ name: "Dr. Kai Berg", to: "0421 55 01 23" }],
+      mails: [{ name: "Dr. Kai Berg", to: "praxis@example.org" }],
+    };
+  if (uid === "lea")
+    return {
+      calls: [
+        { name: "Lea Brandt", to: "0170 555 01" },
+        { name: "Lea Brandt", to: "0421 55 04 56" },
+      ],
+      mails: [],
+    };
+  return { calls: [], mails: [] };
+}
+
+export function writeMail(address: string): void {
+  console.info("mailto:", address);
 }
 
 let dentistFits = true;

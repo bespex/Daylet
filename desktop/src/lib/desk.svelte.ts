@@ -7,9 +7,12 @@ import {
   answerAbsence,
   answerChip,
   changePreparation,
+  changeTime,
+  getEvent,
   getPreparation,
   intendPreparation,
   learnType,
+  reach,
   removePreparation,
   restorePreparations,
   settleLost,
@@ -81,6 +84,32 @@ export class Desk {
   newEvent = (date: string, at: string | null = null): void => {
     this.toast = null;
     this.sheet = { newOn: date, newAt: at };
+  };
+
+  /**
+   * The same event again on another day: a new one, laid out like the one of the chip and in its
+   * calendar. Without a `date` the month is open to choose the day.
+   */
+  follow = async (c: Chip, date: string | null): Promise<void> => {
+    this.toast = null;
+    try {
+      const old = c.calendar && (await getEvent(c.calendar, c.uid, c.date, c.slot?.start ?? null));
+      if (!old) {
+        this.show("Dieser Termin lässt sich nicht wiederholen: Er steht in keinem verbundenen Kalender.");
+        return;
+      }
+      const time = date ? await changeTime(old.content.time, { kind: "day", date }) : old.content.time;
+      const next = { title: old.content.title, time, place: old.content.place, notes: "", reminders: [] };
+      void reach(time.first);
+      const said = { free: false, away: false };
+      const target = old.writable ? c.calendar : null;
+      this.sheet = {
+        newOn: time.first,
+        resume: { next, step: "new", rule: null, target, offerTaken: false, said, pickDay: !date },
+      };
+    } catch (e) {
+      this.show(String(e));
+    }
   };
 
   /** Written: the sheet goes, the day is read again, and the change can be taken back. */

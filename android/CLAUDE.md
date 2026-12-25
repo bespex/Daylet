@@ -16,7 +16,7 @@ Oberfläche: Kopf wie bei Tasqlet, in T, W und M derselbe (Logo 40 dp; auf der G
 Balken (vergangene Zeit blasser, Markierung für jetzt) und einer Zeile darunter (Satz links, offene
 Vorbereitungen kurz rechts, wenn es welche gibt); Tipp auf das Datum öffnet den Monat; Griff unter dem Band (Tippen, Ziehen, auch „KW“) und zwei Finger öffnen
 die Wochenliste (Kopf „**KW 51** 14.–20. Dez“, schmal nur die Spanne); seitlich wischen wechselt den Tag, auf dem ganzen Band und in
-der Wochenliste die Woche (gleitet zur Seite); die Termine mit ihren Vorbereitungen und ihrem Chip (`ChipSheet.kt`, Regeln in `../app-beschreibung.md` §3; welcher Termin einen trägt und was dahinter steht, sagt `daylet_core::chip`), *Voraus* mit ↑/↓
+der Wochenliste die Woche (gleitet zur Seite); die Termine mit ihren Vorbereitungen und ihrem Chip (`ChipSheet.kt`, Regeln in `../app-beschreibung.md` §3; welcher Termin einen trägt und was dahinter steht, sagt `daylet_core::chip`; Kontakte liest `readPeople` beim Öffnen, wer passt, sagt `daylet_core::contact`), *Voraus* mit ↑/↓
 und „Als Typ merken“; Plus für einen neuen Termin; Meldung mit Rückgängig. Leiste unten
 (`BottomBar.kt`, wie Tasqlet und Maillet): Plus in der Mitte, rechts *Typen* und *Einstellungen* (Übersicht mit den Seiten
 Verbindungen, Benachrichtigungen, Darstellung), links *Tag* (immer heute) und *Frei* (`Free.kt`, „Wann passt es?“: Liste freier Zeiten nach Tageszeit, Dauer und Zeitraum, rechnet

@@ -144,6 +144,36 @@ pub fn place_is_link(place: &str) -> bool {
     place.contains("https://") || place.contains("http://")
 }
 
+/// A new mail to `address` in the mail program; the user writes and sends it.
+#[tauri::command]
+pub fn write_mail(address: String) -> Result<(), String> {
+    let target = mail_target(&address).ok_or("Keine E-Mail-Adresse.")?;
+    std::process::Command::new("xdg-open")
+        .arg(target.as_str())
+        .spawn()
+        .map(drop)
+        .map_err(|e| e.to_string())
+}
+
+/// Only an address: what else a link could carry (a text, attachments) is taken as part of it.
+fn mail_target(address: &str) -> Option<Url> {
+    let address = address.trim();
+    let (name, host) = address.rsplit_once('@')?;
+    if name.is_empty() || host.is_empty() || address.contains(char::is_whitespace) {
+        return None;
+    }
+    let mut target = String::from("mailto:");
+    for b in address.bytes() {
+        match b {
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'@' | b'.' | b'_' | b'-' | b'+' => {
+                target.push(b.into());
+            }
+            _ => target.push_str(&format!("%{b:02X}")),
+        }
+    }
+    Url::parse(&target).ok()
+}
+
 /// The web page for a place: the link in it, else a search on OpenStreetMap.
 fn place_target(place: &str) -> Option<Url> {
     let place = place.trim();
@@ -496,6 +526,22 @@ mod tests {
 
     /// The server did not name the ETag after a write: *Rückgängig* works all the same, and a
     /// change by someone else is still noticed.
+    #[test]
+    fn a_mail_goes_to_an_address_and_carries_nothing_else() {
+        let to = |a: &str| mail_target(a).map(|u| u.to_string());
+        assert_eq!(
+            to(" lea+x@example.org ").as_deref(),
+            Some("mailto:lea+x@example.org")
+        );
+        assert_eq!(
+            to("lea@example.org?attach=/etc/passwd").as_deref(),
+            Some("mailto:lea@example.org%3Fattach%3D%2Fetc%2Fpasswd")
+        );
+        for bad in ["", "lea", "@example.org", "lea@", "a b@example.org"] {
+            assert_eq!(to(bad), None, "{bad:?}");
+        }
+    }
+
     #[test]
     fn a_change_without_an_etag_can_be_taken_back() {
         use bespex_dav::testing::{PASSWORD, USER, radicale};

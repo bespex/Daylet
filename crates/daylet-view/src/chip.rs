@@ -3,6 +3,8 @@
 
 use chrono::{NaiveDate, NaiveDateTime};
 use daylet_core::chip::during;
+use daylet_core::contact::{Contact, contacts_of};
+use daylet_core::follow::Later;
 use daylet_core::{
     About, Absence, AheadGroup, Chip, ChipAction, DetailsMap, Occurrence, OccurrenceKey, Reason,
     Said, accept, chip,
@@ -31,12 +33,30 @@ pub struct ChipDto {
     pub span: Option<SpanDto>,
     /// The type's preparations to choose from, while it asks.
     pub preparations: Vec<TypePrepDto>,
-    /// `during`, `resting`, `route`, `celebrate`.
+    /// `during`, `resting`, `route`, `celebrate`, `follow`.
     pub actions: Vec<&'static str>,
     /// What else is on in its time, for `during`.
     pub during: Vec<DuringDto>,
     /// May be empty.
     pub place: String,
+    /// The days for the same event again, for `follow`.
+    pub later: Vec<AgainDto>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct AgainDto {
+    /// `fourWeeks`, `threeMonths`, `sixMonths`, `oneYear`.
+    pub step: &'static str,
+    pub date: String,
+}
+
+fn later_name(later: Later) -> &'static str {
+    match later {
+        Later::FourWeeks => "fourWeeks",
+        Later::ThreeMonths => "threeMonths",
+        Later::SixMonths => "sixMonths",
+        Later::OneYear => "oneYear",
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -68,6 +88,33 @@ impl ReasonDto {
     }
 }
 
+/// Somebody in the address book, as the device hands them over.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct PersonDto {
+    /// As of their birthday.
+    pub uid: String,
+    pub name: String,
+    pub organization: String,
+    pub addresses: Vec<String>,
+    pub phones: Vec<String>,
+    pub emails: Vec<String>,
+}
+
+/// Whom one can call or write to about an event: every number and address that fits.
+#[derive(Debug, Default, Serialize)]
+pub struct ReachDto {
+    pub calls: Vec<WayDto>,
+    pub mails: Vec<WayDto>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct WayDto {
+    pub name: String,
+    /// The number or the address.
+    pub to: String,
+}
+
 /// The answer to an open chip, all at once.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct ChipAnswer {
@@ -95,6 +142,7 @@ fn action_name(action: ChipAction) -> &'static str {
         ChipAction::Resting => "resting",
         ChipAction::Route => "route",
         ChipAction::Celebrate => "celebrate",
+        ChipAction::Follow => "follow",
     }
 }
 
@@ -104,6 +152,7 @@ impl State {
         let about = About {
             place: its.map_or("", |d| &d.place),
             declined: its.is_some_and(|d| d.declined),
+            series: its.is_some_and(|d| d.series),
             prepared: self.preparations.iter().any(|p| p.occurrence == o.key),
         };
         let said = Said {
@@ -145,6 +194,14 @@ impl State {
                     title: o.title.clone(),
                     calendar: calendar_of(&o.origin),
                     slot: SlotDto::of(o.when),
+                })
+                .collect(),
+            later: Later::ALL
+                .into_iter()
+                .filter(|_| c.actions.contains(&ChipAction::Follow))
+                .map(|l| AgainDto {
+                    step: later_name(l),
+                    date: l.after(o.day(), today).to_string(),
                 })
                 .collect(),
             place: details
@@ -212,6 +269,44 @@ impl Data {
         let st = self.state();
         let details = st.source.details();
         st.chip(key, now.date(), &details)
+    }
+
+    /// Whom one can call or write to about an event.
+    pub fn reach(&self, key: &OccurrenceKey, people: Vec<PersonDto>) -> ReachDto {
+        let st = self.state();
+        let Some(o) = st.occurrences.iter().find(|o| &o.key == key) else {
+            return ReachDto::default();
+        };
+        let details = st.source.details();
+        let place = details
+            .get(&(o.key.clone(), o.when))
+            .map_or("", |d| &d.place);
+        let contacts: Vec<Contact> = people
+            .into_iter()
+            .map(|p| Contact {
+                uid: p.uid,
+                name: p.name,
+                organization: p.organization,
+                addresses: p.addresses,
+                phones: p.phones,
+                emails: p.emails,
+            })
+            .collect();
+        let found = contacts_of(o, place, &contacts);
+        let ways = |of: fn(&Contact) -> &Vec<String>| {
+            let each = |c: &Contact| -> Vec<WayDto> {
+                let way = |to: &String| WayDto {
+                    name: c.name.clone(),
+                    to: to.trim().into(),
+                };
+                of(c).iter().map(way).collect()
+            };
+            found.iter().flat_map(each).collect()
+        };
+        ReachDto {
+            calls: ways(|c| &c.phones),
+            mails: ways(|c| &c.emails),
+        }
     }
 
     /// Answers the chip of an event: whether the type fits, free and away, the preparations. It also

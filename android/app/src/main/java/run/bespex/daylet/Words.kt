@@ -473,6 +473,14 @@ object Words {
         else -> "$n Termine in dieser Zeit"
     }
 
+    /** How far off a follow-up is. */
+    fun laterStep(step: String): String = when (step) {
+        "fourWeeks" -> "In 4 Wochen"
+        "threeMonths" -> "In 3 Monaten"
+        "sixMonths" -> "In 6 Monaten"
+        else -> "In 1 Jahr"
+    }
+
     /** What the answer to a chip was. */
     fun chipSaid(c: Chip, fits: Boolean, free: Boolean, away: Boolean): String {
         val absence = c.span?.let { absence(free, away) }

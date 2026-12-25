@@ -381,6 +381,9 @@ object Icons {
     const val Horizon = "M3 17h18M12 5.500v2.500M5 9l1.700 1.700M19 9l-1.700 1.700M7.500 20.500h9"
     const val HorizonSun = "M7.500 17a4.500 4.500 0 0 1 9 0"
 
+    const val Phone = "M7 4h2.500l1.500 4-2 1.500a11 11 0 0 0 5.500 5.500l1.500-2 4 1.500V17a3 3 0 0 1-3 3A14 14 0 0 1 4 7a3 3 0 0 1 3-3z"
+    const val Mail = "M4 6h16v12H4zM4 7l8 6 8-6"
+
     /** Away. */
     const val Train = "M8 3h8a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-8a3 3 0 0 1-3-3v-8a3 3 0 0 1 3-3zM5 11h14M9 14h.010M15 14h.010M8 17l-2 4M16 17l2 4"
 

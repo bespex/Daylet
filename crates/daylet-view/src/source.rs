@@ -186,6 +186,7 @@ impl SourceData {
             .map(|e| {
                 let o = e.occurrence();
                 let details = Details {
+                    series: e.series,
                     reminders: e.reminders.clone(),
                     place: e.place.clone(),
                     declined: e.declined,

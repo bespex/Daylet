@@ -190,9 +190,9 @@
   <p class="island"><span aria-hidden="true">{phase === "evening" ? "☾" : "☀"}</span> <b>{bold}</b> · {rest}</p>
 {/snippet}
 
-{#snippet chipOf(chip: Chip | null | undefined)}
+{#snippet chipOf(chip: Chip | null | undefined, faded: boolean)}
   {#if chip}
-    <div class="chip-row" data-chip={`${chip.uid} ${chip.date}`} style:margin-left={`${TIME}px`}>
+    <div class="chip-row" class:faded data-chip={`${chip.uid} ${chip.date}`} style:margin-left={`${TIME}px`}>
       <EventChip {chip} today={day.today} {desk} />
     </div>
   {/if}
@@ -274,7 +274,7 @@
           </button>
         {/if}
       </div>
-      {@render chipOf(a.chip)}
+      {@render chipOf(a.chip, !!(a.past || a.paused))}
       {#if day.agenda.findIndex((x) => x.uid === a.uid) === i}
         {#each own.filter((d) => d.uid === a.uid) as p (p.id)}
           <div style:margin-left={`${TIME}px`}>
@@ -347,7 +347,7 @@
           +
         </button>
       </div>
-      {@render chipOf(g.chip)}
+      {@render chipOf(g.chip, false)}
       <div style:margin-left={`${TIME}px`}>
         {#each g.preparations as p (p.id)}
           <PrepRow
@@ -447,6 +447,9 @@
   }
   .event-row.inert {
     cursor: default;
+  }
+  .faded :global(.chip:not(:hover, :focus-visible, [aria-expanded="true"])) {
+    opacity: 0.6;
   }
   .past .event-row {
     opacity: 0.5;

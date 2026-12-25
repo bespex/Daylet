@@ -30,10 +30,6 @@
   - Warum: Geprüft sind Emulator, Desktop und Testserver, nicht aber die Kamera, DAVx⁵ und ein echter Anbieter.
   - Fertig, wenn: das Handy den Code vom Bildschirm liest, die Kalender von DAVx⁵ als dieselben gelten wie am
     Desktop und ein Haken in beide Richtungen ankommt.
-- [ ] T58 Neue Funktionen am Chip: Anrufen, Schreiben, Folgetermin
-  - Warum: Sie nehmen den Weg über Telefon, Mail und Kalender ab, dort, wo der Termin steht.
-  - Fertig, wenn: der Chip sie bei passenden Terminen auf beiden Geräten anbietet.
-  - Siehe: app-beschreibung.md §3, T54
 - [ ] T55 *Jetzt möglich* melden, wenn der Vorlauf beginnt
   - Warum: Für alles, was am Vorabend zu spät wäre. Zurückgestellt (2026-12-25), bis sich die Abendmeldung bewährt.
   - Fertig, wenn: sich die Meldung einschalten lässt; Vorgabe aus.
@@ -80,7 +76,7 @@
   - Fertig, wenn: ein Termin aus einer Kalenderdatei mit seiner `UID` eingetragen wird und einer, den der Server schon angelegt hat, nicht doppelt entsteht. Änderung und Absage treffen denselben Termin.
   - Hinweis: hängt mit T14 (zu- und absagen) und T35 zusammen.
 - [ ] T54 *Schreiben an …* am Termin
-  - Fertig, wenn: Maillet eine neue Mail mit den Adressen der Teilnehmenden öffnet, bei Geburtstagen mit der des Kontakts. Personen einladen bleibt die Idee I5.
+  - Fertig, wenn: Maillet eine neue Mail mit den Adressen der Teilnehmenden öffnet, einzelne Kontakte erreicht schon der Chip (app-beschreibung.md §3). Personen einladen bleibt die Idee I5.
 
 ## Ideen
 <!-- Entwürfe. Nicht ohne ausdrückliche Freigabe umsetzen. -->

@@ -959,7 +959,7 @@ internal fun AgendaRow(
             if (below.isNotEmpty()) Text(below, fontSize = 13.sp, lineHeight = 18.sp, color = ink3, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
-    a.chip?.let { EventChip(model, it, Modifier.padding(start = TIME, bottom = 4.dp), ink, ink3) }
+    a.chip?.let { EventChip(model, it, Modifier.padding(start = TIME, bottom = 4.dp).alpha(if (a.past || a.paused) 0.6f else 1f), ink, ink3) }
 }
 
 /** One event under *Voraus*: its day, its title, its preparations and the offer to learn the type. */

@@ -294,6 +294,13 @@ export function foundNothing(f: Found): string {
   return `Nichts gefunden${range}.`;
 }
 
+/** How much later the same event comes again. */
+export function laterStep(step: Chip["later"][number]["step"]): string {
+  return { fourWeeks: "In 4 Wochen", threeMonths: "In 3 Monaten", sixMonths: "In 6 Monaten", oneYear: "In 1 Jahr" }[
+    step
+  ];
+}
+
 /** How much else is on in the time of an entry. */
 export function duringCount(n: number): string {
   if (n === 0) return "Sonst nichts in dieser Zeit";

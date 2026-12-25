@@ -9,6 +9,7 @@ import {
   foundNothing,
   hitLine,
   hitMore,
+  laterStep,
   length,
   repeats,
   rule,
@@ -116,7 +117,7 @@ describe("words", () => {
     const span = { uid: "u", date: "2026-12-28", until: "2026-12-30", title: "Reise", answered: false };
     const chip: Chip = {
       ...{ uid: "u", date: "2026-12-28", title: "Reise nach Hamburg", calendar: "c", slot: null, open: true },
-      ...{ typeName: "Reise", reason: null, preparations: [], actions: [], during: [], place: "" },
+      ...{ typeName: "Reise", reason: null, preparations: [], actions: [], during: [], place: "", later: [] },
       span: { ...span, free: false, away: false },
     };
     expect(chipLabel(chip)).toBe("Reise?");
@@ -128,6 +129,11 @@ describe("words", () => {
     expect(chipSaid({ ...chip, span: null }, { fits: false, free: false, away: false, chosen: [] })).toBe(
       "„Reise“ passt nicht.",
     );
+  });
+
+  it("names the days of a follow-up", () => {
+    expect(laterStep("fourWeeks")).toBe("In 4 Wochen");
+    expect(laterStep("oneYear")).toBe("In 1 Jahr");
   });
 
   it("says how the account is doing", () => {

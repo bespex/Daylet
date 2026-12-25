@@ -15,6 +15,8 @@
     target: string | null;
     offerTaken: boolean;
     said: { free: boolean; away: boolean };
+    /** The month is open: the day is still to be chosen. */
+    pickDay?: boolean;
   }
 </script>
 
@@ -263,6 +265,9 @@
     if (first === "delete" && !resume && own && detail) remove();
     await tick();
     card?.querySelector<HTMLElement>("[data-first]")?.focus();
+    if (!resume?.pickDay) return;
+    const day = card?.querySelector<HTMLElement>("[data-month-opener]");
+    if (day) pick("first", day);
   }
 
   /** A birthday from the contacts or an event of the example: only its preparations. */

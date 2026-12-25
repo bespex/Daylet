@@ -10,7 +10,9 @@ import android.provider.CalendarContract.Events
 import android.provider.CalendarContract.Instances as I
 import android.provider.CalendarContract.Reminders as R
 import android.provider.ContactsContract.CommonDataKinds.Event as E
+import android.provider.ContactsContract.CommonDataKinds.Email
 import android.provider.ContactsContract.CommonDataKinds.Organization
+import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.ContactsContract.CommonDataKinds.StructuredPostal as Postal
 import android.provider.ContactsContract.Contacts
 import android.provider.ContactsContract.Data as D
@@ -185,19 +187,23 @@ fun readReminders(context: Context, event: Long? = null): Map<Long, List<Int>> {
     return result
 }
 
+/** The vCard UID of contacts from DAVx⁵ (`RawContacts.SYNC1`), by raw contact. */
+private fun readCardUids(context: Context): Map<Long, String> {
+    val result = mutableMapOf<Long, String>()
+    context.contentResolver.query(
+        Raw.CONTENT_URI, arrayOf(Raw._ID, Raw.SYNC1), "${Raw.ACCOUNT_TYPE} = ?", arrayOf(DAVX5_CONTACTS), null,
+    )?.use { cur ->
+        while (cur.moveToNext()) cur.getString(1)?.takeIf { it.isNotBlank() }?.let { result[cur.getLong(0)] = it }
+    }
+    return result
+}
+
 private fun readBirthdays(context: Context): List<JsonObject> {
     if (context.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
         return emptyList()
     }
     val resolver = context.contentResolver
-    // the vCard UID of contacts from DAVx⁵ (RawContacts.SYNC1)
-    val raw = mutableMapOf<Long, String>()
-    resolver.query(Raw.CONTENT_URI, arrayOf(Raw._ID, Raw.ACCOUNT_TYPE, Raw.SYNC1), "${Raw.ACCOUNT_TYPE} = ?", arrayOf(DAVX5_CONTACTS), null)
-        ?.use { cur ->
-            while (cur.moveToNext()) {
-                cur.getString(2)?.takeIf { it.isNotBlank() }?.let { raw[cur.getLong(0)] = it }
-            }
-        }
+    val raw = readCardUids(context)
     val projection = arrayOf(D.RAW_CONTACT_ID, D.DISPLAY_NAME, E.START_DATE, D.LOOKUP_KEY)
     val selection = "${D.MIMETYPE} = ? AND ${E.TYPE} = ?"
     val args = arrayOf(E.CONTENT_ITEM_TYPE, E.TYPE_BIRTHDAY.toString())
@@ -210,6 +216,53 @@ private fun readBirthdays(context: Context): List<JsonObject> {
         }
     }
     return result
+}
+
+/**
+ * The contacts with a number or a mail address (`PersonDto`s), for whom an event is with. Read when
+ * the sheet of a chip opens, kept nowhere.
+ */
+fun readPeople(context: Context): String {
+    if (context.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return "[]"
+    class Person(var uid: String, val name: String) {
+        var organization = ""
+        val addresses = linkedSetOf<String>()
+        val phones = linkedSetOf<String>()
+        val emails = linkedSetOf<String>()
+    }
+    val raw = readCardUids(context)
+    val people = linkedMapOf<Long, Person>()
+    val kinds = arrayOf(
+        Phone.CONTENT_ITEM_TYPE, Email.CONTENT_ITEM_TYPE, Postal.CONTENT_ITEM_TYPE, Organization.CONTENT_ITEM_TYPE, E.CONTENT_ITEM_TYPE,
+    )
+    context.contentResolver.query(
+        D.CONTENT_URI, arrayOf(D.CONTACT_ID, D.RAW_CONTACT_ID, D.LOOKUP_KEY, D.DISPLAY_NAME, D.MIMETYPE, D.DATA1, D.DATA2),
+        "${D.MIMETYPE} IN (${kinds.joinToString { "?" }})", kinds, null,
+    )?.use { cur ->
+        while (cur.moveToNext()) {
+            val key = "contact:${cur.getString(2).orEmpty()}"
+            val person = people.getOrPut(cur.getLong(0)) { Person(key, cur.getString(3).orEmpty()) }
+            val value = cur.getString(5).orEmpty().oneLine()
+            if (value.isBlank()) continue
+            when (cur.getString(4)) {
+                Phone.CONTENT_ITEM_TYPE -> person.phones += value
+                Email.CONTENT_ITEM_TYPE -> person.emails += value
+                Postal.CONTENT_ITEM_TYPE -> person.addresses += value
+                Organization.CONTENT_ITEM_TYPE -> person.organization = value
+                // the same UID as the birthday in [readBirthdays]
+                E.CONTENT_ITEM_TYPE -> if (cur.getInt(6) == E.TYPE_BIRTHDAY) person.uid = raw[cur.getLong(1)] ?: key
+            }
+        }
+    }
+    fun list(all: Set<String>) = JsonArray(all.map { JsonPrimitive(it) })
+    return JsonArray(
+        people.values.filter { it.phones.isNotEmpty() || it.emails.isNotEmpty() }.map {
+            obj(
+                "uid" to it.uid, "name" to it.name, "organization" to it.organization,
+                "addresses" to list(it.addresses), "phones" to list(it.phones), "emails" to list(it.emails),
+            )
+        },
+    ).toString()
 }
 
 /** How far back earlier events are asked where they were. */

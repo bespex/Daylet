@@ -4,7 +4,7 @@
 
 use chrono::{Local, NaiveDateTime};
 use daylet_view::absence::SpanDto;
-use daylet_view::chip::{ChipAnswer, ChipDto};
+use daylet_view::chip::{ChipAnswer, ChipDto, PersonDto, ReachDto};
 use daylet_view::edit::DayChoiceDto;
 use daylet_view::preps::{PreparationChange, PreparationDto, parse_lead};
 use daylet_view::{Absence, Data, DayDto, OutlookDto, TypeEdit, TypesDto, key, parse_date};
@@ -63,6 +63,28 @@ pub fn intend_preparation(app: AppHandle, id: String, date: Option<String>) -> R
 #[tauri::command]
 pub fn event_chip(app: AppHandle, uid: String, date: String) -> Result<Option<ChipDto>, String> {
     Ok(app.state::<Data>().chip(&key(uid, &date)?, now()))
+}
+
+/// Whom one can call or write to about an event, from the address books as read last.
+#[tauri::command]
+pub fn chip_people(app: AppHandle, uid: String, date: String) -> Result<ReachDto, String> {
+    let people = crate::account::cards(&app)
+        .contacts()
+        .into_iter()
+        .map(|c| PersonDto {
+            // as `dav::birthdays` calls one without a UID
+            uid: c.uid.unwrap_or_else(|| {
+                let date = c.birthday.as_deref().unwrap_or_default();
+                format!("{}@{date}", c.name)
+            }),
+            name: c.name,
+            organization: c.organization,
+            addresses: c.addresses,
+            phones: c.phones,
+            emails: c.emails,
+        })
+        .collect();
+    Ok(app.state::<Data>().reach(&key(uid, &date)?, people))
 }
 
 /// Answer the chip of an event, all at once.

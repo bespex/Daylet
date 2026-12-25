@@ -9,7 +9,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use chrono::{Local, NaiveDateTime, Utc};
-use daylet_view::chip::ChipAnswer;
+use daylet_view::chip::{ChipAnswer, PersonDto};
 use daylet_view::dav::{self, Account};
 use daylet_view::edit::{DraftDto, repeat_name, stand_in};
 use daylet_view::pairing::{NotPaired, Pairing};
@@ -364,6 +364,14 @@ impl Daylet {
     /// The chip of an event as JSON, for its sheet; `null` if it has none.
     pub fn event_chip(&self, uid: String, date: String) -> Result<String> {
         json(&self.data.chip(&key(uid, &date)?, now()))
+    }
+
+    /// Whom one can call or write to about an event (`ReachDto`), out of the phone's contacts (JSON of
+    /// `PersonDto`s), which are kept nowhere.
+    pub fn reach(&self, uid: String, date: String, people: String) -> Result<String> {
+        let people: Vec<PersonDto> =
+            serde_json::from_str(&people).map_err(|e| DayletError::Invalid(e.to_string()))?;
+        json(&self.data.reach(&key(uid, &date)?, people))
     }
 
     /// Answer the chip of an event, all at once: whether the recognised type fits, free and away,

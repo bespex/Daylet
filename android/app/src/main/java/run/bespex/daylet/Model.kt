@@ -231,12 +231,26 @@ data class Chip(
     val span: AbsenceSpan? = null,
     /** The type's preparations to choose from, while it asks. */
     val preparations: List<TypePrep> = emptyList(),
-    /** `during`, `resting`, `route`, `celebrate`. */
+    /** `during`, `resting`, `route`, `celebrate`, `follow`. */
     val actions: List<String> = emptyList(),
     /** What else is on in its time, for `during`. */
     val during: List<During> = emptyList(),
     val place: String = "",
+    /** The days offered for `follow`. */
+    val later: List<FollowDay> = emptyList(),
 )
+
+/** A day for a follow-up: [step] is `fourWeeks`, `threeMonths`, `sixMonths` or `oneYear`. */
+@Serializable
+data class FollowDay(val step: String, val date: String)
+
+/** Whom one can call or write to about an event (`ReachDto`). */
+@Serializable
+data class People(val calls: List<Reach> = emptyList(), val mails: List<Reach> = emptyList())
+
+/** A number or a mail address, and whose it is. */
+@Serializable
+data class Reach(val name: String, val to: String)
 
 /** What the search found (`FoundDto`). */
 @Serializable
@@ -1279,6 +1293,40 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
                 load()
                 daylet.remind()
             }
+        }
+    }
+
+    /** Whom one can call or write to about the event of [c]; the contacts are read for it. */
+    suspend fun people(c: Chip): People = withContext(Dispatchers.IO) {
+        if (!usesPhone || c.open || c.typeName == null) null
+        else quietly { json.decodeFromString<People>(core.reach(c.uid, c.date, readPeople(daylet))) }
+    } ?: People()
+
+    /**
+     * The same event again on another day: a new one, laid out like that of [c] and in its calendar.
+     * Without a [date] the month is open to choose the day.
+     */
+    fun follow(c: Chip, date: String?) {
+        if (!usesPhone) {
+            notice = Notice("Daylet zeigt Beispieldaten, Termine lassen sich nicht anlegen.")
+            return
+        }
+        val calendar = c.calendar ?: return
+        calendar({
+            EventStore.find(daylet, calendar, c.uid, c.date, c.slot?.start) to
+                EventStore.writable(daylet).entries.find { it.value.address == calendar }?.key
+        }) { (found, target) ->
+            if (found == null) {
+                notice = Notice("Der Termin ist nicht mehr da.")
+                return@calendar
+            }
+            val old = found.content
+            val time = if (date == null) old.time else changed(old.time, "day", "date" to date)
+            editing = EventEdit(null, null, EventContent(old.title, time, old.place, "", emptyList()), Step.New).also {
+                it.target = target
+                if (date == null) it.go(Step.Day)
+            }
+            if (old.place.isBlank()) loadPlaces()
         }
     }
 

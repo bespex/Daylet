@@ -123,7 +123,7 @@ fn company(c: &ContactPlace) -> String {
     words[..end].join(" ")
 }
 
-fn telling(text: &str) -> Vec<String> {
+pub(crate) fn telling(text: &str) -> Vec<String> {
     words(text)
         .into_iter()
         .filter(|w| w.chars().count() > 1 && !COMMON.contains(&w.as_str()))
@@ -136,7 +136,7 @@ fn names(title_word: &str, name: &str) -> bool {
 }
 
 /// How well a contact fits, smaller is better: 0 the whole name, 1 its trade or company, 2 one name.
-fn rank(title: &[String], c: &ContactPlace) -> Option<u8> {
+pub(crate) fn rank(title: &[String], c: &ContactPlace) -> Option<u8> {
     let name = telling(&c.name);
     let said = |n: &String| title.iter().any(|t| names(t, n));
     if let (Some(first), Some(last)) = (name.first(), name.last())

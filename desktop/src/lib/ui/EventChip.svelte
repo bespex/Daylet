@@ -3,16 +3,19 @@
   // (which type, free or away, which preparations) and takes all answers at once; filled, it offers
   // what goes with the event. The menu opens at the chip; letters choose in it, ↑/↓ move, Esc closes.
   import { tick, untrack } from "svelte";
-  import { openPlace } from "../backend";
+  import { getPeople, openPlace, writeMail } from "../backend";
   import type { Desk } from "../desk.svelte";
-  import type { Chip } from "../types";
-  import { chipLabel, chipWhen, dayAndMonth, duringCount, leadLabel, reason } from "../words";
+  import type { Chip, People, Way } from "../types";
+  import { chipLabel, chipWhen, dayAndMonth, duringCount, laterStep, leadLabel, reason } from "../words";
   import AbsenceToggles from "./AbsenceToggles.svelte";
 
   let { chip, today, desk }: { chip: Chip; today: string; desk: Desk } = $props();
 
   let shown = $state(false);
-  let listed = $state(false);
+  /** The act whose list is open. */
+  let listed = $state<string | null>(null);
+  /** Whom one can call or write to; asked for when the menu opens. */
+  let people = $state<People>({ calls: [], mails: [] });
   let button: HTMLButtonElement;
   let panel = $state<HTMLElement>();
   let at = $state({ left: 0, top: 0 });
@@ -26,10 +29,13 @@
 
   async function show(): Promise<void> {
     if (shown) return close();
+    if (!chip.open && typed) {
+      people = await getPeople(chip.uid, chip.date).catch(() => ({ calls: [], mails: [] }));
+    }
     untrack(() => {
       [free, away] = [!!chip.span?.free, !!chip.span?.away];
       chosen = chip.preparations.map(() => true);
-      listed = false;
+      listed = null;
     });
     shown = true;
     await tick();
@@ -38,14 +44,16 @@
   }
 
   /** Below the chip, above it where there is no room, always inside the window. */
-  function place(): void {
+  /** Below the chip, or above it. Once `open`, it stays where it is and moves only as far as it must. */
+  function place(open = false): void {
     if (!panel) return;
     const [c, p] = [button.getBoundingClientRect(), panel.getBoundingClientRect()];
     const below = c.bottom + 4;
     const top = below + p.height > window.innerHeight - 6 ? c.top - p.height - 4 : below;
+    const wanted = open ? at.top : top;
     at = {
       left: Math.max(6, Math.min(c.left, window.innerWidth - p.width - 6)),
-      top: Math.max(6, Math.min(top, window.innerHeight - p.height - 6)),
+      top: Math.max(6, Math.min(wanted, window.innerHeight - p.height - 6)),
     };
   }
 
@@ -71,8 +79,43 @@
   interface Act {
     key: string;
     label: string;
-    run: () => void;
-    expands?: boolean;
+    /** What a click does, where the label does not say it. */
+    hint?: string;
+    run?: () => void;
+    /** What opens below it instead, to choose from. */
+    list?: { label: string; aside: string; run: () => void }[];
+  }
+
+  /** One way at once, under its own name; several to choose from. */
+  function ways(
+    key: string,
+    all: Way[],
+    one: (w: Way) => string,
+    many: string,
+    run: (w: Way) => void,
+    hint?: string,
+  ): Act[] {
+    if (!all.length) return [];
+    if (all.length === 1) return [{ key, label: one(all[0]), hint, run: () => run(all[0]) }];
+    return [{ key, label: many, list: all.map((w) => ({ label: w.name, aside: w.to, run: () => run(w) })) }];
+  }
+
+  /** This computer does not call: the number is shown, to be dialled or pasted. */
+  async function copy(w: Way): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(w.to);
+      desk.show(`${w.name}: ${w.to}. Die Nummer ist kopiert.`);
+    } catch {
+      desk.show(`${w.name}: ${w.to}`);
+    }
+  }
+
+  async function write(w: Way): Promise<void> {
+    try {
+      await writeMail(w.to);
+    } catch (e) {
+      desk.show(String(e));
+    }
   }
 
   const acts = $derived.by(() => {
@@ -81,23 +124,64 @@
       all.push({
         key: "l",
         label: duringCount(chip.during.length),
-        expands: true,
-        run: () => {
-          listed = !listed && chip.during.length > 0;
-          void tick().then(place);
-        },
+        list: chip.during.map((d) => ({
+          label: d.title,
+          aside: dayAndMonth(d.date, today) + (d.slot ? `, ${d.slot.start}` : ""),
+          run: () => desk.openEvent(d),
+        })),
       });
+    const { calls, mails } = people;
+    all.push(
+      ...ways(
+        "a",
+        calls,
+        (w) => `${w.name}: ${w.to}`,
+        "Telefonnummern",
+        (w) => void copy(w),
+        "kopieren",
+      ),
+    );
+    all.push(
+      ...ways(
+        "s",
+        mails,
+        (w) => `${w.name} schreiben`,
+        "Schreiben",
+        (w) => void write(w),
+      ),
+    );
     if (chip.actions.includes("route")) all.push({ key: "r", label: "Route", run: () => void openPlace(chip.place) });
     if (chip.actions.includes("celebrate"))
       all.push({ key: "f", label: "Zeit zum Feiern finden", run: () => desk.ways.celebrate(chip.date) });
     if (chip.actions.includes("resting") && desk.ways.calendars)
       all.push({ key: "k", label: "Kalender, die dann ruhen", run: desk.ways.calendars });
+    if (chip.actions.includes("follow"))
+      all.push({
+        key: "w",
+        label: "Folgetermin",
+        list: [
+          ...chip.later.map((l) => ({
+            label: laterStep(l.step),
+            aside: dayAndMonth(l.date, today),
+            run: () => void desk.follow(chip, l.date),
+          })),
+          { label: "Anderer Tag …", aside: "", run: () => void desk.follow(chip, null) },
+        ],
+      });
     return all;
   });
 
   function run(a: Act): void {
-    if (!a.expands) close();
-    a.run();
+    if (a.list) {
+      listed = listed !== a.key && a.list.length ? a.key : null;
+      void tick().then(() => {
+        place(true);
+        panel?.querySelector<HTMLElement>(`[data-act="${a.key}"]`)?.focus();
+      });
+      return;
+    }
+    close();
+    a.run?.();
   }
 
   function onkeydown(e: KeyboardEvent): void {
@@ -190,25 +274,28 @@
           {#each acts as a (a.key)}
             <button
               class="act"
-              aria-expanded={a.expands ? listed : undefined}
-              disabled={a.expands && !chip.during.length}
+              data-act={a.key}
+              aria-expanded={a.list ? listed === a.key : undefined}
+              disabled={a.list?.length === 0}
               onclick={() => run(a)}
             >
               <span>{a.label}</span>
-              {#if !(a.expands && !chip.during.length)}<span class="aside">{a.key.toUpperCase()}</span>{/if}
+              {#if a.list?.length !== 0}<span class="aside">
+                  {a.hint ? `${a.hint} · ` : ""}{a.key.toUpperCase()}
+                </span>{/if}
             </button>
-            {#if a.expands && listed}
+            {#if a.list && listed === a.key}
               <div class="during">
-                {#each chip.during as d (d.uid + d.date + (d.slot?.start ?? ""))}
+                {#each a.list as l, i (i)}
                   <button
                     class="act"
                     onclick={() => {
                       close();
-                      desk.openEvent(d);
+                      l.run();
                     }}
                   >
-                    <span class="day">{dayAndMonth(d.date, today)}{d.slot ? `, ${d.slot.start}` : ""}</span>
-                    <span>{d.title}</span>
+                    <span>{l.label}</span>
+                    <span class="aside">{l.aside}</span>
                   </button>
                 {/each}
               </div>
@@ -353,10 +440,6 @@
   }
   .during .act {
     margin: 0;
-  }
-  .day {
-    flex: none;
-    color: var(--sx-ink-2);
   }
   .foot {
     display: flex;

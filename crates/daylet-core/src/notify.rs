@@ -65,6 +65,8 @@ impl Default for NotifySettings {
 /// What the calendar knows about an occurrence beyond its title and time.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Details {
+    /// One of a series.
+    pub series: bool,
     /// Its own reminders in minutes before the start (all-day: before the midnight it begins with).
     /// Empty: the general rule applies.
     pub reminders: Vec<i64>,

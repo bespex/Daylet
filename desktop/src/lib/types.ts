@@ -186,13 +186,26 @@ export interface Chip {
   span: AbsenceSpan | null;
   /** The type's preparations to choose from, while it asks. */
   preparations: TypePrep[];
-  actions: ("during" | "resting" | "route" | "celebrate")[];
+  actions: ("during" | "resting" | "route" | "celebrate" | "follow")[];
   /** What else is on in its time, for `during`. */
   during: { uid: string; date: string; title: string; calendar: string | null; slot: Slot }[];
   place: string;
+  /** The days for the same event again, for `follow`. */
+  later: { step: "fourWeeks" | "threeMonths" | "sixMonths" | "oneYear"; date: string }[];
 }
 
-/** The answer to an open chip, all at once; `chosen` are indices into its preparations. */
+/** Whom one can call or write to about an event (`ReachDto`): every number and address that fits. */
+export interface People {
+  calls: Way[];
+  mails: Way[];
+}
+
+export interface Way {
+  name: string;
+  /** The number or the address. */
+  to: string;
+}
+
 /** What the search found (`FoundDto`). */
 export interface Found {
   /** Going on or still to come, the next one first. */
@@ -224,6 +237,7 @@ export interface Hit {
   last: string | null;
 }
 
+/** The answer to an open chip, all at once; `chosen` are indices into its preparations. */
 export interface ChipAnswer {
   fits: boolean;
   free: boolean;

@@ -155,8 +155,21 @@ Besonderes zu tun, trägt er keinen. Karten über der Liste, die Termine verdrä
 | frei oder weg | beides ändern; andere Termine in dieser Zeit ansehen |
 | frei | die Kalender wählen, die dann ruhen |
 | Termin mit Ort | Route |
+| bestätigter Typ, und die Kontakte kennen die Person oder Praxis | anrufen, schreiben |
+| bestätigter Typ mit Uhrzeit, kein Geburtstag, keine Serie | Folgetermin |
 | Geburtstag | Zeit zum Feiern finden (*Frei* am Handy, Planer am Desktop) |
 | Typ bestätigt | *Passt nicht* nimmt ihn zurück |
+
+- **Anrufen und schreiben:** Passt genau ein Weg, steht der Name da (*„Dr. Berg anrufen“*); bei mehreren wählt man, bei
+  keinem fehlt die Funktion. Bei Geburtstagen aus den Kontakten ist es diese Person, sonst entscheiden Titel und Ort des
+  Termins. Passen mehr als fünf Personen gleich gut, bietet Daylet niemanden an. Das Handy öffnet die Telefon- oder
+  Mail-App mit Nummer oder Adresse; der Desktop zeigt und kopiert die Nummer und öffnet das Mailprogramm. Daylet ruft
+  nie selbst an und verschickt nichts. Die Kontakte werden dafür gelesen, wenn der Chip aufgeht, und nicht behalten.
+- **Folgetermin:** in 4 Wochen, 3 Monaten, 6 Monaten, 1 Jahr (derselbe Wochentag) oder an einem eigenen Tag, gezählt ab
+  heute, wenn der Termin vorbei ist. Es öffnet sich das Blatt für einen neuen Termin mit Titel, Ort, Uhrzeit und Kalender
+  des alten; eingetragen wird er erst mit *Sichern*.
+
+An vergangenen Terminen ist der Chip so blass wie der Termin.
 
 Jede Antwort hat *Rückgängig*. Am Handy öffnet der Chip ein Blatt von unten, am Desktop ein kleines Menü direkt am Chip,
 auch ganz mit der Tastatur (↑/↓ wählt den Termin, Leertaste öffnet, Buchstaben lösen Funktionen aus).

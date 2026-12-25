@@ -10,7 +10,7 @@ use chrono::{Days, NaiveDate};
 
 use crate::absence::{ASK_AHEAD, can_answer, worth_asking};
 use crate::types::recognise;
-use crate::{Absence, Cue, EventType, Occurrence, OccurrenceKey, Reason, TypePreparation};
+use crate::{Absence, Cue, EventType, Occurrence, OccurrenceKey, Reason, TypePreparation, When};
 
 /// What the user has said so far, and what Daylet knows about types.
 pub struct Said<'a> {
@@ -28,6 +28,8 @@ pub struct About<'a> {
     pub declined: bool,
     /// It has preparations: someone has thought of it already.
     pub prepared: bool,
+    /// One of a series: the next time is set already.
+    pub series: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,6 +41,8 @@ pub enum ChipAction {
     Route,
     /// Find a free time around the birthday.
     Celebrate,
+    /// The same again some time later ([`crate::follow`]).
+    Follow,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -109,6 +113,13 @@ pub fn chip<'a>(
         actions.push(ChipAction::Celebrate);
     }
 
+    // an appointment with somebody; whole days and nights away (bin collection, a trip) are none
+    let appointment = matches!(occ.when, When::Timed { .. }) && !occ.is_long();
+    let single = !about.series && !about.declined;
+    if kind.as_ref().is_some_and(|(t, _)| !birthday(t)) && appointment && single {
+        actions.push(ChipAction::Follow);
+    }
+
     let chip = Chip {
         kind,
         places,
@@ -140,7 +151,7 @@ pub fn during<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Lead, Origin, When};
+    use crate::{Lead, Origin};
     use chrono::NaiveTime;
 
     fn d(day: u32) -> NaiveDate {
@@ -294,15 +305,31 @@ mod tests {
     }
 
     #[test]
+    fn an_appointment_can_come_again_unless_it_does_so_anyway() {
+        let visit = occ("Leerlauf", 17, Some((9, 10)));
+        // also when it is over: that is when the next one is made
+        for day in [16, 20] {
+            let seen = see(&visit, day, Case::default()).unwrap();
+            assert_eq!(seen.3, [ChipAction::Follow]);
+        }
+        let series = Case {
+            about: About {
+                series: true,
+                ..About::default()
+            },
+            ..Case::default()
+        };
+        assert_eq!(see(&visit, 16, series), None);
+    }
+
+    #[test]
     fn no_chip_without_anything_special_to_do() {
         assert_eq!(
             see(&occ("Telefonat", 17, Some((9, 10))), 16, Case::default()),
             None
         );
-        assert_eq!(
-            see(&occ("Leerlauf", 17, Some((9, 10))), 16, Case::default()),
-            None
-        );
+        // of a type with nothing to prepare, but a whole day: nothing to repeat either
+        assert_eq!(see(&occ("Leerlauf", 17, None), 16, Case::default()), None);
         let doctor = occ("Zahnarzt", 18, Some((9, 10)));
         assert!(see(&doctor, 16, Case::default()).unwrap().0);
         let with = |place| Case {
@@ -314,12 +341,18 @@ mod tests {
             ..Case::default()
         };
         // prepared: nothing to ask; the way there is of use, a video call is none
-        assert_eq!(see(&doctor, 16, with("")), None);
-        assert_eq!(see(&doctor, 16, with("https://meet.example")), None);
+        for place in ["", "https://meet.example"] {
+            let seen = see(&doctor, 16, with(place)).unwrap();
+            assert_eq!((seen.0, seen.3), (false, vec![ChipAction::Follow]));
+        }
         let way = see(&doctor, 16, with("Praxis Weber")).unwrap();
-        assert_eq!((way.0, way.3), (false, vec![ChipAction::Route]));
-        // over
-        assert_eq!(see(&doctor, 19, with("Praxis Weber")), None);
+        assert_eq!(
+            (way.0, way.3),
+            (false, vec![ChipAction::Route, ChipAction::Follow])
+        );
+        // over: no way there any more
+        let over = see(&doctor, 19, with("Praxis Weber")).unwrap();
+        assert_eq!(over.3, [ChipAction::Follow]);
     }
 
     #[test]

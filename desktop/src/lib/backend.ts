@@ -22,6 +22,7 @@ import type {
   NotifySettings,
   Offer,
   Outlook,
+  People,
   PlaceOffers,
   Room,
   Target,
@@ -78,6 +79,16 @@ export function intendPreparation(id: string, date: string | null): Promise<void
 /** The chip of an event, for its sheet; null if it has none. */
 export function getChip(uid: string, date: string): Promise<Chip | null> {
   return inTauri ? call<Chip | null>("event_chip", { uid, date }) : Promise.resolve(mock.chip(uid));
+}
+
+/** Whom one can call or write to about an event. */
+export function getPeople(uid: string, date: string): Promise<People> {
+  return inTauri ? call<People>("chip_people", { uid, date }) : Promise.resolve(mock.people(uid));
+}
+
+/** A new mail in the mail program; nothing is sent. */
+export function writeMail(address: string): Promise<void> {
+  return inTauri ? call("write_mail", { address }) : Promise.resolve(mock.writeMail(address));
 }
 
 /** Answer the chip of an event, all at once. */

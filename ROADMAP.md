@@ -217,13 +217,13 @@ Prüfung: Eine zugesagte, dann verschobene Einladung steht einmal und zur neuen 
 
 ## E22: Der Chip am Termin und die Suche
 
-Status: in Arbeit
+Status: erledigt
 
 Ziel: Jeder Termin zeigt an einer Stelle, was Daylet zu ihm fragt oder anbietet; alles andere findet man.
 
-Der Chip mit den vorhandenen Funktionen ist gebaut (2026-12-25, app-beschreibung.md §3).
+Gebaut am 2026-12-25 (app-beschreibung.md §3).
 
 - [x] T57 Suche auf beiden Geräten
-- [ ] T58 Neue Funktionen am Chip: Anrufen, Schreiben, Folgetermin
+- [x] T58 Neue Funktionen am Chip: Anrufen, Schreiben, Folgetermin
 
 Prüfung: Auf beiden Geräten durchgespielt, Tests im Kern für Treffer und Funktionen.
