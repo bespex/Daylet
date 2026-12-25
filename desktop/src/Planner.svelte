@@ -221,7 +221,12 @@
   function newOn(date: string, at: string | null = looked?.suggest ?? null): void {
     card = null;
     select(date);
-    desk.newEvent(date, at);
+    if (day?.source === "example") sayWhereToConnect();
+    else desk.newEvent(date, at);
+  }
+
+  function sayWhereToConnect(): void {
+    desk.show("Einen Kalender verbindest du im kleinen Fenster unter Menü, Verbindungen.");
   }
 
   // ---- menus -------------------------------------------------------------------------------------
@@ -526,7 +531,7 @@
             onlearn={desk.learn}
             onselect={select}
             onopen={desk.openEvent}
-            onconnect={() => desk.show("Einen Kalender verbindest du im kleinen Fenster unter Menü, Verbindungen.")}
+            onconnect={sayWhereToConnect}
           />
         </div>
       </aside>

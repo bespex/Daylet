@@ -36,6 +36,7 @@ tokio = { version = "1", features = ["rt", "sync", "time"] }
 futures-util = { version = "0.3", default-features = false }
 
 [dev-dependencies]
+bespex-dav = { git = "https://github.com/bespex/kit", tag = "dav-v0.2.0", features = ["testing"] }
 tempfile = "3"
 
 [lints]

@@ -63,9 +63,12 @@ pub fn start(app: &AppHandle) {
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let Ok(bus) = Connection::session().await else {
-            eprintln!("daylet: no session bus, no reminders");
-            return;
+        let bus = loop {
+            match Connection::session().await {
+                Ok(bus) => break bus,
+                Err(e) => eprintln!("daylet: no session bus, no reminders yet: {e}"),
+            }
+            tokio::time::sleep(AT_LATEST).await;
         };
         tauri::async_runtime::spawn(listen(app.clone(), bus.clone()));
         loop {
@@ -94,6 +97,7 @@ async fn round(app: &AppHandle, bus: &Connection) -> Result<Duration, String> {
         }
     }
     let today = now.date();
+    let mut failed: Vec<String> = Vec::new();
     for n in &plan.notices {
         let there = standing.iter().find(|(_, s)| s.tag == n.tag);
         let said = format!("{}\n{}\n{}", title(n), body(n, today), n.place);
@@ -121,11 +125,22 @@ async fn round(app: &AppHandle, bus: &Connection) -> Result<Duration, String> {
                     },
                 );
             }
-            Err(e) => eprintln!("daylet: notification: {e}"),
+            Err(e) => {
+                eprintln!("daylet: notification: {e}");
+                // comes again with the next look, a minute later at the latest
+                if n.fresh {
+                    failed.push(n.id.clone());
+                }
+            }
         }
     }
-    let ids: Vec<String> = plan.notices.iter().map(|n| n.id.clone()).collect();
-    app.state::<Data>().notified(&plan.now, &ids)?;
+    let ids: Vec<String> = plan
+        .notices
+        .iter()
+        .map(|n| n.id.clone())
+        .filter(|id| !failed.contains(id))
+        .collect();
+    app.state::<Data>().notified(&plan.now, &ids, &failed)?;
     let next = plan
         .next
         .and_then(|t| NaiveDateTime::parse_from_str(&t, TIME).ok())

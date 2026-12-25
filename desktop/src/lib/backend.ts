@@ -350,6 +350,15 @@ export function notifyHere(on: boolean): Promise<void> {
   return inTauri ? call("notify_here", { on }) : Promise.resolve(mock.notifyHere(on));
 }
 
+/** Whether to ask once, after connecting, if Daylet should remind and start at login. */
+export function getStartQuestion(): Promise<boolean> {
+  return inTauri ? call<boolean>("start_question") : Promise.resolve(mock.startQuestion());
+}
+
+export function answerStart(remind: boolean, atLogin: boolean): Promise<void> {
+  return inTauri ? call("answer_start", { remind, atLogin }) : Promise.resolve(mock.answerStart(remind, atLogin));
+}
+
 /** *Testmeldung senden*. */
 export function notifyTest(): Promise<void> {
   return inTauri ? call("notify_test") : Promise.resolve();

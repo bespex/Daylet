@@ -199,6 +199,8 @@ pub fn run() {
             settings::set_notify_settings,
             settings::notify_here,
             settings::notify_test,
+            settings::start_question,
+            settings::answer_start,
             settings::autostart,
             settings::set_autostart,
             spex::spex_ready,

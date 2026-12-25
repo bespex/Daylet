@@ -18,6 +18,8 @@ const LOG: &str = "notify.log";
 const OFF: &str = "notify.off";
 /// The user has switched reminders on this device on or off once.
 const CHOSEN: &str = "notify.chosen";
+/// The question after connecting was answered.
+const ASKED: &str = "notify.asked";
 const TIME: &str = "%Y-%m-%dT%H:%M:%S";
 
 #[derive(Serialize, Deserialize, Default)]
@@ -98,12 +100,13 @@ impl Data {
         })
     }
 
-    /// The messages `ids` of the plan made at `seen` are dealt with.
-    pub fn notified(&self, seen: &str, ids: &[String]) -> Result<(), String> {
+    /// The messages `ids` of the plan made at `seen` are dealt with; `failed` could not be shown and
+    /// come again.
+    pub fn notified(&self, seen: &str, ids: &[String], failed: &[String]) -> Result<(), String> {
         let seen = NaiveDateTime::parse_from_str(seen, TIME).map_err(|e| e.to_string())?;
         let st = self.state();
         let mut log = st.notice_log()?;
-        log.mark(seen, ids, &st.notices(seen));
+        log.mark(seen, ids, failed, &st.notices(seen));
         st.save_notice_log(log)
     }
 
@@ -155,6 +158,25 @@ impl Data {
             store.set_meta(OFF, "1")?;
         }
         Ok(())
+    }
+
+    /// Whether to ask once if this device should remind: neither answered nor chosen so far.
+    pub fn may_ask_to_remind(&self) -> Result<bool, String> {
+        let st = self.state();
+        match &st.store {
+            Some(s) if st.events != Events::Example => {
+                Ok(s.meta(CHOSEN)?.is_none() && s.meta(ASKED)?.is_none())
+            }
+            _ => Ok(false),
+        }
+    }
+
+    /// The question was answered, whatever the answer.
+    pub fn asked_to_remind(&self) -> Result<(), String> {
+        match &self.state().store {
+            Some(s) => Ok(s.set_meta(ASKED, "1")?),
+            None => Ok(()),
+        }
     }
 
     pub fn notify_settings(&self) -> Result<NotifyDto, String> {
@@ -371,7 +393,7 @@ mod tests {
         let first = data.notifications(at(8, 0)).unwrap();
         assert!(first.notices.is_empty());
         assert_eq!(first.next.as_deref(), Some("2026-12-18T14:00:00"));
-        data.notified(&first.now, &[]).unwrap();
+        data.notified(&first.now, &[], &[]).unwrap();
 
         let due = data.notifications(at(14, 0)).unwrap();
         let json = serde_json::to_value(&due).unwrap();
@@ -382,7 +404,7 @@ mod tests {
         assert_eq!(json["notices"][0]["until"], "2026-12-18T15:30:00");
         assert_eq!(json["notices"][0]["fresh"], true);
         let ids: Vec<String> = due.notices.iter().map(|n| n.id.clone()).collect();
-        data.notified(&due.now, &ids).unwrap();
+        data.notified(&due.now, &ids, &[]).unwrap();
         assert!(
             data.notifications(at(14, 1))
                 .unwrap()
@@ -420,7 +442,7 @@ mod tests {
         let id = data.state().preparations[0].id.clone();
         data.preparation(&id, |p| p.intended = Some(day(18)))
             .unwrap();
-        data.notified("2026-12-18T08:00:00", &[]).unwrap();
+        data.notified("2026-12-18T08:00:00", &[], &[]).unwrap();
 
         let n = data.notifications(at(18, 0)).unwrap().notices;
         assert!(n[0].evening && n[0].fresh && n[0].open[0].may_wait);
@@ -442,12 +464,24 @@ mod tests {
     fn the_desktop_is_quiet_until_switched_on() {
         let data = phone();
         data.notify_off_until_chosen().unwrap();
+        assert!(data.may_ask_to_remind().unwrap());
         assert!(!data.notify_settings().unwrap().enabled);
         assert!(data.notifications(at(14, 0)).unwrap().notices.is_empty());
         data.notify_on_device(true).unwrap();
+        assert!(!data.may_ask_to_remind().unwrap());
         // the next start leaves the choice as it is
         data.notify_off_until_chosen().unwrap();
         assert!(data.notify_settings().unwrap().enabled);
+    }
+
+    #[test]
+    fn the_question_comes_once_and_a_no_changes_nothing() {
+        let data = phone();
+        data.notify_off_until_chosen().unwrap();
+        data.asked_to_remind().unwrap();
+        assert!(!data.may_ask_to_remind().unwrap());
+        assert!(!data.notify_settings().unwrap().enabled);
+        assert!(!Data::example(at(0, 0).date()).may_ask_to_remind().unwrap());
     }
 
     #[test]
@@ -467,7 +501,7 @@ mod tests {
     #[test]
     fn off_and_on_again_announces_nothing_old() {
         let data = phone();
-        data.notified("2026-12-18T08:00:00", &[]).unwrap();
+        data.notified("2026-12-18T08:00:00", &[], &[]).unwrap();
         data.notify_on_device(false).unwrap();
         let off = data.notifications(at(14, 0)).unwrap();
         assert!(off.notices.is_empty() && off.next.is_none());

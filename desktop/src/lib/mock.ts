@@ -1218,6 +1218,18 @@ export function notifyHere(on: boolean): void {
   notify.enabled = on;
 }
 
+let startAsked = false;
+
+export function startQuestion(): boolean {
+  return !!account.address && !startAsked;
+}
+
+export function answerStart(remind: boolean, atLogin: boolean): void {
+  if (remind) notify.enabled = true;
+  if (atLogin) startAtLogin = true;
+  startAsked = true;
+}
+
 export function autostart(): boolean {
   return startAtLogin;
 }

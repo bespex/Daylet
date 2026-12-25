@@ -334,12 +334,23 @@ pub fn plan(now: NaiveDateTime, notices: Vec<Notice>, log: &NoticeLog) -> Plan {
 
 impl NoticeLog {
     /// The messages `current` are dealt with as of `now`; forgets what is over (not in `known`).
-    pub fn mark(&mut self, now: NaiveDateTime, current: &[String], known: &[Notice]) {
+    /// `failed` could not be shown: they stay new for the next look.
+    pub fn mark(
+        &mut self,
+        now: NaiveDateTime,
+        current: &[String],
+        failed: &[String],
+        known: &[Notice],
+    ) {
         self.shown.extend(current.iter().cloned());
         self.shown.retain(|id| known.iter().any(|n| &n.id == id));
-        self.snoozed
-            .retain(|id, at| *at > now && known.iter().any(|n| &n.id == id));
-        self.checked = Some(now);
+        self.snoozed.retain(|id, at| {
+            (*at > now || failed.contains(id)) && known.iter().any(|n| &n.id == id)
+        });
+        // what fell due since the last look without a failure is still to be announced
+        if failed.is_empty() {
+            self.checked = Some(now);
+        }
     }
 
     /// *Später*: again in ten minutes, but not after the start if that is near; all-day in an hour.
@@ -468,6 +479,38 @@ mod tests {
     }
 
     #[test]
+    fn what_could_not_be_shown_comes_again_until_the_event_is_over() {
+        let occ = [
+            timed("arzt", 18, (10, 0), (11, 0)),
+            timed("sync", 18, (10, 0), (11, 0)),
+        ];
+        let list = |now| all(now, &occ, &DetailsMap::new());
+        let mut log = checked(at(18, 8, 0));
+        let now = at(18, 9, 45);
+        let ids: Vec<String> = plan(now, list(now), &log)
+            .current
+            .iter()
+            .map(|(n, _)| n.id.clone())
+            .collect();
+        log.mark(now, &ids[..1], &ids[1..], &list(now));
+        // the event has begun meanwhile: only the one that failed is new
+        let fresh = |now, log: &NoticeLog| -> Vec<String> {
+            let p = plan(now, list(now), log);
+            let new = p.current.into_iter().filter(|(_, fresh)| *fresh);
+            new.map(|(n, _)| n.id).collect()
+        };
+        let now = at(18, 10, 5);
+        assert_eq!(fresh(now, &log), ids[1..]);
+        assert!(fresh(at(18, 11, 0), &log).is_empty());
+        // *Später*, and then it fails: again
+        log.mark(now, &ids, &[], &list(now));
+        log.snoozed.insert(ids[0].clone(), at(18, 10, 15));
+        let now = at(18, 10, 15);
+        log.mark(now, &[], &ids[..1], &list(now));
+        assert_eq!(fresh(at(18, 10, 16), &log), ids[..1]);
+    }
+
+    #[test]
     fn the_same_event_twice_gives_one_message() {
         let o = timed("arzt", 18, (10, 0), (11, 0));
         assert_eq!(
@@ -590,7 +633,7 @@ mod tests {
         assert!(p.current[0].1);
         // still open tomorrow: then again
         assert_eq!(p.next, Some(at(19, 18, 0)));
-        log.mark(now, &[p.current[0].0.id.clone()], &list(now));
+        log.mark(now, &[p.current[0].0.id.clone()], &[], &list(now));
         let p = plan(at(18, 22, 0), list(at(18, 22, 0)), &log);
         assert!(!p.current[0].1);
         assert!(
@@ -613,14 +656,14 @@ mod tests {
         let p = plan(now, list(now), &log);
         assert!(p.current[0].1);
         assert_eq!(p.next, None);
-        log.mark(now, &[p.current[0].0.id.clone()], &list(now));
+        log.mark(now, &[p.current[0].0.id.clone()], &[], &list(now));
         let again = plan(at(18, 9, 50), list(at(18, 9, 50)), &log);
         assert_eq!(again.current.len(), 1);
         assert!(!again.current[0].1);
         // over: gone, and forgotten
         let over = at(18, 11, 0);
         assert!(plan(over, list(over), &log).current.is_empty());
-        log.mark(over, &[], &list(over));
+        log.mark(over, &[], &[], &list(over));
         assert!(log.shown.is_empty());
     }
 
@@ -630,7 +673,7 @@ mod tests {
         let now = at(18, 9, 46);
         let mut log = checked(at(18, 8, 0));
         let list = all(now, &old, &DetailsMap::new());
-        log.mark(now, &[list[0].id.clone()], &list);
+        log.mark(now, &[list[0].id.clone()], &[], &list);
         let moved = [timed("arzt", 18, (14, 0), (15, 0))];
         let p = plan(now, all(now, &moved, &DetailsMap::new()), &log);
         assert!(p.current.is_empty());
@@ -674,14 +717,14 @@ mod tests {
         let now = at(18, 9, 45);
         let mut log = checked(now);
         let n = list(now).remove(0);
-        log.mark(now, std::slice::from_ref(&n.id), &list(now));
+        log.mark(now, std::slice::from_ref(&n.id), &[], &list(now));
         log.snooze(now, &n);
         let p = plan(now, list(now), &log);
         assert!(p.current.is_empty());
         assert_eq!(p.next, Some(at(18, 9, 55)));
         let again = at(18, 9, 55);
         assert!(plan(again, list(again), &log).current[0].1);
-        log.mark(again, std::slice::from_ref(&n.id), &list(again));
+        log.mark(again, std::slice::from_ref(&n.id), &[], &list(again));
         assert!(!plan(again, list(again), &log).current[0].1);
         // five minutes before the start: at the start
         log.snooze(again, &n);

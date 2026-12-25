@@ -323,7 +323,7 @@ impl Daylet {
 
     /// The messages `ids` of the answer made at `seen` (its `now`) are shown.
     pub fn notified(&self, seen: String, ids: Vec<String>) -> Result<()> {
-        Ok(self.data.notified(&seen, &ids)?)
+        Ok(self.data.notified(&seen, &ids, &[])?)
     }
 
     /// *Später* on a message.

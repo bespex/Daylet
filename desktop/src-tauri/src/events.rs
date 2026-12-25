@@ -39,10 +39,16 @@ struct Step {
     url: String,
     /// The object before; `None`: there was none (a new event).
     before: Option<String>,
-    /// Its ETag after the change; `None`: it is gone.
-    after: Option<String>,
+    after: After,
     /// Preparations moved along: back from the second to the first.
     moved: Option<(String, String, String)>,
+}
+
+/// The object after a change.
+enum After {
+    Gone,
+    /// There, with its ETag if the server gives one.
+    At(Option<String>),
 }
 
 /// The occurrence on `date` (at `start`, `HH:MM`) of the event `uid` in `calendar`.
@@ -164,26 +170,47 @@ fn url(s: &str) -> Result<Url, String> {
 
 const CONFLICT: &str = "Der Termin wurde inzwischen anderswo geändert. Daylet lädt ihn neu.";
 
+/// The object at `place` as it is on the server now that `body` was written there. A server that
+/// stores something else than it was sent leaves out the ETag; then it is asked for, else the next
+/// change (also *Rückgängig*) would look like a conflict or go through unchecked.
+fn stored(
+    client: &Client,
+    place: &Url,
+    etag: Option<String>,
+    body: String,
+) -> (Option<String>, String) {
+    if etag.is_some() {
+        return (etag, body);
+    }
+    match client.get(place) {
+        Ok(Some(entry)) => (entry.etag, entry.body),
+        Ok(None) => (None, body),
+        Err(e) => {
+            eprintln!("daylet: the event was written, its ETag is unknown: {e}");
+            (None, body)
+        }
+    }
+}
+
 fn condition(etag: &Option<String>) -> Precondition {
     Precondition::Unchanged(etag.clone().unwrap_or_else(|| "*".into()))
 }
 
 /// Writes `body` over `object`; the object as it is then.
 fn put(client: &Client, object: &CalendarObject, body: String) -> Result<CalendarObject, String> {
+    let place = url(&object.url)?;
     match client
-        .put(
-            &url(&object.url)?,
-            Kind::Calendar,
-            &body,
-            &condition(&object.etag),
-        )
+        .put(&place, Kind::Calendar, &body, &condition(&object.etag))
         .map_err(|e| e.to_string())?
     {
-        Written::Stored { etag } => Ok(CalendarObject {
-            etag,
-            body,
-            ..object.clone()
-        }),
+        Written::Stored { etag } => {
+            let (etag, body) = stored(client, &place, etag, body);
+            Ok(CalendarObject {
+                etag,
+                body,
+                ..object.clone()
+            })
+        }
         Written::Conflict => Err(CONFLICT.into()),
     }
 }
@@ -235,7 +262,7 @@ pub async fn save_event(
         if !content.place.trim().is_empty() {
             crate::places::forget(app);
         }
-        let after = written.etag.clone();
+        let after = After::At(written.etag.clone());
         data.take_object(&calendar, &uid, Some(written));
         // preparations go along with one occurrence; a series keeps its days
         let moved = (!whole && content.time.first != date)
@@ -277,11 +304,11 @@ pub async fn create_event(
         let place = client
             .entry_url(&address, &format!("{uid}.ics"))
             .map_err(|e| e.to_string())?;
-        let etag = match client
+        let (etag, body) = match client
             .put(&place, Kind::Calendar, &body, &Precondition::Create)
             .map_err(|e| e.to_string())?
         {
-            Written::Stored { etag } => etag,
+            Written::Stored { etag } => stored(&client, &place, etag, body),
             Written::Conflict => return Err(CONFLICT.into()),
         };
         let data = app.state::<Data>();
@@ -310,7 +337,7 @@ pub async fn create_event(
             uid: uid.clone(),
             url: place.to_string(),
             before: None,
-            after: etag,
+            after: After::At(etag),
             moved: None,
         });
         Ok(uid)
@@ -339,9 +366,9 @@ pub async fn delete_event(
         {
             Some(body) => {
                 let written = put(&client, &object, body)?;
-                let etag = written.etag.clone().or_else(|| Some("*".into()));
+                let after = After::At(written.etag.clone());
                 data.take_object(&calendar, &uid, Some(written));
-                etag
+                after
             }
             None => {
                 match client
@@ -352,7 +379,7 @@ pub async fn delete_event(
                     Deleted::Conflict => return Err(CONFLICT.into()),
                 }
                 data.take_object(&calendar, &uid, None);
-                None
+                After::Gone
             }
         };
         *app.state::<Undo>()
@@ -371,6 +398,43 @@ pub async fn delete_event(
     .await
 }
 
+/// The object as it was before `step`, on the server again; `None`: there was none. A conflict if
+/// someone else changed it since.
+fn take_back(client: &Client, step: &Step) -> Result<Option<CalendarObject>, String> {
+    let place = url(&step.url)?;
+    let Some(body) = &step.before else {
+        // a new one goes again
+        let etag = match &step.after {
+            After::Gone => return Ok(None),
+            After::At(etag) => etag.as_deref(),
+        };
+        return match client.delete(&place, etag).map_err(|e| e.to_string())? {
+            Deleted::Done | Deleted::Gone => Ok(None),
+            Deleted::Conflict => Err(CONFLICT.into()),
+        };
+    };
+    let expected = match &step.after {
+        After::Gone => Precondition::Create,
+        After::At(etag) => condition(etag),
+    };
+    match client
+        .put(&place, Kind::Calendar, body, &expected)
+        .map_err(|e| e.to_string())?
+    {
+        Written::Stored { etag } => {
+            let (etag, body) = stored(client, &place, etag, body.clone());
+            Ok(Some(CalendarObject {
+                calendar: step.calendar.clone(),
+                url: step.url.clone(),
+                etag,
+                body,
+                uid: step.uid.clone(),
+            }))
+        }
+        Written::Conflict => Err(CONFLICT.into()),
+    }
+}
+
 /// *Rückgängig* of the last change: the object as it was.
 #[tauri::command]
 pub async fn undo_event(app: AppHandle) -> Result<(), String> {
@@ -384,41 +448,8 @@ pub async fn undo_event(app: AppHandle) -> Result<(), String> {
             .ok_or("Da ist nichts mehr rückgängig zu machen.")?;
         let client = client(app)?;
         let data = app.state::<Data>();
-        let place = url(&step.url)?;
-        match (&step.before, &step.after) {
-            // a new one goes again
-            (None, after) => match client
-                .delete(&place, after.as_deref())
-                .map_err(|e| e.to_string())?
-            {
-                Deleted::Done | Deleted::Gone => data.take_object(&step.calendar, &step.uid, None),
-                Deleted::Conflict => return Err(CONFLICT.into()),
-            },
-            (Some(body), after) => {
-                let condition = match after {
-                    Some(tag) => Precondition::Unchanged(tag.clone()),
-                    None => Precondition::Create,
-                };
-                let etag = match client
-                    .put(&place, Kind::Calendar, body, &condition)
-                    .map_err(|e| e.to_string())?
-                {
-                    Written::Stored { etag } => etag,
-                    Written::Conflict => return Err(CONFLICT.into()),
-                };
-                data.take_object(
-                    &step.calendar,
-                    &step.uid,
-                    Some(CalendarObject {
-                        calendar: step.calendar.clone(),
-                        url: step.url.clone(),
-                        etag,
-                        body: body.clone(),
-                        uid: step.uid.clone(),
-                    }),
-                );
-            }
-        }
+        let object = take_back(&client, &step)?;
+        data.take_object(&step.calendar, &step.uid, object);
         if let Some((u, from, to)) = &step.moved {
             data.move_event(&key(u.clone(), to)?, &key(u.clone(), from)?)?;
         }
@@ -454,6 +485,74 @@ fn new_uid() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn event(title: &str) -> String {
+        format!(
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\nUID:u\r\n\
+             DTSTAMP:20261201T000000Z\r\nSUMMARY:{title}\r\nDTSTART:20261218T143000\r\n\
+             DTEND:20261218T153000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+        )
+    }
+
+    /// The server did not name the ETag after a write: *Rückgängig* works all the same, and a
+    /// change by someone else is still noticed.
+    #[test]
+    fn a_change_without_an_etag_can_be_taken_back() {
+        use bespex_dav::testing::{PASSWORD, USER, radicale};
+        let Some(server) = radicale() else { return };
+        let client = Client::new(&server.url, USER, PASSWORD).unwrap();
+        let home = client.discover().unwrap().calendars.unwrap();
+        let calendar = client.make_calendar(&home, "Privat", &["VEVENT"]).unwrap();
+        let place = client.entry_url(&calendar.url, "u.ics").unwrap();
+        let put = |title: &str, on: &Precondition| {
+            client
+                .put(&place, Kind::Calendar, &event(title), on)
+                .unwrap()
+        };
+        let title = || {
+            client
+                .get(&place)
+                .unwrap()
+                .map(|e| e.body)
+                .unwrap_or_default()
+        };
+        let step = |before: Option<&str>, after| Step {
+            calendar: calendar.url.to_string(),
+            uid: "u".into(),
+            url: place.to_string(),
+            before: before.map(event),
+            after,
+            moved: None,
+        };
+
+        put("Alt", &Precondition::Create);
+        put("Neu", &Precondition::Unchanged("*".into()));
+        let (etag, body) = stored(&client, &place, None, event("Neu"));
+        assert!(etag.is_some() && body.contains("SUMMARY:Neu"));
+        let back = take_back(&client, &step(Some("Alt"), After::At(etag.clone())))
+            .unwrap()
+            .unwrap();
+        assert!(title().contains("SUMMARY:Alt") && back.etag.is_some());
+
+        // changed elsewhere since: said, nothing overwritten
+        put("Fremd", &Precondition::Unchanged("*".into()));
+        for before in [Some("Alt"), None] {
+            let step = step(before, After::At(back.etag.clone()));
+            assert_eq!(take_back(&client, &step).err().as_deref(), Some(CONFLICT));
+        }
+        assert!(title().contains("SUMMARY:Fremd"));
+
+        // a deleted one comes back, a new one goes
+        client.delete(&place, None).unwrap();
+        let there = take_back(&client, &step(Some("Alt"), After::Gone)).unwrap();
+        let etag = there.unwrap().etag;
+        assert!(
+            take_back(&client, &step(None, After::At(etag)))
+                .unwrap()
+                .is_none()
+        );
+        assert!(client.get(&place).unwrap().is_none());
+    }
 
     #[test]
     fn a_place_opens_its_link_or_the_map() {

@@ -161,6 +161,8 @@ Gebaut (`desktop/src-tauri/src/reminders.rs`):
 - Knöpfe: *Anzeigen* (öffnet das Popover auf dem Tag, der Termin leuchtet kurz auf), *Später*, *Route*; steht ein Link
   im Ort, *Link öffnen* (Videokonferenz). *Erledigt* und *Morgen* für Vorbereitungen.
 - Aus, bis man es unter *Einstellungen* einschaltet (`Data::notify_off_until_chosen`); dort auch *Testmeldung*.
+  Ist ein Konto verbunden, fragt Daylet genau einmal, ob es erinnern und beim Anmelden starten soll (`StartCard.svelte`).
+- Lässt sich eine Meldung nicht zeigen, versucht Daylet es bis zum Ende des Termins wieder, mindestens jede Minute.
 
 ## 6. Grenzen
 

@@ -5,7 +5,9 @@
   // Katalog. Esc closes the menu, goes back, and on the main view hides the popover.
   import { onMount } from "svelte";
   import {
+    answerStart,
     getConnection,
+    getStartQuestion,
     getDay,
     hidePopover,
     openPlanner,
@@ -33,6 +35,7 @@
   import ConnectionsView from "./lib/ui/ConnectionsView.svelte";
   import TypesView from "./lib/ui/TypesView.svelte";
   import SettingsView from "./lib/ui/SettingsView.svelte";
+  import StartCard from "./lib/ui/StartCard.svelte";
 
   type View = "day" | "week" | "search" | "connections" | "settings" | "types";
   const PAGES: Record<string, string> = {
@@ -44,6 +47,8 @@
 
   let day = $state<Day | null>(null);
   let connection = $state<Connection | null>(null);
+  /** Ask once whether Daylet should remind and start at login. */
+  let startQuestion = $state(false);
   /** The account's form holds something: stay there when the popover is shown again. */
   let connecting = $state(false);
   let selected = $state<string | undefined>(undefined);
@@ -77,9 +82,9 @@
     const mine = ++loads;
     if (selected) void reach(selected);
     try {
-      const [d, c] = await Promise.all([getDay(selected), getConnection()]);
+      const [d, c, q] = await Promise.all([getDay(selected), getConnection(), getStartQuestion()]);
       if (mine !== loads) return;
-      [day, connection] = [d, c];
+      [day, connection, startQuestion] = [d, c, q];
       shownMonth ||= firstOfMonth(d.date);
       error = "";
     } catch (e) {
@@ -159,7 +164,22 @@
     if (!day) return;
     choosing = false;
     menuOpen = false;
+    if (day.source === "example") {
+      open("connections");
+      desk.show("Für eigene Termine verbinde zuerst deinen Kalender.");
+      return;
+    }
     desk.newEvent(day.date);
+  }
+
+  async function onstart(remind: boolean, atLogin: boolean): Promise<void> {
+    try {
+      await answerStart(remind, atLogin);
+      desk.show(remind ? "Daylet erinnert dich jetzt." : atLogin ? "Daylet startet beim Anmelden." : "Bleibt aus.");
+    } catch (e) {
+      desk.show(String(e));
+    }
+    await load();
   }
 
   function open(v: View): void {
@@ -380,6 +400,7 @@
     <main class="scroll"><TypesView /></main>
   {:else if view === "connections"}
     <main class="scroll">
+      {#if startQuestion}<StartCard onanswer={onstart} />{/if}
       <ConnectionsView {connection} bind:editing={connecting} onchange={load} />
     </main>
   {:else if view === "settings"}
@@ -428,6 +449,7 @@
         <PhaseBand {day} {phase} onphase={(p) => (phase = p)} onstep={stepPhase} />
       {/if}
       <main class="scroll flush">
+        {#if startQuestion}<div class="ask"><StartCard onanswer={onstart} /></div>{/if}
         <DayList
           {day}
           onaccept={desk.accept}
@@ -626,6 +648,9 @@
     display: flex;
     flex-direction: column;
     gap: 18px;
+  }
+  .ask {
+    padding: 12px 16px 0;
   }
   .flush {
     padding: 0;
