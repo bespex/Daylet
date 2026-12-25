@@ -225,8 +225,58 @@ fun SettingsPage(model: DayletModel) {
             ) { model.page = Page.Notify }
         }
         Part(Icons.Contrast, "Darstellung", "Hell und dunkel wie das System") { model.page = Page.Display }
-        val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() }
-        if (version != null) Text("Version $version", fontSize = 13.sp, color = dl.ink3, modifier = Modifier.padding(top = 24.dp))
+        val version = remember { run.bespex.daylet.kit.Diagnostics.versionLabel(context) }
+        var copied by remember { mutableStateOf(false) }
+        Text("Über & Diagnose", fontSize = 13.sp, color = dl.ink3, modifier = Modifier.padding(top = 24.dp))
+        Text("Version $version", fontSize = 15.sp, color = dl.ink, modifier = Modifier.padding(top = 4.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 12.dp)) {
+            val buildReport = {
+                val extras = listOf(
+                    "Source" to if (model.usesPhone) "phone" else "example",
+                    "CalendarAccess" to (model.access?.toString() ?: "unknown"),
+                )
+                run.bespex.daylet.kit.Diagnostics.formatReport(context, "Daylet", extras)
+            }
+            Text(
+                if (copied) "✓ Kopiert" else "Diagnose kopieren",
+                fontSize = 14.sp,
+                color = dl.accentInk,
+                modifier = Modifier
+                    .clickable(role = Role.Button) {
+                        run.bespex.daylet.kit.Diagnostics.copyToClipboard(context, "Daylet diagnostics", buildReport())
+                        copied = true
+                    }
+                    .padding(vertical = 8.dp, horizontal = 4.dp),
+            )
+            Text(
+                "Teilen",
+                fontSize = 14.sp,
+                color = dl.accentInk,
+                modifier = Modifier
+                    .clickable(role = Role.Button) {
+                        val intent = run.bespex.daylet.kit.Diagnostics.shareIntent("Daylet diagnostics", buildReport())
+                        runCatching { context.startActivity(android.content.Intent.createChooser(intent, null)) }
+                    }
+                    .padding(vertical = 8.dp, horizontal = 4.dp),
+            )
+            Text(
+                "Problem melden",
+                fontSize = 14.sp,
+                color = dl.accentInk,
+                modifier = Modifier
+                    .clickable(role = Role.Button) {
+                        val uri = android.net.Uri.parse("https://github.com/bespex/Daylet/issues/new?template=bug_report.yml")
+                        runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri)) }
+                    }
+                    .padding(vertical = 8.dp, horizontal = 4.dp),
+            )
+        }
+        Text(
+            "Der Diagnose-Block enthält Version, Android-Infos und aktuelle Fehler – keine Passwörter, Termine oder Kontakte.",
+            fontSize = 12.sp,
+            color = dl.ink3,
+            modifier = Modifier.padding(top = 4.dp),
+        )
     }
 }
 

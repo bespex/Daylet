@@ -906,12 +906,30 @@ private fun DayList(model: DayletModel, day: Day) {
         items(day.ahead, key = { "g" + it.uid + it.date }) { g -> AheadCard(model, day, g, viewedName) }
         if (day.source == "example") {
             item(key = "status") {
-                Text(
-                    "Beispieldaten · noch kein Kalender verbunden",
-                    fontSize = 13.sp,
-                    color = p.ink3,
-                    modifier = Modifier.padding(top = 20.dp).clickable { model.page = Page.Connections },
-                )
+                Column(
+                    Modifier
+                        .padding(top = 18.dp, end = 10.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(p.raised)
+                        .border(1.dp, p.line, RoundedCornerShape(14.dp))
+                        .clickable { model.page = Page.Connections }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        "Das ist noch ein Beispieltag – verbinde deinen Kalender für deine echten Termine.",
+                        fontSize = 13.5.sp,
+                        lineHeight = 19.sp,
+                        color = p.ink2,
+                    )
+                    Text(
+                        "Kalender verbinden",
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = p.accentInk,
+                    )
+                }
             }
         }
     }

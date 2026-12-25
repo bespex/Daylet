@@ -22,6 +22,7 @@ import {
 import type { AbsenceSpan, Chip, ChipAnswer, Day, Lead, Lost, Preparation } from "./types";
 import type { EventRef } from "./ui/DayList.svelte";
 import type { SheetResume, SheetStart } from "./ui/EventSheet.svelte";
+import { friendlyError } from "./errors";
 import { absenceWords, chipSaid, dayAndMonth } from "./words";
 
 export interface Toast {
@@ -108,7 +109,7 @@ export class Desk {
         resume: { next, step: "new", rule: null, target, offerTaken: false, said, pickDay: !date },
       };
     } catch (e) {
-      this.show(String(e));
+      this.show(friendlyError(e));
     }
   };
 
@@ -122,7 +123,7 @@ export class Desk {
         await undo();
         this.show("Rückgängig gemacht.");
       } catch (e) {
-        this.show(String(e));
+        this.show(friendlyError(e));
       }
       await this.#load();
     });
@@ -153,7 +154,7 @@ export class Desk {
       await togglePreparation(id);
       await this.#load();
     } catch (e) {
-      this.show(String(e));
+      this.show(friendlyError(e));
     }
   };
 
@@ -162,7 +163,7 @@ export class Desk {
       await intendPreparation(id, date);
       await this.#load();
     } catch (e) {
-      this.show(String(e));
+      this.show(friendlyError(e));
     }
   };
 
@@ -171,7 +172,7 @@ export class Desk {
     try {
       await answerChip(c.uid, c.date, a);
     } catch (e) {
-      this.show(String(e));
+      this.show(friendlyError(e));
       return;
     }
     await this.#reload();
@@ -181,7 +182,7 @@ export class Desk {
         await undoChip();
         await this.#reload();
       } catch (e) {
-        this.show(String(e));
+        this.show(friendlyError(e));
       }
     });
   };
@@ -197,11 +198,11 @@ export class Desk {
           await answerAbsence(s.uid, s.date, s.answered ? { free: s.free, away: s.away } : null);
           await this.#reload();
         } catch (e) {
-          this.show(String(e));
+          this.show(friendlyError(e));
         }
       });
     } catch (e) {
-      this.show(String(e));
+      this.show(friendlyError(e));
     }
   };
 
@@ -210,7 +211,7 @@ export class Desk {
       await addPreparation(uid, date, title, lead);
       await this.#load();
     } catch (e) {
-      this.show(String(e));
+      this.show(friendlyError(e));
     }
   };
 
@@ -219,7 +220,7 @@ export class Desk {
     try {
       this.prep = await getPreparation(id);
     } catch (e) {
-      this.show(String(e));
+      this.show(friendlyError(e));
     }
   };
 
@@ -230,14 +231,14 @@ export class Desk {
     try {
       await work(id);
     } catch (e) {
-      this.show(String(e));
+      this.show(friendlyError(e));
     }
     // closed meanwhile (a name is kept on the way out)
     if (this.prep?.id === id) {
       try {
         this.prep = await getPreparation(id);
       } catch (e) {
-        this.show(String(e));
+        this.show(friendlyError(e));
       }
     }
     this.changes++;
@@ -257,7 +258,7 @@ export class Desk {
       await this.#load();
       this.#removed(`„${p.title}“ entfernt.`);
     } catch (e) {
-      this.show(String(e));
+      this.show(friendlyError(e));
     }
   };
 
@@ -269,7 +270,7 @@ export class Desk {
         this.changes++;
         await this.#load();
       } catch (e) {
-        this.show(String(e));
+        this.show(friendlyError(e));
       }
     });
   }
@@ -282,7 +283,7 @@ export class Desk {
       if (to) this.show(`Mitgenommen zu ${dayAndMonth(to, this.#day()?.today ?? to)}.`);
       else this.#removed("Vorbereitungen entfernt.");
     } catch (e) {
-      this.show(String(e));
+      this.show(friendlyError(e));
     }
   };
 
@@ -292,7 +293,7 @@ export class Desk {
       await this.#load();
       this.show(`Als Typ „${title}“ gemerkt.`);
     } catch (e) {
-      this.show(String(e));
+      this.show(friendlyError(e));
     }
   };
 }

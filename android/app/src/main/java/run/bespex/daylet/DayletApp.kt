@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import run.bespex.daylet.core.Daylet
+import run.bespex.daylet.kit.AppLog
+import run.bespex.daylet.kit.CrashRecorder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -28,6 +30,8 @@ class DayletApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        AppLog.init(this)
+        CrashRecorder.install(this)
         registerReceiver(
             configurationReceiver,
             IntentFilter(Intent.ACTION_CONFIGURATION_CHANGED),

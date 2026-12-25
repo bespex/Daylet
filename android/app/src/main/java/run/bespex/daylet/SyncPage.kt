@@ -85,6 +85,7 @@ fun SyncSection() {
                     "Vorbereitungen, Typen, Antworten zu „frei“ und „weg“ und gemeinsame Einstellungen sind dann auf " +
                         "beiden Geräten gleich. Am Desktop: Verbindungen, „Code zeigen“.",
                 )
+                Line("Zum Lesen des Codes braucht Daylet kurz die Kamera – das Bild bleibt auf dem Handy.")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SheetButton("Code scannen", filled = true) { failed = null; way = Way.Scan }
                     SheetButton("Zugang eintippen") { failed = null; way = Way.Type }

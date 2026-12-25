@@ -9,6 +9,7 @@
 mod account;
 mod ai;
 mod autostart;
+mod diagnostics;
 mod events;
 mod hotkey;
 mod instance;
@@ -240,9 +241,15 @@ pub fn run() {
             popover::hide_popover,
             popover::set_pinned,
             popover::window_form,
-            popover::set_window_form
+            popover::set_window_form,
+            diagnostics::diagnostics_info,
+            diagnostics::diagnostics_report,
+            diagnostics::open_data_dir,
+            diagnostics::open_issue_tracker
         ])
         .setup(move |app| {
+            let override_dir = own_data().then(data_dir).flatten();
+            diagnostics::init(override_dir.as_deref());
             let handle = app.handle().clone();
             popover::setup(&handle);
             popover::load_form(&handle);

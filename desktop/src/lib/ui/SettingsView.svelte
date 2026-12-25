@@ -5,17 +5,23 @@
   import { onDestroy, onMount } from "svelte";
   import {
     getAutostart,
+    getDiagnosticsInfo,
+    getDiagnosticsReport,
     getNotifySettings,
     getToggleKey,
     getWindowForm,
     notifyHere,
     notifyTest,
+    openDataDir,
+    openIssueTracker,
     setAutostart,
     setNotifySettings,
     setToggleKey,
     setWindowForm,
     suspendToggleKey,
+    type DiagnosticsInfo,
   } from "../backend";
+  import { friendlyError } from "../errors";
   import { comboFromEvent, keyLabel } from "../keys";
   import type { DayRule, NotifySettings, ToggleKey, WindowForm } from "../types";
   import { before, noticeDay } from "../words";
@@ -30,19 +36,34 @@
   let tested = $state(false);
   let toggle = $state<ToggleKey | null>(null);
   let shape = $state<WindowForm | null>(null);
+  let diagInfo = $state<DiagnosticsInfo | null>(null);
+  let diagCopied = $state(false);
 
   onMount(async () => {
     try {
-      [notify, autostart, toggle, shape] = await Promise.all([
+      [notify, autostart, toggle, shape, diagInfo] = await Promise.all([
         getNotifySettings(),
         getAutostart(),
         getToggleKey(),
         getWindowForm(),
+        getDiagnosticsInfo(),
       ]);
     } catch (e) {
-      problem = String(e);
+      problem = friendlyError(e);
     }
   });
+
+  async function copyDiagnostics(): Promise<void> {
+    problem = "";
+    try {
+      const report = await getDiagnosticsReport();
+      await navigator.clipboard.writeText(report);
+      diagCopied = true;
+      setTimeout(() => (diagCopied = false), 2000);
+    } catch (e) {
+      problem = friendlyError(e);
+    }
+  }
 
   async function attempt(work: () => Promise<void>): Promise<void> {
     problem = "";
@@ -50,7 +71,7 @@
       await work();
       notify = await getNotifySettings();
     } catch (e) {
-      problem = String(e);
+      problem = friendlyError(e);
     }
   }
 
@@ -75,7 +96,7 @@
       await setAutostart(on);
       autostart = on;
     } catch (e) {
-      problem = String(e);
+      problem = friendlyError(e);
     }
   }
 
@@ -130,7 +151,7 @@
       await setWindowForm(next);
       shape = next;
     } catch (e) {
-      problem = String(e);
+      problem = friendlyError(e);
     }
   }
 
@@ -294,6 +315,24 @@
 <section class="page">
   <h2 class="zone"><span>Anzeige</span><span class="scope shared">alle Geräte</span></h2>
   <p>Sonne zählt von 7 bis 22 Uhr.</p>
+</section>
+
+<section class="page">
+  <h2 class="zone">
+    <span>Über &amp; Diagnose</span>
+    {#if diagInfo}<span class="scope">{diagInfo.version} · {diagInfo.package}</span>{/if}
+  </h2>
+  {#if diagInfo?.data_dir}
+    <p class="quiet">Datenordner: <code>{diagInfo.data_dir}</code></p>
+  {/if}
+  <div class="row">
+    <button class="plain" onclick={copyDiagnostics}>{diagCopied ? "✓ Kopiert" : "Diagnose kopieren"}</button>
+    <button class="plain" onclick={() => void openDataDir()}>Datenordner öffnen</button>
+    <button class="plain" onclick={() => void openIssueTracker()}>Problem melden</button>
+  </div>
+  <p class="quiet">
+    Der Diagnose-Block enthält Version, Systeminfos und aktuelle Fehler – keine Passwörter, Termine oder Kontakte.
+  </p>
 </section>
 
 {#if problem}<p class="problem" role="alert">{problem}</p>{/if}

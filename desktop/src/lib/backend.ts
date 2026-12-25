@@ -508,3 +508,33 @@ export function spexReady(): Promise<boolean> {
 export function spexAbout(kind: "event" | "day", id: string, title: string): Promise<void> {
   return inTauri ? call("spex_about", { kind, id, title }) : Promise.resolve();
 }
+
+export interface DiagnosticsInfo {
+  version: string;
+  package: string;
+  data_dir: string;
+  tray_available: boolean;
+}
+
+export function getDiagnosticsInfo(): Promise<DiagnosticsInfo> {
+  return inTauri
+    ? call<DiagnosticsInfo>("diagnostics_info")
+    : Promise.resolve({
+        version: "0.5.0",
+        package: "preview",
+        data_dir: "~/.local/share/daylet",
+        tray_available: true,
+      });
+}
+
+export function getDiagnosticsReport(): Promise<string> {
+  return inTauri ? call<string>("diagnostics_report") : Promise.resolve("Daylet 0.5.0 (preview)\n");
+}
+
+export function openDataDir(): Promise<void> {
+  return inTauri ? call("open_data_dir") : Promise.resolve();
+}
+
+export function openIssueTracker(): Promise<void> {
+  return inTauri ? call("open_issue_tracker") : Promise.resolve();
+}

@@ -7,6 +7,7 @@
   import {
     answerStart,
     getConnection,
+    getDiagnosticsInfo,
     getStartQuestion,
     getStorageError,
     getDay,
@@ -48,6 +49,7 @@
   import TypesView from "./lib/ui/TypesView.svelte";
   import SettingsView from "./lib/ui/SettingsView.svelte";
   import StartCard from "./lib/ui/StartCard.svelte";
+  import ExampleCard from "./lib/ui/ExampleCard.svelte";
 
   type View = "day" | "week" | "search" | "connections" | "settings" | "types";
   const PAGES: Record<string, string> = {
@@ -61,6 +63,41 @@
   let connection = $state<Connection | null>(null);
   /** Ask once whether Daylet should remind and start at login. */
   let startQuestion = $state(false);
+  /** Sample-day preview card and tray-fallback card (dismissed once per device). */
+  let exampleDismissed = $state(
+    typeof localStorage !== "undefined" && localStorage.getItem("daylet.example_dismissed") === "1",
+  );
+  let trayMissing = $state(false);
+  let trayDismissed = $state(
+    typeof localStorage !== "undefined" && localStorage.getItem("daylet.tray_dismissed") === "1",
+  );
+  let copiedToggle = $state(false);
+
+  function dismissExample(): void {
+    exampleDismissed = true;
+    try {
+      localStorage.setItem("daylet.example_dismissed", "1");
+    } catch {
+      // ignore storage errors
+    }
+  }
+  function dismissTray(): void {
+    trayDismissed = true;
+    try {
+      localStorage.setItem("daylet.tray_dismissed", "1");
+    } catch {
+      // ignore storage errors
+    }
+  }
+  async function copyToggleCmd(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText("daylet --toggle");
+      copiedToggle = true;
+      setTimeout(() => (copiedToggle = false), 2000);
+    } catch {
+      // Clipboard unavailable
+    }
+  }
   /** The account's form holds something: stay there when the popover is shown again. */
   let connecting = $state(false);
   let selected = $state<string | undefined>(undefined);
@@ -317,6 +354,9 @@
 
   onMount(() => {
     void load();
+    void getDiagnosticsInfo()
+      .then((info) => (trayMissing = !info.tray_available))
+      .catch(() => {});
     void onEventsChanged(() => void load());
     void onSynced(async () => (connection = await getConnection()));
     // a click on a reminder: its day, the event in view
@@ -449,6 +489,25 @@
     </div>
   {/if}
 
+  {#if trayMissing && !trayDismissed}
+    <div class="ask">
+      <article class="tray-card" aria-label="Hinweis zum Tray">
+        <div class="tray-kicker">Hinweis</div>
+        <div class="tray-title">Kein Platz in der Leiste?</div>
+        <p>
+          Dein Desktop zeigt gerade keine Tray-Symbole (unter GNOME hilft die Erweiterung „AppIndicator“). Bis dahin
+          erreichst du Daylet über das Anwendungsmenü oder per Tastenkürzel.
+        </p>
+        <div class="tray-row">
+          <button type="button" class="tray-take" onclick={() => void copyToggleCmd()}>
+            {copiedToggle ? "✓ Kopiert" : "Befehl kopieren (daylet --toggle)"}
+          </button>
+          <button type="button" onclick={dismissTray}>Verstanden</button>
+        </div>
+      </article>
+    </div>
+  {/if}
+
   {#if view === "search"}
     <main class="scroll">
       <SearchView
@@ -508,6 +567,11 @@
       {/if}
       <main class="scroll flush">
         {#if startQuestion}<div class="ask"><StartCard onanswer={onstart} /></div>{/if}
+        {#if day.source === "example" && !exampleDismissed}
+          <div class="ask">
+            <ExampleCard onconnect={() => open("connections")} ondismiss={dismissExample} />
+          </div>
+        {/if}
         <DayList
           {day}
           bind:this={list}
@@ -795,5 +859,50 @@
   }
   .hint {
     color: var(--sx-ink-3);
+  }
+  .tray-card {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 10px 12px;
+    border: 1px solid var(--sx-line-strong);
+    border-radius: var(--sx-radius-l);
+    background: var(--sx-raised);
+  }
+  .tray-kicker {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--sx-ink-2);
+  }
+  .tray-title {
+    font-weight: 600;
+  }
+  .tray-card p {
+    margin: 0;
+    font-size: 12px;
+    color: var(--sx-ink-2);
+  }
+  .tray-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-top: 4px;
+  }
+  .tray-row button {
+    padding: 5px 12px;
+    border: 0;
+    border-radius: var(--sx-radius-m);
+    background: none;
+    color: var(--sx-ink-2);
+    font: inherit;
+    cursor: pointer;
+  }
+  .tray-row .tray-take {
+    color: var(--sx-accent-ink);
+    font-weight: 600;
+  }
+  .tray-row button:hover {
+    background: var(--sx-hover);
   }
 </style>

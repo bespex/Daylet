@@ -28,7 +28,7 @@ gtk = "0.19"
 keyring = { version = "3.6", default-features = false, features = ["sync-secret-service", "crypto-rust"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-bespex-desktop = { git = "https://github.com/bespex/kit", tag = "desktop-v0.1.0", features = ["tauri"] }
+bespex-desktop = { git = "https://github.com/bespex/kit", tag = "desktop-v0.2.0", features = ["tauri"] }
 bespex-spexlet = { git = "https://github.com/bespex/kit", tag = "spexlet-v0.1.0" }
 zbus = { version = "5", default-features = false, features = ["tokio"] }
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
