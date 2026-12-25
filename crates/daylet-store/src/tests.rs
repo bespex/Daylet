@@ -107,7 +107,10 @@ fn prune_deletes_what_belongs_to_past_days() {
         .put_quietly(&Record::Preparation(prep("today", "y", 17)))
         .unwrap();
     store
-        .put_quietly(&Record::Dismissed(OccurrenceKey::new("z", day(15))))
+        .put_quietly(&Record::Dismissed {
+            occurrence: OccurrenceKey::new("z", day(15)),
+            fits: false,
+        })
         .unwrap();
     store
         .put_quietly(&Record::Settings(Settings::default()))

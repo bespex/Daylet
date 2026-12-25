@@ -142,10 +142,9 @@ object Words {
     }
 
     /** The small note behind a preparation under *Voraus*; empty for none. */
-    fun hint(h: Hint, viewed: String, today: String): String = when (h) {
+    fun hint(h: Hint, today: String): String = when (h) {
         Hint.None -> ""
         is Hint.Intended -> "für ${dayName(h.date, today)}"
-        Hint.DueOnDay -> if (viewed == today) "heute dran" else "an diesem Tag dran"
         Hint.Possible -> "jetzt möglich"
         is Hint.ByLead -> lead(h.lead)
     }
@@ -441,6 +440,44 @@ object Words {
         a.place.lineSequence().first().trim().ifEmpty { null },
         if (a.paused) "pausiert, du hast frei" else null,
     ).joinToString(" · ")
+
+    /** On the chip of an event: "Reise?", "Frei oder weg?" while Daylet asks, then "Reise · weg", "Frei". */
+    fun chip(c: Chip): String =
+        if (c.open) c.typeName?.let { "$it?" } ?: "Frei oder weg?"
+        else listOfNotNull(c.typeName, "frei".takeIf { c.span?.free == true }, "weg".takeIf { c.span?.away == true })
+            .joinToString(" · ").replaceFirstChar { it.uppercase() }
+
+    /** When the event of a chip is: its days, or its day and time. */
+    fun chipWhen(c: Chip, today: String): String =
+        c.span?.let { spanDays(it, today) } ?: (dayAndMonth(c.date, today) + (c.slot?.let { ", ${it.start}" } ?: ""))
+
+    /** How much else is on in the time of an entry. */
+    fun during(n: Int): String = when (n) {
+        0 -> "Sonst nichts in dieser Zeit"
+        1 -> "1 Termin in dieser Zeit"
+        else -> "$n Termine in dieser Zeit"
+    }
+
+    /** What the answer to a chip was. */
+    fun chipSaid(c: Chip, fits: Boolean, free: Boolean, away: Boolean): String {
+        val absence = c.span?.let { absence(free, away) }
+        if (c.typeName == null) return "${c.title}: $absence."
+        val type = if (fits) "Übernommen" else "„${c.typeName}“ passt nicht"
+        return listOfNotNull(type, absence).joinToString(", ") + "."
+    }
+
+    /** How far a day is from today: "Heute", "Morgen", "in 3 Tagen", "vor 2 Wochen". */
+    fun distance(date: String, today: String): String {
+        val days = java.time.temporal.ChronoUnit.DAYS.between(Dates.parse(today), Dates.parse(date)).toInt()
+        val n = kotlin.math.abs(days)
+        val far = if (n >= 14) "${n / 7} Wochen" else "$n Tagen"
+        return when (days) {
+            0 -> "Heute"
+            1 -> "Morgen"
+            -1 -> "Gestern"
+            else -> if (days > 0) "in $far" else "vor $far"
+        }
+    }
 
     /** The days of an entry: "Mo 21. Dez – So 3. Jan", or the one day. */
     fun spanDays(s: AbsenceSpan, today: String): String =

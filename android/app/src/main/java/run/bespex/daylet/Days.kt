@@ -367,12 +367,12 @@ private fun At(parts: List<Float>, content: @Composable () -> Unit) {
 
 /** The small arrow behind a date: there is a choice. */
 @Composable
-fun Arrow(modifier: Modifier = Modifier) {
-    val p = dl
+fun Arrow(modifier: Modifier = Modifier, color: Color = dl.accentInk, up: Boolean = false) {
     Canvas(modifier.size(width = 11.dp, height = 8.dp)) {
         val path = Path().apply {
-            moveTo(size.width * 0.15f, size.height * 0.25f); lineTo(size.width * 0.5f, size.height * 0.75f); lineTo(size.width * 0.85f, size.height * 0.25f)
+            val (ends, middle) = if (up) 0.75f to 0.25f else 0.25f to 0.75f
+            moveTo(size.width * 0.15f, size.height * ends); lineTo(size.width * 0.5f, size.height * middle); lineTo(size.width * 0.85f, size.height * ends)
         }
-        drawPath(path, p.accentInk, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(path, color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }

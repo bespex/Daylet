@@ -10,26 +10,24 @@
 </script>
 
 <script lang="ts">
-  // The day, as on the phone (App.kt, DayList): the suggestion, the appointments with until when and
-  // where below the title and their preparations under them, what is due today for a later event on
+  // The day, as on the phone (App.kt, DayList): the appointments with until when and where below the
+  // title, the chip of those Daylet has something for and their preparations under them, what is due today for a later event on
   // its own, then *Voraus* with the day in the column of the times. A click on an appointment shows
   // it. The desktop adds what a mouse offers: actions on hover (+ for a preparation, ↑/↓) and the same
   // and more in the menu of the right mouse button.
-  import type { AbsenceSpan, Day, Lead, Lost, PartOfDay } from "../types";
+  import type { Chip, Day, Lead, Lost, PartOfDay } from "../types";
   import type { SheetStart } from "./EventSheet.svelte";
   import { below, dayAndMonth, dayName, dayOfMonth, hint, phaseCalm, phaseFree, shift, weekday } from "../words";
-  import AbsenceCard from "./AbsenceCard.svelte";
+  import type { Desk } from "../desk.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
+  import EventChip from "./EventChip.svelte";
   import LeadChips from "./LeadChips.svelte";
   import LostCard from "./LostCard.svelte";
   import PrepRow from "./PrepRow.svelte";
-  import SuggestionCard from "./SuggestionCard.svelte";
 
   let {
     day,
-    onaccept,
-    ondismiss,
-    onanswer,
+    desk,
     ontoggle,
     onintend,
     onadd,
@@ -44,10 +42,8 @@
     day: Day;
     /** Zoom level T: only this part of the day, with its free stretches. */
     phase?: PartOfDay | null;
-    onaccept: (chosen: number[]) => void;
-    ondismiss: () => void;
-    /** Free, away? The answer to the question card. */
-    onanswer: (span: AbsenceSpan, free: boolean, away: boolean) => void;
+    /** What the chips of the events do. */
+    desk: Desk;
     ontoggle: (id: string) => void;
     onintend: (id: string, date: string | null) => void;
     onadd: (uid: string, date: string, title: string, lead: Lead) => Promise<void>;
@@ -153,6 +149,31 @@
     return ev.date >= day.date || ev.date >= day.today;
   }
 
+  let list: HTMLElement;
+
+  /** ↑/↓: the focus on the event before or after; the first or last one if it is elsewhere. */
+  export function step(by: number): void {
+    const rows = [...list.querySelectorAll<HTMLElement>(".event-row")];
+    const at = rows.indexOf(document.activeElement as HTMLElement);
+    rows[at < 0 ? (by > 0 ? 0 : rows.length - 1) : (at + by + rows.length) % rows.length]?.focus();
+  }
+
+  /** The menu of an event's chip; false if it has none. */
+  export function openChip(uid: string, date: string): boolean {
+    const chip = list.querySelector<HTMLElement>(`[data-chip="${CSS.escape(`${uid} ${date}`)}"] button`);
+    chip?.scrollIntoView({ block: "nearest" });
+    chip?.click();
+    return !!chip;
+  }
+
+  /** The space bar on an event opens its chip; Enter shows the event. */
+  function onRowKey(e: KeyboardEvent): void {
+    if (e.key !== " " || !(e.target as HTMLElement).matches(".event-row")) return;
+    const entry = (e.target as HTMLElement).closest<HTMLElement>("[data-entry]")?.dataset.entry ?? "";
+    const cut = entry.lastIndexOf(" ");
+    if (openChip(entry.slice(0, cut), entry.slice(cut + 1))) e.preventDefault();
+  }
+
   function open(ev: EventRef): void {
     if (onopen) onopen(ev);
     else if (ev.date !== day.date) onselect(ev.date);
@@ -167,6 +188,14 @@
 {#snippet island(gap: { from: number; until: number }, last: boolean)}
   {@const [bold, rest] = phaseFree(phase!, gap.from, gap.until, last)}
   <p class="island"><span aria-hidden="true">{phase === "evening" ? "☾" : "☀"}</span> <b>{bold}</b> · {rest}</p>
+{/snippet}
+
+{#snippet chipOf(chip: Chip | null | undefined)}
+  {#if chip}
+    <div class="chip-row" data-chip={`${chip.uid} ${chip.date}`} style:margin-left={`${TIME}px`}>
+      <EventChip {chip} today={day.today} {desk} />
+    </div>
+  {/if}
 {/snippet}
 
 {#snippet addRow(uid: string, date: string)}
@@ -186,7 +215,8 @@
   {/if}
 {/snippet}
 
-<div class="list">
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="list" bind:this={list} onkeydown={onRowKey}>
   {#if phase}
     {#if free?.calm}
       {@const [title, text] = phaseCalm(phase)}
@@ -195,13 +225,6 @@
   {:else if day.lost}
     {@const l = day.lost}
     <div class="card"><LostCard lost={l} today={day.today} onanswer={(to) => onsettle(l, to)} /></div>
-  {:else if day.question}
-    {@const q = day.question}
-    {#key `${q.uid} ${q.date}`}
-      <div class="card"><AbsenceCard span={q} today={day.today} onanswer={(f, a) => onanswer(q, f, a)} /></div>
-    {/key}
-  {:else if day.suggestion}
-    <div class="card"><SuggestionCard suggestion={day.suggestion} {onaccept} {ondismiss} /></div>
   {/if}
 
   {#each day.agenda as a, i (i)}
@@ -216,7 +239,13 @@
     {@const gap = free?.gaps.find((g) => g.before === i)}
     {#if shown(a)}
       {#if gap}{@render island(gap, false)}{/if}
-      <div class="event" class:past={a.past || a.paused} class:paused={a.paused} data-uid={a.uid}>
+      <div
+        class="event"
+        class:past={a.past || a.paused}
+        class:paused={a.paused}
+        data-uid={a.uid}
+        data-entry={`${a.uid} ${ev.date}`}
+      >
         <button
           class="event-row"
           class:inert={!onopen}
@@ -245,6 +274,7 @@
           </button>
         {/if}
       </div>
+      {@render chipOf(a.chip)}
       {#if day.agenda.findIndex((x) => x.uid === a.uid) === i}
         {#each own.filter((d) => d.uid === a.uid) as p (p.id)}
           <div style:margin-left={`${TIME}px`}>
@@ -289,7 +319,7 @@
   {/if}
   {#each ahead as g (g.uid + g.date)}
     {@const ev = { uid: g.uid, date: g.date, title: g.title, calendar: g.calendar ?? null, slot: g.slot }}
-    <article class="group" class:clear={g.open === 0}>
+    <article class="group" class:clear={g.open === 0 && g.preparations.length > 0} data-entry={`${g.uid} ${g.date}`}>
       <div class="event" data-uid={g.uid}>
         <button
           class="event-row"
@@ -317,20 +347,20 @@
           +
         </button>
       </div>
+      {@render chipOf(g.chip)}
       <div style:margin-left={`${TIME}px`}>
         {#each g.preparations as p (p.id)}
-          {@const dueThere = p.hint.kind === "dueOnDay" || (p.hint.kind === "intended" && p.hint.date === day.date)}
           <PrepRow
             title={p.title}
             done={p.done}
-            note={hint(p.hint, day.date, day.today)}
-            noteAccent={p.hint.kind === "dueOnDay" || p.hint.kind === "possible"}
-            up={dueThere ? "" : viewedName}
+            note={hint(p.hint, day.today)}
+            noteAccent={p.hint.kind === "possible"}
+            up={viewedName}
             box={30}
             ontoggle={() => ontoggle(p.id)}
             onopen={() => onprep(p.id)}
             onup={() => onintend(p.id, day.date)}
-            onmenu={(e) => prepMenu(e, p, { title: g.title, date: g.date }, { up: dueThere ? "" : viewedName })}
+            onmenu={(e) => prepMenu(e, p, { title: g.title, date: g.date }, { up: viewedName })}
           />
         {/each}
         {#if g.learn && g.preparations.length > 0}
@@ -389,6 +419,9 @@
   }
   .card {
     margin: 0 6px 12px 0;
+  }
+  .chip-row {
+    margin-bottom: 6px;
   }
   .paused .title {
     text-decoration: line-through;

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  chipLabel,
+  chipSaid,
   weekend,
   before,
   beforeDay,
@@ -29,6 +31,7 @@ import {
   phaseAt,
   PHASES,
 } from "./words";
+import type { Chip } from "./types";
 
 describe("words", () => {
   it("names dates in the head and the month", () => {
@@ -95,16 +98,33 @@ describe("words", () => {
 
   it("writes the hints under Voraus", () => {
     const today = "2026-12-16";
-    expect(hint({ kind: "possible" }, today, today)).toBe("jetzt möglich");
-    expect(hint({ kind: "intended", date: today }, today, today)).toBe("für Heute");
-    expect(hint({ kind: "dueOnDay" }, today, today)).toBe("heute dran");
-    expect(hint({ kind: "lead", lead: "threeDays" }, today, today)).toBe("ab 3 Tagen vorher");
-    expect(hint({ kind: "none" }, today, today)).toBe("");
+    expect(hint({ kind: "possible" }, today)).toBe("jetzt möglich");
+    expect(hint({ kind: "intended", date: today }, today)).toBe("für Heute");
+    expect(hint({ kind: "lead", lead: "threeDays" }, today)).toBe("ab 3 Tagen vorher");
+    expect(hint({ kind: "none" }, today)).toBe("");
   });
 
   it("says why it suggests", () => {
     expect(reason({ kind: "contacts" })).toBe("erkannt über Kontakte");
     expect(reason({ kind: "keyword", word: "Arzt" })).toBe("erkannt am Wort „Arzt“");
+  });
+
+  it("names a chip and what was said to it", () => {
+    const span = { uid: "u", date: "2026-12-28", until: "2026-12-30", title: "Reise", answered: false };
+    const chip: Chip = {
+      ...{ uid: "u", date: "2026-12-28", title: "Reise nach Hamburg", calendar: "c", slot: null, open: true },
+      ...{ typeName: "Reise", reason: null, preparations: [], actions: [], during: [], place: "" },
+      span: { ...span, free: false, away: false },
+    };
+    expect(chipLabel(chip)).toBe("Reise?");
+    expect(chipLabel({ ...chip, typeName: null })).toBe("Frei oder weg?");
+    const said = { ...chip, open: false, span: { ...span, free: true, away: true } };
+    expect(chipLabel(said)).toBe("Reise · frei · weg");
+    expect(chipLabel({ ...said, typeName: null })).toBe("Frei · weg");
+    expect(chipSaid(chip, { fits: true, free: false, away: true, chosen: [] })).toBe("Übernommen, weg.");
+    expect(chipSaid({ ...chip, span: null }, { fits: false, free: false, away: false, chosen: [] })).toBe(
+      "„Reise“ passt nicht.",
+    );
   });
 
   it("says how the account is doing", () => {

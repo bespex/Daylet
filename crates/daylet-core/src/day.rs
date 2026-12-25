@@ -61,7 +61,8 @@ pub struct DueEntry {
     pub intended: bool,
 }
 
-/// One later occurrence under *Voraus* with all its preparations.
+/// One later occurrence under *Voraus* with its preparations; what is due on the viewed day stands
+/// under *Heute* only.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AheadGroup {
     pub occurrence: OccurrenceKey,
@@ -92,10 +93,8 @@ pub struct AheadEntry {
 pub enum AheadHint {
     /// Done, or due on the event day without anything special: no note.
     None,
-    /// Resolved for this day (*↑*): „für Do 17.“ / „für Heute“.
+    /// Resolved for this day (*↑*): „für Do 17.“.
     Intended(NaiveDate),
-    /// Due on the viewed day although the event is later: „heute dran“.
-    DueOnDay,
     /// The lead has begun, it is not due yet: „jetzt möglich“.
     Possible,
     /// The lead, not begun yet: „am Vortag“, „ab 3 Tagen vorher“ …
@@ -172,7 +171,7 @@ pub fn day_view(
         .filter_map(|o| {
             let its: Vec<&Preparation> = preparations
                 .iter()
-                .filter(|p| p.occurrence == o.key)
+                .filter(|p| p.occurrence == o.key && due_day(p, o.day(), today) != day)
                 .collect();
             if its.is_empty() {
                 return None;
@@ -219,8 +218,6 @@ fn hint(p: &Preparation, event_day: NaiveDate, today: NaiveDate, day: NaiveDate)
         AheadHint::None
     } else if let Some(d) = p.intended {
         AheadHint::Intended(d)
-    } else if due_day(p, event_day, today) == day {
-        AheadHint::DueOnDay
     } else if is_possible_on(p, event_day, today, day) {
         AheadHint::Possible
     } else if p.lead != Lead::SameDay {

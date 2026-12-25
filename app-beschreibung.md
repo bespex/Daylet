@@ -66,18 +66,17 @@ sagt dabei weder, ob man frei hat, noch, ob man weg ist. Daylet rät nicht, es f
 **Ich habe frei** und **Ich bin weg**. Beides, eins oder keins davon kann stimmen (Urlaubsreise, Urlaub
 zu Hause, Dienstreise, Schulferien).
 
-- Die Frage kommt als Karte oben in der Liste, ab zwei Wochen vor dem Beginn, ohne Vorauswahl; sie geht
-  dem Vorschlag vor. Gefragt wird bei Einträgen über mehrere Tage (mit Uhrzeit: ab 24 Stunden) und bei
-  einzelnen ganzen Tagen, deren Titel nach Urlaub klingt. Der Titel entscheidet nur, ob Daylet fragt,
-  nie die Antwort.
+- Gefragt wird am Chip des Termins (§3), ab zwei Wochen vor dem Beginn, ohne Vorauswahl. Es geht um Einträge über
+  mehrere Tage (mit Uhrzeit: ab 24 Stunden) und um einzelne ganze Tage, deren Titel nach Urlaub klingt. Der Titel
+  entscheidet nur, ob Daylet fragt, nie die Antwort.
 - Die Antwort gilt **nur für diesen einen Eintrag**, nicht für andere mit demselben Titel. Solange sie
   fehlt, bleibt alles wie ohne sie.
 - **Frei:** Unter den freien Tagen liegt in der Wochenleiste eine Klammer in Petrol (`--dl-free`), über
   das Wochenende und den Wochenwechsel hinweg. Der Eintrag nimmt keine Sonne, auch wenn er Uhrzeiten hat.
 - **Weg:** Was in eine Reise fällt und Vorbereitungen hat, steht ab drei Tagen vor der Abfahrt unter
   *Voraus*, mit dem Hinweis „während du weg bist“. Daylet formuliert die Vorbereitung nicht um.
-- Ändern lässt sich die Antwort an der Marke unter dem Sonnenbalken („Verreist · Frei“) und im Blatt des
-  Termins. Beim Anlegen erscheinen die beiden Fragen nur bei ganztägigen und langen Terminen.
+- Ändern lässt sich die Antwort jederzeit am selben Chip („Reise · frei · weg“), im Tag wie im Blatt des Termins. Beim
+  Anlegen erscheinen die beiden Fragen nur bei ganztägigen und langen Terminen.
 - **Kalender pausieren:** Welche Termine Arbeit sind, weiß Daylet nicht. Je Kalender gibt es den Schalter
   *Pausieren, wenn ich frei habe*. Termine mit Uhrzeit aus diesen Kalendern sind dann blass und
   durchgestrichen, nehmen keine Sonne und erinnern nicht.
@@ -99,6 +98,8 @@ zu Hause, Dienstreise, Schulferien).
   einer seiner Vorbereitungen begonnen hat oder man sich eine davon vorgenommen hat (entschieden
   2026-12-18). Ein Geburtstag im Februar mit *ab 1 Woche vorher* erscheint also erst eine Woche
   vorher. So bleibt der Tag ruhig; im besten Fall steht dort nichts.
+- Auch ein Termin, zu dem Daylet etwas fragt, steht hier, sobald die Frage fällig ist (§3), selbst ohne Vorbereitungen.
+- Was am gezeigten Tag dran ist, steht nur unter *Heute*, nicht noch einmal hier.
 - Jedes solche Ereignis ist eine Gruppe: Titel, Datum, Anzahl offener Punkte.
 - Links an der Gruppe eine senkrechte Linie: **grau, solange Schatten offen ist, sonnenfarben, wenn
   alles erledigt ist.** Das Ereignis bleibt stehen, nur sein Schatten verschwindet.
@@ -107,7 +108,7 @@ zu Hause, Dienstreise, Schulferien).
 - Mit **↑ Heute** an einer Vorbereitung nimmt man sie sich für heute vor. Das ist ein Vorsatz,
   keine Frist: Was heute dran sein soll, steht unter *Heute*; alles andere darf warten und bleibt
   ruhig unter *Voraus*.
-- Hinter einer Vorbereitung steht klein, wann sie dran ist: *„heute dran“*, *„jetzt möglich“*,
+- Hinter einer Vorbereitung steht klein, wann sie dran ist: *„jetzt möglich“*,
   *„für Do 17.“* oder der Vorlauf (*„ab 3 Tagen vorher“*). Ohne Vorlauf steht dort nichts.
 
 ### Wann eine Vorbereitung dran ist
@@ -136,20 +137,33 @@ Klick schaltet ihn weiter. Im Blatt einer Vorbereitung (§4) lässt er sich für
 Ereignis ändern; der Typ bleibt dabei, wie er ist. Bei frei getippten Vorbereitungen ist *am Tag*
 vorgewählt. *Als Typ merken* übernimmt die Vorläufe mit.
 
-## 3. Vorschläge
+## 3. Der Chip am Termin
 
-Erkennt Daylet ein Ereignis, zu dem ein Typ passt (etwa einen Geburtstag aus dem Adressbuch),
-erscheint oben in der Liste **eine** Vorschlagskarte:
+Hat Daylet zu einem Termin etwas zu fragen oder anzubieten, trägt er **einen** Chip mit kleinem Pfeil. Gibt es nichts
+Besonderes zu tun, trägt er keinen. Karten über der Liste, die Termine verdrängen, gibt es dafür nicht (entschieden
+2026-12-25).
 
-- worum es geht und wann (*„Leas Geburtstag, Sa 19.12.“*),
-- **warum** Daylet das vorschlägt (*„erkannt über Kontakte“*),
-- die Vorbereitungen des Typs zum An- und Abwählen,
-- **Übernehmen** oder **Ignorieren** (mit Rückgängig).
+- **Gestrichelt: Daylet fragt.** *„Reise?“*, wenn ein Typ passt, *„Frei oder weg?“* ohne Typ. Ein Tipp oder Klick zeigt
+  alle Fragen auf einmal: warum Daylet fragt (*„erkannt am Wort ‚Reise‘“*), *frei* und *weg* ohne Vorauswahl und die
+  Vorbereitungen des Typs zum Abwählen. *Stimmt so* übernimmt alles, *Passt nicht* lässt den Typ weg. Ohne Typ heißt der
+  eine Knopf *Fertig* oder, solange nichts gewählt ist, *Nichts davon*.
+- **Gefüllt in Petrol: geklärt.** *„Reise · frei · weg“*, *„Arzttermin“*. Dahinter stehen die Funktionen, die zu diesem
+  Termin gehören, und nur diese:
 
-Vorgeschlagen wird ein Ereignis erst, wenn der längste Vorlauf seines Typs begonnen hat, also
-dann, wenn es auch unter *Voraus* stünde; nicht Monate im Voraus (entschieden 2026-12-18).
+| Wann | Funktion |
+|---|---|
+| frei oder weg | beides ändern; andere Termine in dieser Zeit ansehen |
+| frei | die Kalender wählen, die dann ruhen |
+| Termin mit Ort | Route |
+| Geburtstag | Zeit zum Feiern finden (*Frei* am Handy, Planer am Desktop) |
+| Typ bestätigt | *Passt nicht* nimmt ihn zurück |
 
-Ohne Zustimmung entsteht nichts. Lieber ein Vorschlag zu wenig als einer zu viel.
+Jede Antwort hat *Rückgängig*. Am Handy öffnet der Chip ein Blatt von unten, am Desktop ein kleines Menü direkt am Chip,
+auch ganz mit der Tastatur (↑/↓ wählt den Termin, Leertaste öffnet, Buchstaben lösen Funktionen aus).
+
+Nach einem Typ wird erst gefragt, wenn sein längster Vorlauf begonnen hat, also dann, wenn der Termin auch unter
+*Voraus* stünde; nicht Monate im Voraus (entschieden 2026-12-18). Ohne Zustimmung entsteht nichts. Lieber eine Frage zu
+wenig als eine zu viel.
 
 ## 4. Eine Vorbereitung im Detail
 
@@ -174,7 +188,7 @@ Den Vorlauf wählt man auch schon beim Eintippen einer Vorbereitung; vorgewählt
   verschobenen Tag einer Serie.
 - **Sonst fragt Daylet**, etwa wenn eine ganze Serie den Wochentag wechselt: *„Yoga ist am Di 29. Dez nicht mehr im
   Kalender. Vorbereitet war: Matte.“* Zur Wahl stehen *Mitnehmen* zum nächstgelegenen Tag und *Entfernen*. Die Frage
-  steht vor allen anderen Karten und bleibt bis zu einer Woche nach dem alten Tag.
+  steht als einzige Karte über der Liste, weil sonst Vorbereitungen verloren gehen, und bleibt bis zu einer Woche nach dem alten Tag.
 - Ist der Termin gelöscht, fragt Daylet nicht; seine Vorbereitungen erscheinen nicht mehr.
 
 ## 5. Typen
@@ -232,7 +246,8 @@ oder nicht, löscht Daylet am Folgetag; es gibt kein Archiv.
 
 ### Android
 
-- Eine Spalte: Kopfzeile, Sonnenband mit Wochenleiste, darunter Vorschlag, Heute und Voraus.
+- Eine Spalte: Kopfzeile, Sonnenband mit Wochenleiste, darunter Heute und Voraus. Der Kopf nennt immer den gewählten Tag, das Band
+  darunter die Woche, den Monat oder den Abstand zu heute; nichts steht doppelt.
 - **Leiste unten** wie bei Tasqlet und Maillet: in der Mitte das runde Plus, rechts davon *Typen* (Typen &
   Katalog) und *Einstellungen*, links *Tag* (führt immer zu heute) und *Frei*. Ein Punkt an
   *Einstellungen* zeigt, dass Daylet die Kalender nicht lesen darf.

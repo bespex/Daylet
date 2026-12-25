@@ -65,7 +65,11 @@
   let menuOpen = $state(false);
   let choosing = $state(start === "month");
   /** The sheet, the note at the bottom and what is done to a day: the same as in the planner. */
-  const desk = new Desk(() => day, load);
+  const desk = new Desk(() => day, load, {
+    celebrate: (date) => void openPlanner(date),
+    calendars: () => open("connections"),
+  });
+  let list = $state<DayList>();
   let query = $state("");
   let error = $state("");
   let nowMinutes = $state(minutesNow());
@@ -232,6 +236,8 @@
       "3": () => setZoom("m"),
       "+": () => zoomBy(-1),
       "-": () => zoomBy(1),
+      ArrowUp: () => list?.step(-1),
+      ArrowDown: () => list?.step(1),
       PageUp: () => step(-7),
       PageDown: () => step(7),
       Home: () => select(day?.today ?? ""),
@@ -434,14 +440,7 @@
     {#if zoom === "w"}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div ondblclick={(e) => (e.target as Element).closest(".cell") && setZoom("t")}>
-        <SunBand
-          {day}
-          {nowMinutes}
-          onselect={select}
-          onstep={step}
-          onweek={() => (view = "week")}
-          onanswer={desk.answer}
-        />
+        <SunBand {day} {nowMinutes} onselect={select} onstep={step} onweek={() => (view = "week")} />
       </div>
     {/if}
     <div class="stage" data-phase={zoom === "t" ? phase : undefined}>
@@ -452,9 +451,8 @@
         {#if startQuestion}<div class="ask"><StartCard onanswer={onstart} /></div>{/if}
         <DayList
           {day}
-          onaccept={desk.accept}
-          ondismiss={desk.dismiss}
-          onanswer={desk.answer}
+          bind:this={list}
+          {desk}
           ontoggle={desk.toggle}
           onintend={desk.intend}
           onadd={desk.add}
@@ -491,7 +489,7 @@
     <span class="hint">
       {view === "day"
         ? zoom === "w"
-          ? "←/→ Tag · 1 2 3 Zoom · W Woche · P Planer · N neu · Esc schließt"
+          ? "←/→ Tag · ↑/↓ Termin · Leertaste Chip · W Woche · P Planer · N neu"
           : `←/→ ${zoom === "t" ? "Tageszeit" : "Monat"} · Bild ↑/↓ Woche · Esc zurück`
         : view === "week"
           ? "←/→ Woche · W oder Esc zurück zum Tag"

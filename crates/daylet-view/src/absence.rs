@@ -1,9 +1,9 @@
-//! Free and away for the frontends: the question about an entry, the answer, the calendars that rest.
+//! Free and away for the frontends: what was said about an entry, the calendars that rest.
 //! The rules are in `daylet_core::absence`.
 
-use chrono::{NaiveDate, NaiveDateTime};
+use chrono::NaiveDate;
 use daylet_core::absence::{can_answer, mark};
-use daylet_core::{Absence, DetailsMap, Occurrence, OccurrenceKey, question, spans};
+use daylet_core::{Absence, Occurrence, OccurrenceKey};
 use daylet_store::{Kind, Record, Settings, dismissed_id};
 use serde::Serialize;
 
@@ -24,7 +24,7 @@ pub struct SpanDto {
 }
 
 impl State {
-    fn span(&self, o: &Occurrence) -> SpanDto {
+    pub(crate) fn span(&self, o: &Occurrence) -> SpanDto {
         let answer = self.answers.get(&o.key);
         let a = answer.copied().unwrap_or_default();
         SpanDto {
@@ -67,23 +67,6 @@ impl State {
                 });
             }
         }
-    }
-
-    /// The entry to ask about, if any; not an invitation the user has declined.
-    pub(crate) fn question(&self, now: NaiveDateTime, details: &DetailsMap) -> Option<SpanDto> {
-        let open = self.occurrences.iter().filter(|o| {
-            !details
-                .get(&(o.key.clone(), o.when))
-                .is_some_and(|d| d.declined)
-        });
-        question(now.date(), open, &self.answers).map(|o| self.span(o))
-    }
-
-    pub(crate) fn spans(&self, day: NaiveDate, today: NaiveDate) -> Vec<SpanDto> {
-        spans(day, today, &self.occurrences, &self.answers)
-            .into_iter()
-            .map(|o| self.span(o))
-            .collect()
     }
 }
 
@@ -185,8 +168,9 @@ mod tests {
         let key = OccurrenceKey::new("tirol", d(21));
         let json = |day| serde_json::to_value(data.day(day, now)).unwrap();
 
-        assert_eq!(json(d(16))["question"]["until"], "2026-12-29");
-        assert_eq!(json(d(22))["spans"][0]["answered"], false);
+        let asked = || json(d(16))["ahead"][0]["chip"]["span"].clone();
+        assert_eq!(asked()["until"], "2026-12-29");
+        assert_eq!(json(d(22))["agenda"][0]["chip"]["open"], true);
         assert_eq!(json(d(22))["week"][1]["free"], false);
 
         data.pause_calendar("b", true).unwrap();
@@ -196,7 +180,9 @@ mod tests {
         };
         data.answer(&key, Some(both), None).unwrap();
         let day = json(d(22));
-        assert!(day["question"].is_null());
+        assert!(asked().is_null());
+        let actions = day["agenda"][0]["chip"]["actions"].clone();
+        assert_eq!(actions, serde_json::json!(["during", "resting"]));
         assert_eq!(day["sun"]["phrase"]["kind"], "wholeDay");
         // the holiday stands on its second day, under the day it began
         assert_eq!(day["agenda"][0]["title"], "Urlaub Tirol");
@@ -215,7 +201,7 @@ mod tests {
         assert_eq!(json(d(29))["week"][2]["free"], false);
 
         data.answer(&key, None, None).unwrap();
-        assert_eq!(json(d(16))["question"]["uid"], "tirol");
+        assert_eq!(asked()["uid"], "tirol");
         assert_eq!(json(d(22))["agenda"][1]["paused"], false);
     }
 

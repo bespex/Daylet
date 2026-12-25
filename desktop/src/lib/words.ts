@@ -5,6 +5,8 @@
 import type {
   FitKind,
   PartOfDay,
+  Chip,
+  ChipAnswer,
   Connection,
   Day,
   EventTime,
@@ -231,14 +233,12 @@ export function leadLabel(lead: Lead): string {
 }
 
 /** The small note behind a preparation under *Voraus*; empty for none. */
-export function hint(h: Hint, viewed: string, today: string): string {
+export function hint(h: Hint, today: string): string {
   switch (h.kind) {
     case "none":
       return "";
     case "intended":
       return `für ${dayName(h.date, today)}`;
-    case "dueOnDay":
-      return viewed === today ? "heute dran" : "an diesem Tag dran";
     case "possible":
       return "jetzt möglich";
     case "lead":
@@ -256,6 +256,34 @@ export function reason(r: Reason): string {
     case "keyword":
       return `erkannt am Wort „${r.word}“`;
   }
+}
+
+/** On the chip of an event: "Reise?", "Frei oder weg?" while Daylet asks, then "Reise · weg", "Frei". */
+export function chipLabel(c: Chip): string {
+  if (c.open) return c.typeName ? `${c.typeName}?` : "Frei oder weg?";
+  const parts = [c.typeName, c.span?.free ? "frei" : null, c.span?.away ? "weg" : null].filter((x) => x !== null);
+  const label = parts.join(" · ");
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+/** When the event of a chip is: its days, or its day and time. */
+export function chipWhen(c: Chip, today: string): string {
+  if (c.span) return spanDays(c.span, today);
+  return dayAndMonth(c.date, today) + (c.slot ? `, ${c.slot.start}` : "");
+}
+
+/** How much else is on in the time of an entry. */
+export function duringCount(n: number): string {
+  if (n === 0) return "Sonst nichts in dieser Zeit";
+  return n === 1 ? "1 Termin in dieser Zeit" : `${n} Termine in dieser Zeit`;
+}
+
+/** What the answer to a chip was. */
+export function chipSaid(c: Chip, a: ChipAnswer): string {
+  const absence = c.span ? absenceWords(a.free, a.away) : null;
+  if (!c.typeName) return `${c.title}: ${absence}.`;
+  const type = a.fits ? "Übernommen" : `„${c.typeName}“ passt nicht`;
+  return `${[type, absence].filter(Boolean).join(", ")}.`;
 }
 
 /** What went wrong with the account, and what to do about it. */

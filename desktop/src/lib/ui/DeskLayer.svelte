@@ -53,7 +53,7 @@
       ondone={desk.written}
       {onshow}
       {onchanged}
-      changes={desk.changes}
+      {desk}
       onprep={desk.openPrep}
     />
   {/key}

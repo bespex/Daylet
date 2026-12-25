@@ -76,7 +76,14 @@
   let nowMinutes = $state(minutesNow());
   let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
 
-  const desk = new Desk(() => day, load);
+  const desk = new Desk(() => day, load, {
+    // most celebrate in the evening; another part of the day is one click away
+    celebrate: (date) => {
+      [fit, onlyWeekend] = ["evening", false];
+      select(date);
+    },
+  });
+  let list = $state<DayList>();
   const today = $derived(day?.today ?? iso(new Date()));
 
   function minutesNow(): number {
@@ -347,6 +354,7 @@
       f: nextFit,
       n: () => newOn(selected),
       Enter: at && (() => desk.openEvent(at)),
+      " ": at && (() => void list?.openChip(at.uid, at.date)),
       v: editable && (() => desk.openEvent(editable, "move")),
       b: editable && (() => desk.openEvent(editable, "edit")),
       Delete: editable && (() => desk.openEvent(editable, "delete")),
@@ -520,9 +528,8 @@
         <div class="chosen-list">
           <DayList
             {day}
-            onaccept={desk.accept}
-            ondismiss={desk.dismiss}
-            onanswer={desk.answer}
+            bind:this={list}
+            {desk}
             ontoggle={desk.toggle}
             onintend={desk.intend}
             onadd={desk.add}
@@ -566,7 +573,9 @@
 
   <footer class="sx-chrome">
     <span>{connectionShort(connection, today)}</span>
-    <span class="hint">←/→ Tag · ↑/↓ Termin · Enter öffnet · N neu · F Filter · 1 3 7 W Zeitraum · T heute</span>
+    <span class="hint">
+      ←/→ Tag · ↑/↓ Termin · Enter öffnet · Leertaste Chip · N neu · F Filter · 1 3 7 W Zeitraum · T heute
+    </span>
   </footer>
 </div>
 

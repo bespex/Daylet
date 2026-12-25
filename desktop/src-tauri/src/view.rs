@@ -4,6 +4,7 @@
 
 use chrono::{Local, NaiveDateTime};
 use daylet_view::absence::SpanDto;
+use daylet_view::chip::{ChipAnswer, ChipDto};
 use daylet_view::edit::DayChoiceDto;
 use daylet_view::preps::{PreparationChange, PreparationDto, parse_lead};
 use daylet_view::{Absence, Data, DayDto, OutlookDto, TypeEdit, TypesDto, key, parse_date};
@@ -58,29 +59,32 @@ pub fn intend_preparation(app: AppHandle, id: String, date: Option<String>) -> R
     Ok(())
 }
 
-/// Accept the suggestion for an event with the chosen preparations (indices).
+/// The chip of an event, for its sheet; nothing if it has none.
 #[tauri::command]
-pub fn accept_suggestion(
+pub fn event_chip(app: AppHandle, uid: String, date: String) -> Result<Option<ChipDto>, String> {
+    Ok(app.state::<Data>().chip(&key(uid, &date)?, now()))
+}
+
+/// Answer the chip of an event, all at once.
+#[tauri::command]
+pub fn answer_chip(
     app: AppHandle,
     uid: String,
     date: String,
-    chosen: Vec<usize>,
+    answer: ChipAnswer,
 ) -> Result<(), String> {
     app.state::<Data>()
-        .accept(&key(uid, &date)?, &chosen, now().date())?;
+        .answer_chip(&key(uid, &date)?, &answer, now())?;
     crate::account::tell(&app);
     Ok(())
 }
 
-/// Ignore the suggestion for an event, or take that back (`dismissed: false`, the undo).
+/// Take the last answer to a chip back.
 #[tauri::command]
-pub fn dismiss_suggestion(
-    app: AppHandle,
-    uid: String,
-    date: String,
-    dismissed: bool,
-) -> Result<(), String> {
-    app.state::<Data>().dismiss(key(uid, &date)?, dismissed)
+pub fn undo_chip(app: AppHandle) -> Result<(), String> {
+    app.state::<Data>().undo_chip()?;
+    crate::account::tell(&app);
+    Ok(())
 }
 
 /// What was said about an entry; nothing if it is no whole day or longer.

@@ -1,5 +1,5 @@
 //! What both Daylet apps show, as data that serialise to the JSON the frontends read: the view of a
-//! day with its week, the suggestion card and the types. The desktop hands it to its webview, the
+//! day with its week, the chips on its events and the types. The desktop hands it to its webview, the
 //! Android app gets it through `android/ffi`, so both show the same and behave the same.
 //!
 //! The events are either the example of the click dummy, placed around today (the browser preview,
@@ -17,15 +17,17 @@ use chrono::{Days, NaiveDate, NaiveDateTime, NaiveTime, Timelike};
 use daylet_core::absence::is_free;
 use daylet_core::{
     AheadHint, Cue, EventType, Lead, Occurrence, OccurrenceKey, Origin, PartOfDay, Phase,
-    PhaseFree, Phrase, Preparation, Reason, SheetEntry, SunDay, TypePreparation, When, Window,
-    accept, day_sheet, day_view, offers_type, routine_titles, suggestions, sun_day,
-    type_from_event,
+    PhaseFree, Phrase, Preparation, SheetEntry, SunDay, TypePreparation, When, Window, day_sheet,
+    day_view, offers_type, routine_titles, sun_day, type_from_event,
 };
-use daylet_store::{Kind, Record, Settings, Store, dismissed_id, fresh_id};
+use daylet_store::{Kind, Record, Settings, Store, fresh_id};
 use serde::{Deserialize, Serialize};
+
+use crate::chip::ChipDto;
 
 pub mod absence;
 pub mod assist;
+pub mod chip;
 mod choice;
 pub mod dav;
 pub mod edit;
@@ -44,7 +46,6 @@ pub mod server;
 pub mod source;
 pub mod sync;
 
-use absence::SpanDto;
 pub use daylet_core::Absence;
 
 use source::{SourceCalendar, SourceData};
@@ -77,7 +78,7 @@ pub struct Data {
     syncing: Mutex<()>,
 }
 
-/// The events and what the user changes: preparations, own types, ignored suggestions, shared
+/// The events and what the user changes: preparations, own types, what was said about events, shared
 /// settings. The catalog is read-only.
 struct State {
     events: Events,
@@ -88,11 +89,14 @@ struct State {
     preparations: Vec<Preparation>,
     /// What was removed last, for *Rückgängig*.
     removed: Vec<Preparation>,
+    /// How it was before the last answer to a chip, for *Rückgängig*.
+    before: Option<chip::Before>,
     /// The calendars were read since the start, not only shown as they were kept.
     read: bool,
     types: Vec<EventType>,
     catalog: Vec<EventType>,
-    dismissed: HashSet<OccurrenceKey>,
+    /// Whether the type Daylet recognised fits, once the user has said so.
+    fits: HashMap<OccurrenceKey, bool>,
     /// What the user said about entries: free, away.
     answers: HashMap<OccurrenceKey, Absence>,
     /// Where changes go at once; `None` keeps them in memory only.
@@ -124,14 +128,14 @@ impl State {
     fn fill(&mut self, records: Vec<Record>) {
         self.preparations.clear();
         self.types.clear();
-        self.dismissed.clear();
+        self.fits.clear();
         self.answers.clear();
         for record in records {
             match record {
                 Record::Preparation(p) => self.preparations.push(p),
                 Record::Type(t) => self.types.push(t),
-                Record::Dismissed(k) => {
-                    self.dismissed.insert(k);
+                Record::Dismissed { occurrence, fits } => {
+                    self.fits.insert(occurrence, fits);
                 }
                 Record::Absence {
                     occurrence,
@@ -187,7 +191,9 @@ impl State {
                 self.note_row(&p.occurrence)?;
                 self.note_seen(&p.occurrence)?;
             }
-            Record::Dismissed(key)
+            Record::Dismissed {
+                occurrence: key, ..
+            }
             | Record::Absence {
                 occurrence: key, ..
             } => self.note_seen(key)?,
@@ -394,10 +400,11 @@ impl Data {
                 settings: Settings::default(),
                 preparations,
                 removed: Vec::new(),
+                before: None,
                 read: false,
                 types,
                 catalog,
-                dismissed: HashSet::new(),
+                fits: HashMap::new(),
                 answers: HashMap::new(),
                 store: None,
                 changed: None,
@@ -629,53 +636,6 @@ impl Data {
         st.save(record)
     }
 
-    pub fn suggestion(&self, today: NaiveDate) -> Option<daylet_core::Suggestion> {
-        let st = self.state();
-        suggestions(
-            today,
-            &st.occurrences,
-            &st.preparations,
-            &st.types,
-            &st.dismissed,
-        )
-        .into_iter()
-        .next()
-    }
-
-    pub fn accept(
-        &self,
-        key: &OccurrenceKey,
-        chosen: &[usize],
-        today: NaiveDate,
-    ) -> Result<(), String> {
-        let s = self
-            .suggestion(today)
-            .filter(|s| &s.occurrence == key)
-            .ok_or("this suggestion is no longer there")?;
-        let new = accept(&s, chosen);
-        if new.is_empty() {
-            return Err("nothing chosen".into());
-        }
-        let mut st = self.state();
-        for p in new {
-            st.save(Record::Preparation(p.clone()))?;
-            st.preparations.push(p);
-        }
-        Ok(())
-    }
-
-    pub fn dismiss(&self, key: OccurrenceKey, dismissed: bool) -> Result<(), String> {
-        let mut st = self.state();
-        if dismissed {
-            st.save(Record::Dismissed(key.clone()))?;
-            st.dismissed.insert(key);
-        } else {
-            st.forget(Kind::Dismissed, &dismissed_id(&key))?;
-            st.dismissed.remove(&key);
-        }
-        Ok(())
-    }
-
     /// A freely typed preparation for the day of the event itself.
     pub fn add_preparation(&self, key: &OccurrenceKey, title: &str) -> Result<(), String> {
         self.add_preparation_with(key, title, Lead::SameDay)
@@ -781,12 +741,12 @@ impl Data {
     }
 
     pub fn day(&self, day: NaiveDate, now: NaiveDateTime) -> DayDto {
-        let suggestion = self.suggestion(now.date()).map(|s| SuggestionDto::of(&s));
         let st = self.state();
         let preps = &st.preparations;
         let (occurrences, frame) = (&st.occurrences, st.settings.frame);
-        let view = day_view(day, now, occurrences, preps);
+        let mut view = day_view(day, now, occurrences, preps);
         let details = st.source.details();
+        st.join_questions(&mut view.ahead, day, now.date(), &details);
         let sun = sun_day(day, frame, now, occurrences);
         let week_start = day
             .checked_sub_days(Days::new(day.weekday_from_monday()))
@@ -830,6 +790,7 @@ impl Data {
                         }),
                     past: a.past,
                     phase: phase_name(Phase::of(a.when)),
+                    chip: st.chip(&a.occurrence, now.date(), &details),
                 })
                 .collect(),
             due: view
@@ -859,6 +820,7 @@ impl Data {
                         .find(|o| o.key == g.occurrence)
                         .is_some_and(|o| offers_type(o, preps, &st.types)),
                     away: g.away,
+                    chip: st.chip(&g.occurrence, now.date(), &details),
                     title: g.title.clone(),
                     date: g.occurrence.day.to_string(),
                     slot: SlotDto::of(g.when),
@@ -878,9 +840,6 @@ impl Data {
             open: view.open_count(),
             sun: SunDto::of(&sun),
             lost: st.lost(now.date()),
-            question: st.question(now, &details),
-            spans: st.spans(day, now.date()),
-            suggestion,
         }
     }
 }
@@ -925,12 +884,6 @@ pub struct DayDto {
     pub sun: SunDto,
     /// Preparations whose event is no longer on its day, to ask where they belong; before all else.
     pub lost: Option<preps::LostDto>,
-    /// The entry to ask about (free, away?), if any; it comes before the suggestion.
-    pub question: Option<SpanDto>,
-    /// The entries of this day that can be placed, with what was said about them.
-    pub spans: Vec<SpanDto>,
-    /// The one suggestion card, if any (from today on).
-    pub suggestion: Option<SuggestionDto>,
 }
 
 #[derive(Serialize)]
@@ -1175,6 +1128,8 @@ pub struct AgendaDto {
     pub past: bool,
     /// `morning`, `afternoon` or `evening`.
     pub phase: &'static str,
+    /// What Daylet asks about it or offers for it.
+    pub chip: Option<ChipDto>,
 }
 
 #[derive(Serialize)]
@@ -1205,6 +1160,8 @@ pub struct AheadDto {
     pub learn: bool,
     /// The user is away then.
     pub away: bool,
+    /// As in [`AgendaDto`]; a question also brings an event here that has no preparations.
+    pub chip: Option<ChipDto>,
     pub title: String,
     pub date: String,
     pub slot: Option<SlotDto>,
@@ -1225,7 +1182,6 @@ pub struct AheadPrepDto {
 pub enum HintDto {
     None,
     Intended { date: String },
-    DueOnDay,
     Possible,
     Lead { lead: &'static str },
 }
@@ -1237,7 +1193,6 @@ impl HintDto {
             AheadHint::Intended(d) => Self::Intended {
                 date: d.to_string(),
             },
-            AheadHint::DueOnDay => Self::DueOnDay,
             AheadHint::Possible => Self::Possible,
             AheadHint::Lead(lead) => Self::Lead {
                 lead: lead_name(lead),
@@ -1444,47 +1399,10 @@ impl TypePrepDto {
     }
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SuggestionDto {
-    pub uid: String,
-    pub date: String,
-    pub title: String,
-    pub type_name: String,
-    pub reason: ReasonDto,
-    pub preparations: Vec<TypePrepDto>,
-}
-
-impl SuggestionDto {
-    fn of(s: &daylet_core::Suggestion) -> Self {
-        Self {
-            uid: s.occurrence.uid.clone(),
-            date: s.occurrence.day.to_string(),
-            title: s.title.clone(),
-            type_name: s.type_name.clone(),
-            reason: match &s.reason {
-                Reason::Contacts => ReasonDto::Contacts,
-                Reason::Calendar(c) => ReasonDto::Calendar {
-                    calendar: c.clone(),
-                },
-                Reason::Keyword(k) => ReasonDto::Keyword { word: k.clone() },
-            },
-            preparations: s.preparations.iter().map(TypePrepDto::of).collect(),
-        }
-    }
-}
-
-#[derive(Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum ReasonDto {
-    Contacts,
-    Calendar { calendar: String },
-    Keyword { word: String },
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::chip::ChipAnswer;
 
     #[test]
     fn the_example_today_has_three_open_preparations() {
@@ -1498,38 +1416,42 @@ mod tests {
         assert_eq!(dto.agenda.len(), 2);
     }
 
-    #[test]
-    fn lea_is_suggested_and_accepting_moves_her_under_voraus() {
-        let today = NaiveDate::from_ymd_opt(2026, 12, 16).unwrap();
-        let data = Data::example(today);
-        let noon = today.and_hms_opt(12, 0, 0).unwrap();
-        let s = data.suggestion(today).unwrap();
-        assert_eq!(s.title, "Leas Geburtstag");
-        assert_eq!(s.reason, Reason::Contacts);
-        data.accept(&s.occurrence, &[0, 1], today).unwrap();
-        let dto = data.day(today, noon);
-        assert!(dto.ahead.iter().any(|g| g.uid == "lea"));
-        // next: the car workshop needs the catalog type first, so nothing more for now
-        assert!(dto.suggestion.is_none());
-        data.edit_type(TypeEdit::Copy { id: "c-car".into() })
-            .unwrap();
-        // and it is for the day itself: offered then, not before
-        assert!(data.suggestion(today).is_none());
-        assert_eq!(
-            data.suggestion(today + Days::new(6)).unwrap().title,
-            "Reifenwechsel Werkstatt"
-        );
+    fn lea(today: NaiveDate) -> OccurrenceKey {
+        OccurrenceKey::new("lea", today + Days::new(3))
+    }
+
+    fn all_of_it() -> ChipAnswer {
+        ChipAnswer {
+            fits: true,
+            chosen: vec![0, 1],
+            ..ChipAnswer::default()
+        }
     }
 
     #[test]
-    fn a_dismissed_suggestion_comes_back_with_undo() {
+    fn lea_is_asked_about_and_the_answer_brings_her_preparations() {
         let today = NaiveDate::from_ymd_opt(2026, 12, 16).unwrap();
         let data = Data::example(today);
-        let k = data.suggestion(today).unwrap().occurrence;
-        data.dismiss(k.clone(), true).unwrap();
-        assert!(data.suggestion(today).is_none());
-        data.dismiss(k, false).unwrap();
-        assert!(data.suggestion(today).is_some());
+        let noon = today.and_hms_opt(12, 0, 0).unwrap();
+        let asked = |day: NaiveDate| -> Vec<String> {
+            let ahead = data.day(day, noon).ahead.into_iter();
+            ahead
+                .filter(|g| g.chip.as_ref().is_some_and(|c| c.open))
+                .map(|g| g.title)
+                .collect()
+        };
+        assert_eq!(asked(today), ["Leas Geburtstag"]);
+        data.answer_chip(&lea(today), &all_of_it(), noon).unwrap();
+        let dto = data.day(today, noon);
+        let her = dto.ahead.iter().find(|g| g.uid == "lea").unwrap();
+        assert_eq!(her.open, 2);
+        assert!(asked(today).is_empty());
+        // the car workshop needs the catalog type first, and it is for the day itself
+        data.edit_type(TypeEdit::Copy { id: "c-car".into() })
+            .unwrap();
+        assert!(asked(today + Days::new(5)).is_empty());
+        let there = data.day(today + Days::new(6), noon);
+        assert!(there.agenda[0].chip.as_ref().is_some_and(|c| c.open));
     }
 
     #[test]
@@ -1560,8 +1482,8 @@ mod tests {
         assert_eq!(first.open_today(noon), 3);
         let id = first.day(today, noon).due[0].id.clone();
         first.preparation(&id, |p| p.done = true).unwrap();
-        let lea = first.suggestion(today).unwrap().occurrence;
-        first.dismiss(lea, true).unwrap();
+        let no = ChipAnswer::default();
+        first.answer_chip(&lea(today), &no, noon).unwrap();
         first
             .edit_type(TypeEdit::Copy { id: "c-car".into() })
             .unwrap();
@@ -1569,10 +1491,7 @@ mod tests {
 
         let again = Data::open(&dir, today, Events::Example).unwrap();
         assert_eq!(again.open_today(noon), 2);
-        assert_eq!(
-            again.suggestion(today + Days::new(6)).unwrap().title,
-            "Reifenwechsel Werkstatt"
-        );
+        assert!(again.chip(&lea(today), noon).is_none());
         assert_eq!(again.types().own.len(), 5);
         let queue = Store::open_in(&dir).unwrap().pending().unwrap();
         let kinds: Vec<Kind> = queue.iter().map(|p| p.kind).collect();
@@ -1611,14 +1530,13 @@ mod tests {
         data.set_phone(phone).unwrap();
         assert_eq!(data.day(today, noon).agenda.len(), 2);
         // the dentist is recognised by its keyword, after it Lea as a birthday from the contacts
-        let dentist = data.suggestion(today).unwrap();
-        assert_eq!(dentist.title, "Zahnarzt");
-        data.dismiss(dentist.occurrence, true).unwrap();
-        let lea = data.suggestion(today).unwrap();
-        assert_eq!(
-            (lea.title.as_str(), lea.reason),
-            ("Lea hat Geburtstag", Reason::Contacts)
-        );
+        let day = data.day(today, noon);
+        let dentist = day.agenda[1].chip.as_ref().unwrap();
+        assert_eq!(dentist.type_name.as_deref(), Some("Arzttermin"));
+        let lea = &day.ahead[0];
+        assert_eq!(lea.title, "Lea hat Geburtstag");
+        let reason = &lea.chip.as_ref().unwrap().reason;
+        assert!(matches!(reason, Some(chip::ReasonDto::Contacts)));
 
         data.choose_calendar("android:7", false).unwrap();
         assert_eq!(data.day(today, noon).agenda.len(), 1);
@@ -1690,8 +1608,16 @@ mod tests {
         assert!(json["agenda"][0]["later"].is_null());
         assert_eq!(json["due"][0]["uid"], "dentist");
         assert_eq!(json["sun"]["phrase"]["kind"], "freeFrom");
-        assert_eq!(json["suggestion"]["reason"]["kind"], "contacts");
-        assert_eq!(json["suggestion"]["typeName"], "Geburtstag");
+        assert!(json["agenda"][0]["chip"].is_null());
+        // the bin is due today and stands there only
+        assert_eq!(json["due"][1]["uid"], "trash");
+        let lea = &json["ahead"][0]["chip"];
+        assert_eq!(lea["reason"]["kind"], "contacts");
+        assert_eq!(lea["typeName"], "Geburtstag");
+        assert_eq!(lea["open"], true);
+        assert_eq!(lea["preparations"][0]["lead"], "oneWeek");
+        assert_eq!(lea["actions"][0], "celebrate");
+        assert!(lea["span"].is_null() && lea["during"].is_array());
         let wed = &json["week"][2]["entries"];
         assert_eq!(wed[0]["kind"], "event");
         assert_eq!(wed[0]["title"], "Projekt-Sync");
@@ -1700,9 +1626,6 @@ mod tests {
         assert_eq!(wed[1]["time"], "12:00");
         assert_eq!(wed[2]["kind"], "free");
         assert_eq!(wed[2]["until"], "14:30");
-        let trash = &json["ahead"][0];
-        assert_eq!(trash["uid"], "trash");
-        assert_eq!(trash["preparations"][0]["hint"]["kind"], "dueOnDay");
         let edit: TypeEdit =
             serde_json::from_str(r#"{"kind":"cycleLead","id":"t-doc","index":0}"#).unwrap();
         assert!(data.edit_type(edit).is_ok());

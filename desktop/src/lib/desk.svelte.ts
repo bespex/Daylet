@@ -3,11 +3,10 @@
 // a new load, and the other window hears of it through `events-changed`.
 
 import {
-  acceptSuggestion,
   addPreparation,
   answerAbsence,
+  answerChip,
   changePreparation,
-  dismissSuggestion,
   getPreparation,
   intendPreparation,
   learnType,
@@ -15,11 +14,12 @@ import {
   restorePreparations,
   settleLost,
   togglePreparation,
+  undoChip,
 } from "./backend";
-import type { AbsenceSpan, Day, Lead, Lost, Preparation } from "./types";
+import type { AbsenceSpan, Chip, ChipAnswer, Day, Lead, Lost, Preparation } from "./types";
 import type { EventRef } from "./ui/DayList.svelte";
 import type { SheetResume, SheetStart } from "./ui/EventSheet.svelte";
-import { absenceWords, dayAndMonth } from "./words";
+import { absenceWords, chipSaid, dayAndMonth } from "./words";
 
 export interface Toast {
   text: string;
@@ -36,6 +36,13 @@ export interface Sheet {
   resume?: SheetResume;
 }
 
+export interface Ways {
+  /** Find a free time around a birthday. */
+  celebrate: (date: string) => void;
+  /** The calendars that rest while the user is free; missing where there is no such page. */
+  calendars?: () => void;
+}
+
 export class Desk {
   toast = $state<Toast | null>(null);
   sheet = $state<Sheet | null>(null);
@@ -43,13 +50,16 @@ export class Desk {
   prep = $state<Preparation | null>(null);
   /** Grows with every change of a preparation: the sheet of its event reads them again. */
   changes = $state(0);
+  /** Where a chip leads to outside the day. */
+  readonly ways: Ways;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #day: () => Day | null;
   #load: () => Promise<void>;
 
-  constructor(day: () => Day | null, load: () => Promise<void>) {
+  constructor(day: () => Day | null, load: () => Promise<void>, ways: Ways) {
     this.#day = day;
     this.#load = load;
+    this.ways = ways;
   }
 
   show = (text: string, undo?: () => void, action = "Rückgängig"): void => {
@@ -103,6 +113,12 @@ export class Desk {
       );
   };
 
+  /** The day, and the sheet of an event if one is open. */
+  #reload(): Promise<void> {
+    this.changes++;
+    return this.#load();
+  }
+
   toggle = async (id: string): Promise<void> => {
     await togglePreparation(id);
     await this.#load();
@@ -113,34 +129,30 @@ export class Desk {
     await this.#load();
   };
 
-  accept = async (chosen: number[]): Promise<void> => {
-    const s = this.#day()?.suggestion;
-    if (!s) return;
-    await acceptSuggestion(s.uid, s.date, chosen);
-    await this.#load();
-    this.show("Übernommen.");
-  };
-
-  dismiss = async (): Promise<void> => {
-    const s = this.#day()?.suggestion;
-    if (!s) return;
-    await dismissSuggestion(s.uid, s.date, true);
-    await this.#load();
-    this.show("Vorschlag ausgeblendet", async () => {
-      await dismissSuggestion(s.uid, s.date, false);
+  /** All that a chip asked is answered; it can be had back as a whole. */
+  answerChip = async (c: Chip, a: ChipAnswer): Promise<void> => {
+    try {
+      await answerChip(c.uid, c.date, a);
+    } catch (e) {
+      this.show(String(e));
+      return;
+    }
+    await this.#reload();
+    this.show(chipSaid(c, a), async () => {
+      await undoChip();
       this.toast = null;
-      await this.#load();
+      await this.#reload();
     });
   };
 
   /** Free, away? Kept for this one entry; the answer before can be had back. */
   answer = async (s: AbsenceSpan, free: boolean, away: boolean): Promise<void> => {
     await answerAbsence(s.uid, s.date, { free, away });
-    await this.#load();
+    await this.#reload();
     this.show(`${s.title}: ${absenceWords(free, away)}.`, async () => {
       await answerAbsence(s.uid, s.date, s.answered ? { free: s.free, away: s.away } : null);
       this.toast = null;
-      await this.#load();
+      await this.#reload();
     });
   };
 

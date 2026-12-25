@@ -2,6 +2,8 @@
 // browser preview (`npm run dev`) the mock answers, so the view runs without Tauri.
 
 import type {
+  Chip,
+  ChipAnswer,
   AbsenceSpan,
   Calendars,
   Connection,
@@ -72,14 +74,19 @@ export function intendPreparation(id: string, date: string | null): Promise<void
   return inTauri ? call("intend_preparation", { id, date }) : Promise.resolve(mock.intend(id, date));
 }
 
-/** Accept the suggestion for an event with the chosen preparations (indices). */
-export function acceptSuggestion(uid: string, date: string, chosen: number[]): Promise<void> {
-  return inTauri ? call("accept_suggestion", { uid, date, chosen }) : Promise.resolve(mock.accept(uid, chosen));
+/** The chip of an event, for its sheet; null if it has none. */
+export function getChip(uid: string, date: string): Promise<Chip | null> {
+  return inTauri ? call<Chip | null>("event_chip", { uid, date }) : Promise.resolve(mock.chip(uid));
 }
 
-/** Ignore a suggestion, or take that back (the undo). */
-export function dismissSuggestion(uid: string, date: string, dismissed: boolean): Promise<void> {
-  return inTauri ? call("dismiss_suggestion", { uid, date, dismissed }) : Promise.resolve(mock.dismiss(dismissed));
+/** Answer the chip of an event, all at once. */
+export function answerChip(uid: string, date: string, answer: ChipAnswer): Promise<void> {
+  return inTauri ? call("answer_chip", { uid, date, answer }) : Promise.resolve(mock.answerChip(uid, answer));
+}
+
+/** Take the last answer to a chip back. */
+export function undoChip(): Promise<void> {
+  return inTauri ? call("undo_chip") : Promise.resolve(mock.undoChip());
 }
 
 /** A freely typed preparation for an event. */

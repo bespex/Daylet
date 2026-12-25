@@ -1,5 +1,5 @@
 //! Daylet's own data on the device (`umsetzung.md` §3.3 and step 5): preparations, own types,
-//! ignored suggestions and the shared settings, in one SQLite file.
+//! settled types and the shared settings, in one SQLite file.
 //!
 //! Each [`Record`] is one row, its content the JSON of the Daylet block. Every change also leaves a
 //! mark in the queue of changes still to sync (`pending`); several changes to the same record

@@ -152,23 +152,10 @@ fn ahead_lists_later_occurrences_whose_shadow_has_reached_the_day() {
     let v = view(16);
     let titles: Vec<&str> = v.ahead.iter().map(|g| g.title.as_str()).collect();
     // the dinner on the 21st (three days ahead) and New Year's Eve cast no shadow yet
-    assert_eq!(
-        titles,
-        [
-            "Müllabfuhr (Restmüll)",
-            "Kurzreise nach Hamburg",
-            "Leas Geburtstag"
-        ]
-    );
+    assert_eq!(titles, ["Kurzreise nach Hamburg", "Leas Geburtstag"]);
 
-    assert_eq!(hints(&v, "trash"), [("p2", AheadHint::DueOnDay)]);
-    assert_eq!(
-        hints(&v, "trip"),
-        [
-            ("p3", AheadHint::Intended(d(16))),
-            ("p4", AheadHint::Intended(d(17)))
-        ]
-    );
+    // the bin and the ticket are for today: they stand there and not here as well
+    assert_eq!(hints(&v, "trip"), [("p4", AheadHint::Intended(d(17)))]);
     assert_eq!(
         hints(&v, "lea"),
         [("g1", AheadHint::Possible), ("g2", AheadHint::None)]
@@ -179,21 +166,23 @@ fn ahead_lists_later_occurrences_whose_shadow_has_reached_the_day() {
         [("p5", AheadHint::Possible), ("p6", AheadHint::None)]
     );
     assert!(!v.ahead.iter().any(|g| g.occurrence.uid == "nye"));
-    assert_eq!(hints(&view(30), "nye"), [("p7", AheadHint::DueOnDay)]);
+    let v = view(30);
+    assert!(v.ahead.is_empty() && due_ids(&v) == ["p7"]);
 }
 
 #[test]
 fn shadow_per_occurrence_counts_open_preparations() {
     let v = view(16);
     let open: Vec<usize> = v.ahead.iter().map(|g| g.open_count()).collect();
-    assert_eq!(open, [1, 2, 2]);
+    assert_eq!(open, [1, 2]);
 }
 
 #[test]
 fn the_gift_moves_to_today_on_the_eve() {
     let v = view(18);
     assert_eq!(due_ids(&v), ["g1"]);
-    assert_eq!(hints(&v, "lea")[0], ("g1", AheadHint::DueOnDay));
+    // what is left for her is for the day itself and casts no shadow yet
+    assert!(!v.ahead.iter().any(|g| g.occurrence.uid == "lea"));
 }
 
 #[test]

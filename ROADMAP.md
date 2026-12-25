@@ -214,3 +214,16 @@ Voraussetzung: E20
 - [ ] T54 *Schreiben an …* am Termin
 
 Prüfung: Eine zugesagte, dann verschobene Einladung steht einmal und zur neuen Zeit im Kalender.
+
+## E22: Der Chip am Termin und die Suche
+
+Status: in Arbeit
+
+Ziel: Jeder Termin zeigt an einer Stelle, was Daylet zu ihm fragt oder anbietet; alles andere findet man.
+
+Der Chip mit den vorhandenen Funktionen ist gebaut (2026-12-25, app-beschreibung.md §3).
+
+- [ ] T57 Suche auf beiden Geräten
+- [ ] T58 Neue Funktionen am Chip: Anrufen, Schreiben, Folgetermin
+
+Prüfung: Auf beiden Geräten durchgespielt, Tests im Kern für Treffer und Funktionen.

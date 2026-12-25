@@ -147,7 +147,7 @@ fn everything_reaches_the_other_device_and_then_it_is_quiet() {
     assert!(desk.sync().changed);
 
     assert_eq!(phone.preps()[0].1, "Koffer / Süßes");
-    assert_eq!(phone.day(22)["spans"][0]["away"], true);
+    assert_eq!(phone.day(22)["agenda"][0]["chip"]["span"]["away"], true);
     assert_eq!(phone.day(22)["week"][1]["free"], true);
     let calendars = serde_json::to_value(phone.data.calendars()).unwrap();
     assert_eq!(calendars["calendars"][1]["paused"], true);
@@ -164,7 +164,7 @@ fn everything_reaches_the_other_device_and_then_it_is_quiet() {
     phone.data.answer(&tirol(), None, None).unwrap();
     phone.sync();
     desk.sync();
-    assert_eq!(desk.day(22)["spans"][0]["answered"], false);
+    assert_eq!(desk.day(22)["agenda"][0]["chip"]["span"]["answered"], false);
 }
 
 #[test]

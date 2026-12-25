@@ -9,6 +9,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use chrono::{Local, NaiveDateTime, Utc};
+use daylet_view::chip::ChipAnswer;
 use daylet_view::dav::{self, Account};
 use daylet_view::edit::{DraftDto, repeat_name, stand_in};
 use daylet_view::pairing::{NotPaired, Pairing};
@@ -344,15 +345,34 @@ impl Daylet {
         Ok(self.data.preparation(&id, |p| p.intended = intended)?)
     }
 
-    /// Accept the suggestion for an event with the chosen preparations (indices).
-    pub fn accept_suggestion(&self, uid: String, date: String, chosen: Vec<u32>) -> Result<()> {
-        let chosen: Vec<usize> = chosen.into_iter().map(|i| i as usize).collect();
-        Ok(self.data.accept(&key(uid, &date)?, &chosen, now().date())?)
+    /// The chip of an event as JSON, for its sheet; `null` if it has none.
+    pub fn event_chip(&self, uid: String, date: String) -> Result<String> {
+        json(&self.data.chip(&key(uid, &date)?, now()))
     }
 
-    /// Ignore the suggestion for an event, or take that back (`dismissed: false`).
-    pub fn dismiss_suggestion(&self, uid: String, date: String, dismissed: bool) -> Result<()> {
-        Ok(self.data.dismiss(key(uid, &date)?, dismissed)?)
+    /// Answer the chip of an event, all at once: whether the recognised type fits, free and away,
+    /// the preparations to take over (indices).
+    pub fn answer_chip(
+        &self,
+        uid: String,
+        date: String,
+        fits: bool,
+        free: bool,
+        away: bool,
+        chosen: Vec<u32>,
+    ) -> Result<()> {
+        let answer = ChipAnswer {
+            fits,
+            free,
+            away,
+            chosen: chosen.into_iter().map(|i| i as usize).collect(),
+        };
+        Ok(self.data.answer_chip(&key(uid, &date)?, &answer, now())?)
+    }
+
+    /// Take the last answer to a chip back.
+    pub fn undo_chip(&self) -> Result<()> {
+        Ok(self.data.undo_chip()?)
     }
 
     /// What was said about an entry (free, away), as JSON; `null` if it is no whole day or longer.
@@ -504,10 +524,13 @@ mod tests {
         let d = Daylet::example();
         let day: serde_json::Value = serde_json::from_str(&d.day(None).unwrap()).unwrap();
         assert_eq!(day["week"].as_array().unwrap().len(), 7);
-        let s = &day["suggestion"];
-        let (uid, date) = (s["uid"].as_str().unwrap(), s["date"].as_str().unwrap());
-        d.accept_suggestion(uid.into(), date.into(), vec![0])
+        let ahead = day["ahead"].as_array().unwrap();
+        let c = &ahead.iter().find(|g| g["chip"]["open"] == true).unwrap()["chip"];
+        let (uid, date) = (c["uid"].as_str().unwrap(), c["date"].as_str().unwrap());
+        d.answer_chip(uid.into(), date.into(), true, false, false, vec![0])
             .unwrap();
+        let c = d.event_chip(uid.into(), date.into()).unwrap();
+        assert!(c.contains(r#""open":false"#));
         assert!(d.day(Some("kein Datum".into())).is_err());
         d.edit_type(r#"{"kind":"copy","id":"c-car"}"#.into())
             .unwrap();

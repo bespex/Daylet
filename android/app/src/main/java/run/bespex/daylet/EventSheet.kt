@@ -267,7 +267,9 @@ private fun ColumnScope.ViewStep(model: DayletModel, edit: EventEdit) {
         if (c.notes.isNotBlank()) {
             Marked(Icons.Note) { Text(c.notes.trim(), fontSize = 16.sp, color = p.ink, maxLines = 6, overflow = TextOverflow.Ellipsis) }
         }
-        remember(edit, model.version) { model.absence(edit) }?.let { s ->
+        val chip = remember(edit, model.version) { model.chip(edit) }
+        if (chip != null) EventChip(model, chip, Modifier.padding(vertical = 4.dp))
+        if (chip?.span == null) remember(edit, model.version) { model.absence(edit) }?.let { s ->
             AbsenceToggles(s.free, s.away, Modifier.padding(vertical = 6.dp)) { free, away -> model.answer(s, free, away, quiet = true) }
         }
         Line()

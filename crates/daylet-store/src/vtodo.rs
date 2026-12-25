@@ -28,7 +28,7 @@ const PRODID: &str = "-//bespex//Daylet//EN";
 pub enum List {
     /// „Daylet“: one entry per preparation.
     Preparations,
-    /// „Daylet · Typen“: own types, ignored suggestions, the shared settings.
+    /// „Daylet · Typen“: own types, settled types, the shared settings.
     Types,
 }
 
@@ -169,7 +169,13 @@ impl Record {
         match self {
             Record::Preparation(p) => p.title.clone(),
             Record::Type(t) => format!("Typ: {}", t.name),
-            Record::Dismissed(k) => format!("Vorschlag ignoriert: {} am {}", k.uid, k.day),
+            Record::Dismissed {
+                occurrence: k,
+                fits,
+            } => {
+                let said = if *fits { "passt" } else { "passt nicht" };
+                format!("Typ {said}: {} am {}", k.uid, k.day)
+            }
             Record::Absence {
                 occurrence: k,
                 until,
@@ -339,7 +345,10 @@ mod tests {
                 cues: vec![Cue::Birthday, Cue::Keyword("Flug".into())],
                 preparations: vec![TypePreparation::new("Tickets prüfen", Lead::ThreeDays)],
             }),
-            Record::Dismissed(OccurrenceKey::new("lea", day(19))),
+            Record::Dismissed {
+                occurrence: OccurrenceKey::new("lea", day(19)),
+                fits: true,
+            },
             Record::Settings(Settings::default()),
         ];
         for r in records {

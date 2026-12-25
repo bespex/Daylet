@@ -161,7 +161,7 @@ impl State {
         self.preparations
             .iter()
             .map(|p| &p.occurrence)
-            .chain(&self.dismissed)
+            .chain(self.fits.keys())
             .chain(self.answers.keys())
             .collect()
     }
@@ -235,7 +235,7 @@ impl State {
         self.all_lost(today).into_iter().find(here)
     }
 
-    fn take_out(
+    pub(crate) fn take_out(
         &mut self,
         gone: impl Fn(&Preparation) -> bool,
     ) -> Result<Vec<Preparation>, String> {
@@ -504,13 +504,13 @@ mod tests {
         let data = data(&event(r#""uid":"a""#, 17));
         let k = key("a", "2026-12-17").unwrap();
         data.add_preparation(&k, "Formular").unwrap();
-        data.dismiss(k.clone(), true).unwrap();
+        data.state().fits.insert(k.clone(), false);
         phone(&data, &event(r#""uid":"a""#, 21));
         assert_eq!((there(&data, "a", 17), there(&data, "a", 21)), (0, 1));
         assert!(
             data.state()
-                .dismissed
-                .contains(&key("a", "2026-12-21").unwrap())
+                .fits
+                .contains_key(&key("a", "2026-12-21").unwrap())
         );
         // deleted: nothing to go to, nothing to ask
         phone(&data, &event(r#""uid":"b""#, 21));

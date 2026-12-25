@@ -36,6 +36,7 @@
     createEvent,
     deleteEvent,
     getAbsence,
+    getChip,
     getEvent,
     getEventPreparations,
     getNotifySettings,
@@ -53,6 +54,7 @@
     wholeSeriesPossible,
   } from "../backend";
   import type {
+    Chip,
     NotifySettings,
     EventDetail,
     EventPrep,
@@ -86,6 +88,8 @@
   } from "../words";
   import type { EventRef } from "./DayList.svelte";
   import AbsenceToggles from "./AbsenceToggles.svelte";
+  import type { Desk } from "../desk.svelte";
+  import EventChip from "./EventChip.svelte";
   import LeadChips from "./LeadChips.svelte";
   import MonthPicker from "./MonthPicker.svelte";
   import PlaceBar from "./PlaceBar.svelte";
@@ -106,7 +110,7 @@
     onshow,
     onchanged,
     onprep,
-    changes = 0,
+    desk,
   }: {
     /** The event to show; missing for a new one. */
     event?: EventRef;
@@ -127,8 +131,8 @@
     onchanged: () => void;
     /** Show a preparation, over this sheet. */
     onprep: (id: string) => void;
-    /** Grows when a preparation was changed there. */
-    changes?: number;
+    /** The desk it lies on: what its chip does, and when something was changed there. */
+    desk: Desk;
   } = $props();
 
   const TIMED: (number | null)[] = [null, 0, 5, 10, 15, 30, 60, 120, 1440];
@@ -175,6 +179,11 @@
   /** Free, away? For a whole day or longer: what was said, or for a new one what is chosen. */
   let said = $state({ free: false, away: false });
   let placeable = $state(false);
+  let chip = $state<Chip | null>(null);
+
+  async function loadChip(): Promise<void> {
+    if (ref) chip = await getChip(ref.uid, ref.date);
+  }
 
   async function say(free: boolean, away: boolean): Promise<void> {
     if (!ref) return;
@@ -224,6 +233,7 @@
         detail = ref.calendar ? await getEvent(ref.calendar, ref.uid, ref.date, start) : null;
         content = detail ? detail.content : lite(ref);
         void loadPreps();
+        await loadChip();
         const a = await getAbsence(ref.uid, ref.date);
         placeable = !!a;
         if (a) said = { free: a.free, away: a.away };
@@ -264,7 +274,9 @@
   }
 
   $effect(() => {
-    if (changes) void loadPreps();
+    if (!desk.changes) return;
+    void loadPreps();
+    void loadChip();
   });
 
   async function loadPreps(): Promise<void> {
@@ -847,7 +859,10 @@
             <div>{detail.guests === 1 ? "1 Gast" : `${detail.guests} Gäste`}</div>
           </div>
         {/if}
-        {#if placeable}
+        {#if chip}
+          <div class="marked absence"><EventChip {chip} {today} {desk} /></div>
+        {/if}
+        {#if placeable && !chip?.span}
           <div class="marked absence">
             <AbsenceToggles free={said.free} away={said.away} onchange={(f, a) => void say(f, a)} />
           </div>

@@ -70,6 +70,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.DayOfWeek
@@ -77,23 +79,20 @@ import java.time.LocalDate
 import java.time.temporal.IsoFields
 import java.time.temporal.TemporalAdjusters
 
-/** Constant height of the upper calendar band across all three zoom levels (T · W · M). */
-val ZOOM_BAND_HEIGHT = 226.dp
+/** Constant height of the upper calendar band across all three zoom levels (T · W · M); it grows with the type. */
+val ZOOM_BAND_HEIGHT: Dp @Composable get() = 232.dp + 90.dp * (LocalDensity.current.fontScale - 1f).coerceAtLeast(0f)
 
-/** Subtle three-dot zoom indicator ordered T · W · M. */
+/** An arrow beside the period: the one before, the next. */
 @Composable
-fun ZoomDots(zoom: Zoom, activeColor: Color, mutedColor: Color, modifier: Modifier = Modifier) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
-        for (z in Zoom.entries) {
-            val on = z == zoom
-            Box(
-                Modifier
-                    .size(width = if (on) 14.dp else 5.dp, height = 5.dp)
-                    .clip(CircleShape)
-                    .background(if (on) activeColor else mutedColor.copy(alpha = 0.45f)),
-            )
-        }
-    }
+private fun Turn(sign: String, label: String, color: Color, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { Text(sign, fontSize = 20.sp, color = color) }
 }
 
 /** Shared header row inside every top band: arrows + period label on the left, T | W | M pills on the right. */
@@ -117,13 +116,13 @@ fun BandNavRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .height(34.dp)
-            .padding(horizontal = 10.dp),
+            .height(40.dp)
+            .padding(start = 4.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Quiet("‹", prevLabel, onPrev, color = mutedColor)
+            Turn("‹", prevLabel, mutedColor, onPrev)
             Box(
                 Modifier
                     .clip(RoundedCornerShape(8.dp))
@@ -136,15 +135,15 @@ fun BandNavRow(
             ) {
                 Text(label, fontSize = 13.sp, color = inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Quiet("›", nextLabel, onNext, color = mutedColor)
+            Turn("›", nextLabel, mutedColor, onNext)
         }
         // T · W · M pill switcher (closest -> widest)
         Row(
-            Modifier
-                .clip(CircleShape)
-                .background(pillBg)
-                .padding(2.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            Modifier.drawBehind {
+                // lower than it can be touched
+                val h = 28.dp.toPx()
+                drawRoundRect(pillBg, Offset(0f, (size.height - h) / 2), Size(size.width, h), CornerRadius(h / 2))
+            },
         ) {
             val items = listOf(
                 Triple(Zoom.Day, "T", "Tagesansicht"),
@@ -155,21 +154,22 @@ fun BandNavRow(
                 val on = z == zoom
                 Box(
                     Modifier
-                        .height(22.dp)
+                        .size(width = 38.dp, height = 40.dp)
                         .clip(CircleShape)
-                        .background(if (on) pillActiveBg else Color.Transparent)
                         .clickable(role = Role.Tab) { onZoom(z) }
                         .semantics {
                             contentDescription = desc
                             selected = on
                         }
-                        .padding(horizontal = 8.dp),
+                        .padding(horizontal = 2.dp, vertical = 8.dp)
+                        .clip(CircleShape)
+                        .background(if (on) pillActiveBg else Color.Transparent),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         short,
-                        fontSize = 11.sp,
-                        lineHeight = 11.sp,
+                        fontSize = 12.sp,
+                        lineHeight = 12.sp,
                         fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold,
                         color = if (on) pillActiveInk else mutedColor,
                         style = LocalTextStyle.current.copy(platformStyle = PlatformTextStyle(includeFontPadding = false)),
@@ -257,7 +257,7 @@ fun MonthTopBand(model: DayletModel, day: Day) {
                         .padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 6.dp),
                 ) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)) {
-                        Text("KW", fontSize = 10.sp, color = p.ink3, textAlign = TextAlign.Center, modifier = Modifier.width(24.dp))
+                        Text("KW", maxLines = 1, softWrap = false, fontSize = 10.sp, color = p.ink3, textAlign = TextAlign.Center, modifier = Modifier.width(24.dp))
                         for (i in 0L..6L) {
                             val wd = LocalDate.of(2024, 1, 1).plusDays(i).toString()
                             Text(
@@ -633,9 +633,8 @@ fun DayTopBand(model: DayletModel, day: Day) {
             BandNavRow(
                 label = buildAnnotatedString {
                     withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = accent)) {
-                        append(Words.weekdayLong(day.date))
+                        append(Words.distance(day.date, day.today))
                     }
-                    append(", ${Words.headDate(day.date, day.today)}")
                 },
                 prevLabel = "Voriger Tag",
                 nextLabel = "Nächster Tag",

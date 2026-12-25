@@ -43,7 +43,7 @@ Daylet/
 ├── crates/
 │   ├── daylet-core/   Domäne: Ereignis, Vorkommen, Typ, Vorbereitung, Schatten, Sonne, Vorschläge
 │   ├── daylet-store/  Daylets eigene Daten auf dem Gerät (SQLite), Warteschlange, Daylet-Block in `VTODO`
-│   └── daylet-view/   Was beide Apps zeigen: Tag, Woche, Vorschlag, Typen als JSON
+│   └── daylet-view/   Was beide Apps zeigen: Tag, Woche, Chip, Typen als JSON
 ├── desktop/           Tauri-App (src-tauri/, src/)
 ├── android/           Android-App (app/, ffi/ mit UniFFI)
 └── docs/              Konzept, Entscheidungen, Clickdummy als Zielbild
@@ -55,11 +55,11 @@ Daylet/
 
 | Baustein | Aufgabe |
 |---|---|
-| **Modell** | `Event` (aus Kalender oder Adressbuch), `Occurrence` (ein Vorkommen eines wiederkehrenden Termins), `EventType`, `Preparation` (Name, erledigt, für heute vorgenommen), `Suggestion` |
+| **Modell** | `Event` (aus Kalender oder Adressbuch), `Occurrence` (ein Vorkommen eines wiederkehrenden Termins), `EventType`, `Preparation` (Name, erledigt, für heute vorgenommen), `Chip` |
 | **Schatten** | Je Vorkommen die offenen Vorbereitungen; was davon unter *Heute* und was unter *Voraus* steht |
 | **Sonne** | Freie Zeit je Tag aus Terminen und Tagesrahmen (z. B. 7–22 Uhr), der Satz zum Tag („Freier Nachmittag ab 16 Uhr“), die Wochenliste mit den freien Stücken je Tag (`sheet`) |
 | **Typen** | Erkennung (Stichworte im Titel, Kalender, Kontakt-Geburtstag), Vorbereitungen je Typ, Katalog übernehmen, „Als Typ merken“ |
-| **Vorschläge** | Welche Ereignisse einen Vorschlag bekommen, mit Begründung; Ignorieren wird gemerkt |
+| **Chip** | Welcher Termin einen Chip trägt, was er fragt (mit Begründung) und was er anbietet; die Antwort wird gemerkt |
 | **Ereignisquellen** | Eine Schnittstelle `EventSource`; dahinter CalDAV/CardDAV (Desktop) oder die Kalender und Kontakte des Handys, abgeglichen von DAVx⁵ (Android, siehe 3.2) |
 | **Speicher und Abgleich** | SQLite als Zwischenspeicher, Warteschlange für Änderungen (offline), Abgleich mit der Daylet-Sammlung (siehe 3.3), Zusammenführen bei gleichzeitigen Änderungen |
 | **Suche** | Über Vorbereitungen, Ereignisse und Typen |
@@ -173,7 +173,7 @@ anlegt, ändert oder löscht (am Handy, [benutzerfuehrung.md](benutzerfuehrung.m
 | Vorbereitung (Name, erledigt, für heute vorgenommen, Vorlauf, falls abweichend vom Typ) | beide Geräte | je eine `VTODO` in der Liste „Daylet“: `SUMMARY`, `STATUS:COMPLETED`, „für heute“ als `DTSTART` (Beginn, keine Frist); Termin-UID, Vorkommen und Art im Daylet-Block von `DESCRIPTION` |
 | Eigene Typen (mit Vorlauf je Vorbereitung) | beide Geräte | je Typ eine `VTODO` in der Liste „Daylet · Typen“, Inhalt im Daylet-Block (`"kind":"type"`) |
 | Gemeinsame Einstellungen (welche Kalender zählen, Tagesrahmen für die Sonne, allgemeine Erinnerungen) | beide Geräte | eine `VTODO` „Einstellungen“ in „Daylet · Typen“ (`"kind":"settings"`) |
-| Ignorierte Vorschläge | beide Geräte | je Vorschlag eine kleine `VTODO` in „Daylet · Typen“ (`"kind":"dismissed"`), räumt sich nach dem Ereignis weg |
+| Antwort, ob ein Typ passt | beide Geräte | je Termin eine kleine `VTODO` in „Daylet · Typen“ (`"kind":"dismissed"`, `fits` sagt, ob er passt; fehlt es, passt er nicht), räumt sich nach dem Ereignis weg |
 | Frei und weg | beide Geräte | je beantwortetem Eintrag eine kleine `VTODO` in „Daylet · Typen“ (`"kind":"absence"`, `until` ist der letzte Tag), räumt sich nach diesem Tag weg. Pausierende Kalender stehen in den Einstellungen (`paused`) |
 | Erinnern an oder aus, schon Gemeldetes | nur dieses Gerät | lokaler Speicher (`meta`) |
 | Aussehen, Popover-Position, Autostart, Typ-Katalog aktuell halten | nur dieses Gerät | lokale Datei wie bei Tasqlet (`settings.json`) |

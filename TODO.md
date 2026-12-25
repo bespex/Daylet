@@ -1,6 +1,6 @@
 # TODO
 
-<!-- Nächste Kennungen: T57, I10. -->
+<!-- Nächste Kennungen: T59, I10. -->
 
 ## Offene Punkte
 <!-- Fragestellungen, offene Entscheidungen, notwendige Abklärungen -->
@@ -30,6 +30,14 @@
   - Warum: Geprüft sind Emulator, Desktop und Testserver, nicht aber die Kamera, DAVx⁵ und ein echter Anbieter.
   - Fertig, wenn: das Handy den Code vom Bildschirm liest, die Kalender von DAVx⁵ als dieselben gelten wie am
     Desktop und ein Haken in beide Richtungen ankommt.
+- [ ] T57 Suche auf beiden Geräten
+  - Warum: Die Lupe im Kopf ist da, die Suche fehlt. „Wann war ich zuletzt beim Zahnarzt?“ geht sonst nur durch Blättern.
+  - Fertig, wenn: Termine, Vorbereitungen und Typen gefunden werden und ein Treffer zum Tag führt.
+  - Siehe: app-beschreibung.md §6
+- [ ] T58 Neue Funktionen am Chip: Anrufen, Schreiben, Folgetermin
+  - Warum: Sie nehmen den Weg über Telefon, Mail und Kalender ab, dort, wo der Termin steht.
+  - Fertig, wenn: der Chip sie bei passenden Terminen auf beiden Geräten anbietet.
+  - Siehe: app-beschreibung.md §3, T54
 - [ ] T55 *Jetzt möglich* melden, wenn der Vorlauf beginnt
   - Warum: Für alles, was am Vorabend zu spät wäre. Zurückgestellt (2026-12-25), bis sich die Abendmeldung bewährt.
   - Fertig, wenn: sich die Meldung einschalten lässt; Vorgabe aus.

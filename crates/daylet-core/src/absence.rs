@@ -4,9 +4,9 @@
 //! Daylet asks both about each single entry and never answers by itself. An answer holds for that
 //! one occurrence only.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
-use chrono::{Days, NaiveDate};
+use chrono::NaiveDate;
 
 use crate::{Occurrence, OccurrenceKey, Origin, When};
 
@@ -33,41 +33,9 @@ pub fn can_answer(o: &Occurrence) -> bool {
 }
 
 /// Whether Daylet asks about `o` by itself, at some time.
-fn worth_asking(o: &Occurrence) -> bool {
+pub(crate) fn worth_asking(o: &Occurrence) -> bool {
     let title = o.title.to_lowercase();
     can_answer(o) && (o.is_long() || WORDS.iter().any(|w| title.contains(w)))
-}
-
-/// The entries of `day` the user can place: those with an answer and, until they are over, those
-/// worth asking about.
-pub fn spans<'a>(
-    day: NaiveDate,
-    today: NaiveDate,
-    occurrences: &'a [Occurrence],
-    answers: &HashMap<OccurrenceKey, Absence>,
-) -> Vec<&'a Occurrence> {
-    let mut seen = HashSet::new();
-    occurrences
-        .iter()
-        .filter(|o| o.covers(day) && can_answer(o))
-        .filter(|o| answers.contains_key(&o.key) || (o.last_day() >= today && worth_asking(o)))
-        .filter(|o| seen.insert(&o.key))
-        .collect()
-}
-
-/// The entry to ask about now: the earliest one without an answer that is not over and begins
-/// within [`ASK_AHEAD`] days.
-pub fn question<'a>(
-    today: NaiveDate,
-    occurrences: impl IntoIterator<Item = &'a Occurrence>,
-    answers: &HashMap<OccurrenceKey, Absence>,
-) -> Option<&'a Occurrence> {
-    let horizon = today.checked_add_days(Days::new(ASK_AHEAD))?;
-    occurrences
-        .into_iter()
-        .filter(|o| o.day() <= horizon && o.last_day() >= today)
-        .filter(|o| worth_asking(o) && !answers.contains_key(&o.key))
-        .min_by(|a, b| a.sort_key().cmp(&b.sort_key()))
 }
 
 /// Puts the answers on the occurrences and lets the calendars `paused` rest while the user is free:
@@ -169,41 +137,6 @@ mod tests {
             Absence { free, away },
         )]
         .into()
-    }
-
-    #[test]
-    fn it_asks_from_two_weeks_before_until_it_is_over_and_only_once() {
-        let l = list();
-        let none = HashMap::new();
-        assert!(question(d(6), &l, &none).is_none());
-        for day in [7, 21, 27] {
-            assert_eq!(question(d(day), &l, &none).unwrap().title, "Urlaub Tirol");
-        }
-        assert!(question(d(28), &l, &none).is_none());
-        // "neither" is an answer, too
-        assert!(question(d(16), &l, &answer(false, false)).is_none());
-    }
-
-    #[test]
-    fn what_is_over_is_only_offered_with_an_answer() {
-        let l = list();
-        let on = |today, answers: &_| spans(d(22), d(today), &l, answers).len();
-        assert_eq!(on(27, &HashMap::new()), 1);
-        assert_eq!(on(28, &HashMap::new()), 0);
-        assert_eq!(on(28, &answer(true, false)), 1);
-    }
-
-    #[test]
-    fn single_days_are_asked_about_by_their_title_only() {
-        let none = HashMap::new();
-        let one = |title: &str, hours| [occ(title, 18, "privat", hours)];
-        assert!(question(d(16), &one("Sommerurlaub", None), &none).is_some());
-        assert!(question(d(16), &one("Müllabfuhr", None), &none).is_none());
-        assert!(question(d(16), &one("Urlaub planen", Some((9, 10))), &none).is_none());
-        // a party past midnight is no stay
-        let mut party = occ("Feier", 18, "privat", Some((20, 23)));
-        party.ends = Some((d(19), t(2)));
-        assert!(question(d(16), &[party], &none).is_none());
     }
 
     #[test]

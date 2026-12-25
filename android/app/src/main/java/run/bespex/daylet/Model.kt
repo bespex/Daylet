@@ -46,7 +46,6 @@ enum class Lead {
 sealed interface Hint {
     @Serializable @SerialName("none") data object None : Hint
     @Serializable @SerialName("intended") data class Intended(val date: String) : Hint
-    @Serializable @SerialName("dueOnDay") data object DueOnDay : Hint
     @Serializable @SerialName("possible") data object Possible : Hint
     @Serializable @SerialName("lead") data class ByLead(val lead: Lead) : Hint
 }
@@ -150,6 +149,7 @@ data class AgendaEntry(
     val paused: Boolean = false,
     /** `morning`, `afternoon` or `evening`: where it stands in the zoomed-in day. */
     val phase: String = "morning",
+    val chip: Chip? = null,
 )
 
 /** An entry the user can place: are they free, are they away (`SpanDto`)? [until] is its last day. */
@@ -191,6 +191,8 @@ data class AheadGroup(
     val learn: Boolean,
     /** The user is away then. */
     val away: Boolean = false,
+    /** A question also brings an event here that has no preparations. */
+    val chip: Chip? = null,
     val title: String,
     val date: String,
     val slot: Slot? = null,
@@ -208,14 +210,31 @@ sealed interface Reason {
 @Serializable
 data class TypePrep(val title: String, val lead: Lead)
 
+/** Another event in the time of one. */
 @Serializable
-data class Suggestion(
+data class During(val uid: String, val date: String, val title: String, val calendar: String? = null, val slot: Slot? = null)
+
+/** The chip on an event (`ChipDto`): [open] it asks, settled it offers. */
+@Serializable
+data class Chip(
     val uid: String,
     val date: String,
     val title: String,
-    val typeName: String,
-    val reason: Reason,
-    val preparations: List<TypePrep>,
+    val calendar: String? = null,
+    val slot: Slot? = null,
+    val open: Boolean,
+    /** The type it was recognised as; `null` if only free and away are asked. */
+    val typeName: String? = null,
+    val reason: Reason? = null,
+    /** Free and away, if they belong to it. */
+    val span: AbsenceSpan? = null,
+    /** The type's preparations to choose from, while it asks. */
+    val preparations: List<TypePrep> = emptyList(),
+    /** `during`, `resting`, `route`, `celebrate`. */
+    val actions: List<String> = emptyList(),
+    /** What else is on in its time, for `during`. */
+    val during: List<During> = emptyList(),
+    val place: String = "",
 )
 
 @Serializable
@@ -233,11 +252,6 @@ data class Day(
     val sun: Sun,
     /** Preparations whose event is no longer on its day; asked before all else. */
     val lost: Lost? = null,
-    /** The entry to ask about; it comes before the suggestion. */
-    val question: AbsenceSpan? = null,
-    /** The entries of this day that can be placed. */
-    val spans: List<AbsenceSpan> = emptyList(),
-    val suggestion: Suggestion? = null,
     val phases: List<PhaseFree> = emptyList(),
 )
 
@@ -556,6 +570,9 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
 
     /** The preparation on its sheet, over that of an event if one is open. */
     var prep by mutableStateOf<Preparation?>(null)
+
+    /** The chip on its sheet. */
+    var chip by mutableStateOf<Chip?>(null)
 
     private fun preparation(id: String): Preparation? = json.decodeFromString<Preparation?>(core.preparation(id))
 
@@ -1152,22 +1169,36 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
         daylet.remind()
     }
 
-    fun accept(s: Suggestion, chosen: List<Int>) = attempt {
-        core.acceptSuggestion(s.uid, s.date, chosen.map { it.toUInt() })
+    /** The chip of the event on [e]'s sheet, if it has one. */
+    fun chip(e: EventEdit): Chip? =
+        e.key?.let { (uid, date) -> quietly { json.decodeFromString<Chip?>(core.eventChip(uid, date)) } }
+
+    /** All that a chip asked is answered; it can be had back as a whole. */
+    fun answerChip(c: Chip, fits: Boolean, free: Boolean, away: Boolean, chosen: List<Int>) = attempt {
+        chip = null
+        core.answerChip(c.uid, c.date, fits, free, away, chosen.map { it.toUInt() })
         load()
         daylet.remind()
-        notice = Notice("Übernommen.")
-    }
-
-    fun dismiss(s: Suggestion) = attempt {
-        core.dismissSuggestion(s.uid, s.date, true)
-        load()
-        notice = Notice("Vorschlag ausgeblendet") {
+        notice = Notice(Words.chipSaid(c, fits, free, away)) {
             attempt {
-                core.dismissSuggestion(s.uid, s.date, false)
+                core.undoChip()
                 load()
+                daylet.remind()
             }
         }
+    }
+
+    /** The page with the calendars that count and rest. */
+    fun showCalendars() {
+        editing = null
+        page = Page.Connections
+    }
+
+    /** *Frei* from a few days before [date] on: when to celebrate. */
+    fun findTimeAround(date: String) {
+        editing = null
+        freeFrom = maxOf(LocalDate.parse(date).minusDays(3), LocalDate.now())
+        page = Page.Free
     }
 
     fun learn(group: AheadGroup) = attempt {

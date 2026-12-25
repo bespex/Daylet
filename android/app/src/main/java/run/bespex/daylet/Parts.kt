@@ -434,62 +434,6 @@ fun SheetButton(text: String, modifier: Modifier = Modifier, filled: Boolean = f
     }
 }
 
-// ---- suggestion ---------------------------------------------------------------------------------
-
-/**
- * The one suggestion card (app-beschreibung.md §3): what and when, why, the type's preparations
- * to choose, *Übernehmen* or *Ignorieren*. Nothing happens without consent.
- */
-@Composable
-fun SuggestionCard(s: Suggestion, onAccept: (List<Int>) -> Unit, onDismiss: () -> Unit) {
-    val p = dl
-    val chosen = remember(s.uid, s.date) { mutableStateListOf<Int>().apply { addAll(s.preparations.indices) } }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(p.accentSoft)
-            .border(1.dp, p.accent.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
-            .padding(start = 14.dp, end = 10.dp, top = 12.dp, bottom = 8.dp),
-    ) {
-        Text("Vorschlag · ${s.typeName}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = p.accentInk)
-        Spacer(Modifier.height(2.dp))
-        // one text, so a long title wraps with its date behind it instead of squeezing the date
-        Text(
-            buildAnnotatedString {
-                withStyle(SpanStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = p.ink)) { append(s.title) }
-                withStyle(SpanStyle(fontSize = 14.sp, color = p.ink2)) {
-                    append("\u00A0(${Words.shortDate(s.date).replace(",", "").replace(" ", "\u00A0")})")
-                }
-            },
-        )
-        Text(Words.reason(s.reason), fontSize = 13.sp, color = p.ink2)
-        Spacer(Modifier.height(4.dp))
-        s.preparations.forEachIndexed { i, prep ->
-            val on = i in chosen
-            Row(
-                Modifier.fillMaxWidth().padding(start = 0.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.padding(start = 0.dp)) {
-                    Check(on, prep.title) { if (on) chosen.remove(i) else chosen.add(i) }
-                }
-                Text(prep.title, fontSize = 15.sp, color = p.ink, modifier = Modifier.weight(1f, fill = false))
-                Text("  ${Words.lead(prep.lead)}", fontSize = 12.sp, color = p.ink3)
-            }
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(top = 4.dp),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Quiet("Ignorieren", "Vorschlag ignorieren", onDismiss)
-            Spacer(Modifier.width(6.dp))
-            Fill("Übernehmen", { onAccept(chosen.sorted()) }, enabled = chosen.isNotEmpty())
-        }
-    }
-}
-
 // ---- free and away ------------------------------------------------------------------------------
 
 /** The two questions about an entry, independent of each other; none chosen beforehand. */
@@ -525,35 +469,6 @@ private fun AbsenceToggle(text: String, on: Boolean, icon: @Composable () -> Uni
     ) {
         icon()
         Text(text, fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = p.ink, maxLines = 1)
-    }
-}
-
-/**
- * Asks about one entry whether the user is free and whether they are away, also to change the answer
- * later (app-beschreibung.md §2, *Frei und weg*). Choosing nothing is an answer as well.
- */
-@Composable
-fun AbsenceCard(s: AbsenceSpan, today: String, onAnswer: (Boolean, Boolean) -> Unit) {
-    val p = dl
-    var free by remember(s) { mutableStateOf(s.free) }
-    var away by remember(s) { mutableStateOf(s.away) }
-    val shape = RoundedCornerShape(14.dp)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(lerp(p.bg, p.free, 0.07f))
-            .border(1.dp, p.free.copy(alpha = 0.45f), shape)
-            .padding(start = 14.dp, end = 10.dp, top = 12.dp, bottom = 8.dp),
-    ) {
-        if (!s.answered) Text("Kurz gefragt", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = p.free)
-        Text(s.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = p.ink)
-        Text(Words.spanDays(s, today), fontSize = 14.sp, color = p.ink2)
-        AbsenceToggles(free, away, Modifier.padding(top = 8.dp)) { f, a -> free = f; away = a }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            val done = if (free || away) "Fertig" else "Nichts davon"
-            Quiet(done, done, { onAnswer(free, away) }, color = p.accentInk)
-        }
     }
 }
 

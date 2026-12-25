@@ -20,14 +20,15 @@ und Griff, Wochenliste, Suche und Leiste bleiben, wie sie sind.
 |---|---|---|
 | **Antippen zeigt, es ändert nicht** | öffnet das Blatt der Vorbereitung | öffnet das Blatt des Termins |
 | **Wischen blättert um das, worauf der Finger liegt** | Liste: Tag · Sonnenband: Woche | Woche im Blatt: Woche · Monat: Monat |
+| **Ein Chip mit Pfeil bietet etwas an** | gestrichelt fragt er, gefüllt hilft er (app-beschreibung.md §3) | derselbe Chip im Blatt |
 | **Das Datum antippen wählt einen Tag** | oben im Kopf | in *Verschieben*, *Bearbeiten* und *Neuer Termin* |
 | **Wann etwas gilt** | Daylets eigene Daten sofort | Änderungen im Kalender erst mit *Sichern* |
-| **Rückgängig statt Nachfragen** | Entfernen, Ignorieren | Sichern, Anlegen, Löschen |
+| **Rückgängig statt Nachfragen** | Entfernen, Antwort am Chip | Sichern, Anlegen, Löschen |
 | **Knöpfe** | höchstens einer gefüllt | immer unten, *Sichern* immer rechts, auch über der Tastatur |
 | **Zurück** | eine Ebene zurück | ebenso; nach unten wischen schließt das Blatt |
 
-- **Wörter:** Termine werden *gelöscht*, Vorbereitungen *entfernt*. *Dazu* ergänzt eine Vorbereitung, *Übernehmen* einen
-  ganzen Vorschlag, *Sichern* schreibt in den Kalender.
+- **Wörter:** Termine werden *gelöscht*, Vorbereitungen *entfernt*. *Dazu* ergänzt eine Vorbereitung, *Stimmt so*
+  übernimmt, was am Chip steht, *Sichern* schreibt in den Kalender.
 - **Wohin ein Tipp führt:** Im *Tag* und in *Voraus* öffnet ein Termin sein Blatt. Wochenliste, Suche und
   Erinnerung führen wie bisher zum Tag.
 - **Daylet sagt nur, was zählt.** Fehlt etwas (Ort, Vorbereitungen, *Voraus*), fehlt auch die Zeile dazu.
@@ -71,7 +72,7 @@ Anlegen ist Verschieben mit einem Namen davor.
    Mit Titel und *Sichern* ist er fertig.
 3. **Zurechtrücken** wie beim Verschieben, dazu die Dauer: *30 Min*, *1 Std*, *2 Std*, *Ganztägig*.
 4. **Vorbereitung:** Passt der Titel zu einem Typ, steht darunter „Vorher: Versichertenkarte einstecken“ mit *Dazu*. Wer es
-   übergeht, bekommt später den üblichen Vorschlag.
+   übergeht, wird später am Chip des Termins gefragt.
 5. **Mehr angeben** öffnet dieselbe Seite wie *Bearbeiten*, zusätzlich mit Wiederholung und Kalender.
 
 - Solange die Tastatur offen ist, zeigt das Blatt nur Titel, Zeit und Knöpfe.

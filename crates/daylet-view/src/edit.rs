@@ -5,7 +5,7 @@
 use chrono::{Datelike, Days, NaiveDate, NaiveDateTime, NaiveTime};
 use daylet_core::types::preparation_id;
 use daylet_core::{
-    Change, Draft, Occurrence, OccurrenceKey, Repeat, Suggestion, accept, new_draft, recognise,
+    Change, Draft, EventType, Occurrence, OccurrenceKey, Repeat, accept, new_draft, recognise,
     room, sun_day,
 };
 use daylet_store::{Kind, Record, dismissed_id};
@@ -202,45 +202,33 @@ impl Data {
             .collect()
     }
 
-    fn type_for(&self, key: OccurrenceKey, title: &str) -> Option<Suggestion> {
-        let occ = Occurrence {
-            key,
-            title: title.into(),
-            when: daylet_core::When::AllDay,
-            origin: Default::default(),
-            ends: None,
-            absence: Default::default(),
-            paused: false,
-        };
+    fn type_for(&self, title: &str) -> Option<EventType> {
+        let occ = Occurrence::new(
+            OccurrenceKey::new("", NaiveDate::MIN),
+            title,
+            daylet_core::When::AllDay,
+            Default::default(),
+        );
         let st = self.state();
-        let (t, reason) = recognise(&occ, &st.types)?;
-        (!t.preparations.is_empty()).then(|| Suggestion {
-            occurrence: occ.key.clone(),
-            title: occ.title.clone(),
-            type_id: t.id.clone(),
-            type_name: t.name.clone(),
-            reason,
-            preparations: t.preparations.clone(),
-        })
+        let (t, _) = recognise(&occ, &st.types)?;
+        (!t.preparations.is_empty()).then(|| t.clone())
     }
 
     /// The preparations an event with this title usually needs.
     pub fn offer(&self, title: &str) -> Option<OfferDto> {
-        let s = self.type_for(OccurrenceKey::new("", NaiveDate::MIN), title)?;
+        let t = self.type_for(title)?;
         Some(OfferDto {
-            name: s.type_name,
-            preparations: s.preparations.iter().map(TypePrepDto::of).collect(),
+            name: t.name,
+            preparations: t.preparations.iter().map(TypePrepDto::of).collect(),
         })
     }
 
     /// Take the offer for a new event: its type's preparations with their leads.
     pub fn take_offer(&self, key: &OccurrenceKey, title: &str) -> Result<(), String> {
-        let s = self
-            .type_for(key.clone(), title)
-            .ok_or("no type fits this title")?;
-        let all: Vec<usize> = (0..s.preparations.len()).collect();
+        let t = self.type_for(title).ok_or("no type fits this title")?;
+        let all: Vec<usize> = (0..t.preparations.len()).collect();
         let mut st = self.state();
-        for p in accept(&s, &all) {
+        for p in accept(key, &t.preparations, &all) {
             if st.preparations.iter().all(|q| q.id != p.id) {
                 st.save(Record::Preparation(p.clone()))?;
                 st.preparations.push(p);
@@ -249,8 +237,8 @@ impl Data {
         Ok(())
     }
 
-    /// An occurrence was moved by Daylet: its preparations, an ignored suggestion and what was said
-    /// about it go along.
+    /// An occurrence was moved by Daylet: its preparations, what was said about it
+    /// (its type, free, away) go along.
     /// A resolution for a day (*↑*) stays; it never counts beyond the event.
     pub fn move_event(&self, from: &OccurrenceKey, to: &OccurrenceKey) -> Result<(), String> {
         if from == to {
@@ -280,11 +268,13 @@ impl Data {
                 *q = p;
             }
         }
-        if st.dismissed.contains(from) {
-            st.save(Record::Dismissed(to.clone()))?;
+        if let Some(fits) = st.fits.remove(from) {
+            st.save(Record::Dismissed {
+                occurrence: to.clone(),
+                fits,
+            })?;
             st.forget(Kind::Dismissed, &dismissed_id(from))?;
-            st.dismissed.remove(from);
-            st.dismissed.insert(to.clone());
+            st.fits.insert(to.clone(), fits);
         }
         if let Some(absence) = st.answers.remove(from) {
             st.forget(Kind::Absence, &dismissed_id(from))?;
@@ -376,8 +366,10 @@ mod tests {
             key("a", "2026-12-18").unwrap(),
             key("a", "2026-12-21").unwrap(),
         );
+        let no = crate::chip::ChipAnswer::default();
+        data.answer_chip(&old, &no, today.and_hms_opt(8, 0, 0).unwrap())
+            .unwrap();
         data.add_preparation(&old, "Karte einstecken").unwrap();
-        data.dismiss(old.clone(), true).unwrap();
         data.move_event(&old, &new).unwrap();
         phone("2026-12-21");
         let at = |d: &str| {
@@ -388,7 +380,7 @@ mod tests {
         let there = at("2026-12-21");
         assert_eq!(there.due[0].title, "Karte einstecken");
         assert_eq!(there.due[0].id, "a@2026-12-21#karte-einstecken");
-        assert!(there.suggestion.is_none());
+        assert!(there.agenda[0].chip.is_none());
         // and back (undo)
         data.move_event(&new, &old).unwrap();
         phone("2026-12-18");

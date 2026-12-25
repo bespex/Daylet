@@ -6,11 +6,7 @@ export type Slot = { start: string; end: string } | null;
 export type Lead = "sameDay" | "dayBefore" | "threeDays" | "oneWeek";
 
 export type Hint =
-  | { kind: "none" }
-  | { kind: "intended"; date: string }
-  | { kind: "dueOnDay" }
-  | { kind: "possible" }
-  | { kind: "lead"; lead: Lead };
+  { kind: "none" } | { kind: "intended"; date: string } | { kind: "possible" } | { kind: "lead"; lead: Lead };
 
 export type PartOfDay = "morning" | "afternoon" | "evening";
 
@@ -126,6 +122,7 @@ export interface Day {
     past: boolean;
     /** Where it stands in the zoomed-in day. */
     phase?: PartOfDay;
+    chip?: Chip | null;
   }[];
   /** Morning, afternoon and evening with their free stretches. */
   phases?: PhaseFree[];
@@ -146,6 +143,8 @@ export interface Day {
     learn: boolean;
     /** The user is away then. */
     away?: boolean;
+    /** A question also brings an event here that has no preparations. */
+    chip?: Chip | null;
     title: string;
     date: string;
     slot: Slot;
@@ -156,11 +155,6 @@ export interface Day {
   sun: Sun;
   /** Preparations whose event is no longer on its day; asked before all else. */
   lost?: Lost | null;
-  /** The entry to ask about; it comes before the suggestion. */
-  question?: AbsenceSpan | null;
-  /** The entries of this day that can be placed. */
-  spans?: AbsenceSpan[];
-  suggestion: Suggestion | null;
 }
 
 /** A day to choose in the month: how much of it is free. */
@@ -176,13 +170,34 @@ export interface TypePrep {
   lead: Lead;
 }
 
-export interface Suggestion {
+/** The chip on an event (daylet_view::chip::ChipDto): open it asks, settled it offers. */
+export interface Chip {
+  /** The event, enough to open its sheet. */
   uid: string;
   date: string;
   title: string;
-  typeName: string;
-  reason: Reason;
+  calendar: string | null;
+  slot: Slot;
+  open: boolean;
+  /** The type it was recognised as; null if only free and away are asked. */
+  typeName: string | null;
+  reason: Reason | null;
+  /** Free and away, if they belong to it. */
+  span: AbsenceSpan | null;
+  /** The type's preparations to choose from, while it asks. */
   preparations: TypePrep[];
+  actions: ("during" | "resting" | "route" | "celebrate")[];
+  /** What else is on in its time, for `during`. */
+  during: { uid: string; date: string; title: string; calendar: string | null; slot: Slot }[];
+  place: string;
+}
+
+/** The answer to an open chip, all at once; `chosen` are indices into its preparations. */
+export interface ChipAnswer {
+  fits: boolean;
+  free: boolean;
+  away: boolean;
+  chosen: number[];
 }
 
 export interface EventType {

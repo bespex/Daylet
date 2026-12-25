@@ -1,7 +1,7 @@
 //! One stored entry of Daylet's own data and its JSON (`umsetzung.md` §3.3).
 //!
 //! Every record is one entry on the device and later one `VTODO` on the server: a preparation, an
-//! own type, an ignored suggestion or the shared settings. The JSON is the content of the Daylet
+//! own type, what was said about an event or the shared settings. The JSON is the content of the Daylet
 //! block (`{"v":1,"kind":…}`); on the server the visible parts of a preparation (name, done, for
 //! today) also go into `SUMMARY`, `STATUS` and `DTSTART`.
 
@@ -71,8 +71,11 @@ pub struct Settings {
 pub enum Record {
     Preparation(Preparation),
     Type(EventType),
-    /// The suggestion for this occurrence was ignored.
-    Dismissed(OccurrenceKey),
+    /// The type Daylet recognised for this occurrence was settled: it fits, or it does not.
+    Dismissed {
+        occurrence: OccurrenceKey,
+        fits: bool,
+    },
     /// Whether the user is free or away during this occurrence; `until` is its last day.
     Absence {
         occurrence: OccurrenceKey,
@@ -87,7 +90,7 @@ impl Record {
         match self {
             Record::Preparation(_) => Kind::Preparation,
             Record::Type(_) => Kind::Type,
-            Record::Dismissed(_) => Kind::Dismissed,
+            Record::Dismissed { .. } => Kind::Dismissed,
             Record::Absence { .. } => Kind::Absence,
             Record::Settings(_) => Kind::Settings,
         }
@@ -98,8 +101,9 @@ impl Record {
         match self {
             Record::Preparation(p) => p.id.clone(),
             Record::Type(t) => t.id.clone(),
-            Record::Dismissed(k) => dismissed_id(k),
-            Record::Absence { occurrence, .. } => dismissed_id(occurrence),
+            Record::Dismissed { occurrence, .. } | Record::Absence { occurrence, .. } => {
+                dismissed_id(occurrence)
+            }
             Record::Settings(_) => SETTINGS_ID.into(),
         }
     }
@@ -109,7 +113,7 @@ impl Record {
     pub fn occurrence_day(&self) -> Option<NaiveDate> {
         match self {
             Record::Preparation(p) => Some(p.occurrence.day),
-            Record::Dismissed(k) => Some(k.day),
+            Record::Dismissed { occurrence, .. } => Some(occurrence.day),
             Record::Absence { until, .. } => Some(*until),
             Record::Type(_) | Record::Settings(_) => None,
         }
@@ -126,7 +130,7 @@ impl Record {
     }
 }
 
-/// The id of an ignored suggestion or of an absence: event UID and day.
+/// The id of a settled type or of an absence: event UID and day.
 pub fn dismissed_id(key: &OccurrenceKey) -> String {
     format!("{}@{}", key.uid, key.day)
 }
@@ -177,6 +181,9 @@ enum Body {
     Dismissed {
         event: String,
         occ: NaiveDate,
+        /// Missing in what an older Daylet wrote: there a suggestion could only be ignored.
+        #[serde(default)]
+        fits: bool,
     },
     Absence {
         event: String,
@@ -381,9 +388,10 @@ impl Wire {
                     })
                     .collect(),
             },
-            Record::Dismissed(k) => Body::Dismissed {
-                event: k.uid.clone(),
-                occ: k.day,
+            Record::Dismissed { occurrence, fits } => Body::Dismissed {
+                event: occurrence.uid.clone(),
+                occ: occurrence.day,
+                fits: *fits,
             },
             Record::Absence {
                 occurrence,
@@ -450,7 +458,10 @@ impl Wire {
                     .map(|p| TypePreparation::new(p.title, p.lead.into()))
                     .collect(),
             }),
-            Body::Dismissed { event, occ } => Record::Dismissed(OccurrenceKey::new(event, occ)),
+            Body::Dismissed { event, occ, fits } => Record::Dismissed {
+                occurrence: OccurrenceKey::new(event, occ),
+                fits,
+            },
             Body::Absence {
                 event,
                 occ,
@@ -511,7 +522,10 @@ mod tests {
         let records = [
             Record::Preparation(prep),
             Record::Type(ty),
-            Record::Dismissed(OccurrenceKey::new("lea", day(19))),
+            Record::Dismissed {
+                occurrence: OccurrenceKey::new("lea", day(19)),
+                fits: true,
+            },
             Record::Absence {
                 occurrence: OccurrenceKey::new("tirol", day(21)),
                 until: day(27),

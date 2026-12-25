@@ -1,11 +1,13 @@
 // The browser preview's answers: the click dummy's Wednesday, 16 December 2026, as the core
 // computes it (src-tauri/src/view.rs, Data::example). Only today is filled; other days show their
-// sun line and *Voraus*. Ticks, resolutions, suggestions and type edits change the snapshot until
+// sun line and *Voraus*. Ticks, resolutions, answers and type edits change the snapshot until
 // the page reloads.
 
 import type {
   PartOfDay,
   AbsenceSpan,
+  Chip,
+  ChipAnswer,
   Calendars,
   Connection,
   Provider,
@@ -102,8 +104,6 @@ function withHoliday(d: Day): Day {
         phrase: { kind: "mostlyFree" },
       };
   }
-  d.question = holiday.answered ? null : { ...holiday };
-  d.spans = inHoliday(d.date) ? [{ ...holiday }] : [];
   for (const g of d.ahead) g.away = holiday.away && holiday.date < g.date && inHoliday(g.date);
   if (inHoliday(d.date)) {
     const later = { date: holiday.until, time: "00:00" };
@@ -125,7 +125,104 @@ function withHoliday(d: Day): Day {
     }
     d.sun = structuredClone(d.week.find((w) => w.date === d.date)?.sun ?? d.sun);
   }
+  if (!holiday.answered && d.date >= TODAY && d.date < holiday.date)
+    d.ahead.push(asked(holiday.uid, holiday.title, holiday.date, null));
+  if (lea.fits === null && d.date >= TODAY && d.date < lea.date)
+    d.ahead.push(asked("lea", "Leas Geburtstag", lea.date, lea.slot));
+  d.ahead.sort((a, b) => a.date.localeCompare(b.date));
+  for (const e of [...d.agenda, ...d.ahead]) e.chip = chip(e.uid ?? "");
   return d;
+}
+
+/** An event under *Voraus* only because Daylet has a question about it. */
+function asked(uid: string, title: string, date: string, slot: Chip["slot"]): Day["ahead"][number] {
+  return { uid, calendar: "home", learn: false, title, date, slot, open: 0, preparations: [] };
+}
+
+/** Lea's birthday: whether the type fits, once it was said. */
+const lea = {
+  date: "2026-12-19",
+  slot: { start: "18:00", end: "22:00" },
+  fits: null as boolean | null,
+  preparations: [
+    { title: "Geschenk besorgen", lead: "oneWeek" },
+    { title: "Glückwunsch vorbereiten", lead: "sameDay" },
+  ] as Chip["preparations"],
+};
+
+/** The chips of the example, as `daylet_core::chip` gives them. */
+export function chip(uid: string): Chip | null {
+  const none = { open: false, reason: null, span: null, preparations: [], actions: [], during: [], place: "" };
+  if (uid === holiday.uid) {
+    if (holiday.answered && !holiday.free && !holiday.away) return null;
+    const { date, title } = holiday;
+    return {
+      ...none,
+      ...{ uid, date, title, calendar: "home", slot: null, open: !holiday.answered, typeName: null },
+      span: { ...holiday },
+      actions: holiday.free ? ["during", "resting"] : ["during"],
+      during: [
+        { uid: "jour", date, title: "Jour fixe", calendar: "work", slot: { start: "09:00", end: "10:00" } },
+        {
+          uid: "dinner",
+          date,
+          title: "Jahresabschluss-Essen",
+          calendar: "home",
+          slot: { start: "19:00", end: "22:00" },
+        },
+      ],
+    };
+  }
+  if (uid === "lea" && lea.fits !== false)
+    return {
+      ...none,
+      ...{ uid, date: lea.date, title: "Leas Geburtstag", calendar: null, slot: lea.slot },
+      ...{ open: lea.fits === null, typeName: "Geburtstag", reason: { kind: "contacts" } },
+      preparations: lea.fits === null ? lea.preparations : [],
+      actions: ["celebrate"],
+    };
+  if (uid === "dentist" && dentistFits)
+    return {
+      ...none,
+      ...{ uid, date: TODAY, title: "Zahnarzt", calendar: "home", slot: { start: "14:30", end: "15:30" } },
+      ...{ typeName: "Arzttermin", reason: { kind: "keyword", word: "Arzt" } },
+      actions: ["route"],
+      place: "Praxis Dr. Berg, Marktplatz 1",
+    };
+  return null;
+}
+
+let dentistFits = true;
+let backToBefore: (() => void) | null = null;
+
+export function answerChip(uid: string, a: ChipAnswer): void {
+  const before = [structuredClone(holiday), lea.fits, dentistFits, structuredClone(snapshot.ahead)] as const;
+  backToBefore = () => {
+    Object.assign(holiday, before[0]);
+    [, lea.fits, dentistFits, snapshot.ahead] = before;
+    recount();
+  };
+  if (uid === holiday.uid) answerAbsence(uid, a);
+  if (uid === "dentist") dentistFits = a.fits;
+  if (uid !== "lea") return;
+  lea.fits = a.fits;
+  if (!a.fits || !a.chosen.length) return;
+  const hints = { oneWeek: "possible", sameDay: "none" } as const;
+  snapshot.ahead.push({
+    ...asked("lea", "Leas Geburtstag", lea.date, lea.slot),
+    preparations: a.chosen.map((i) => ({
+      id: `lea-${i}`,
+      title: lea.preparations[i].title,
+      done: false,
+      hint: { kind: hints[lea.preparations[i].lead as keyof typeof hints] },
+    })),
+  });
+  recount();
+}
+
+export function undoChip(): void {
+  backToBefore?.();
+  backToBefore = null;
 }
 
 const snapshot: Day = {
@@ -265,16 +362,6 @@ const snapshot: Day = {
   ],
   ahead: [
     {
-      uid: "trash",
-      calendar: "home",
-      learn: false,
-      title: "Müllabfuhr (Restmüll)",
-      date: "2026-12-17",
-      slot: null,
-      open: 1,
-      preparations: [{ id: "p2", title: "Tonne an die Straße stellen", done: false, hint: { kind: "dueOnDay" } }],
-    },
-    {
       uid: "trip",
       calendar: "home",
       learn: false,
@@ -282,10 +369,7 @@ const snapshot: Day = {
       date: "2026-12-18",
       slot: { start: "08:30", end: "18:30" },
       open: 2,
-      preparations: [
-        { id: "p3", title: "Bahnticket herunterladen", done: false, hint: { kind: "intended", date: TODAY } },
-        { id: "p4", title: "Koffer packen", done: false, hint: { kind: "lead", lead: "dayBefore" } },
-      ],
+      preparations: [{ id: "p4", title: "Koffer packen", done: false, hint: { kind: "lead", lead: "dayBefore" } }],
     },
     {
       uid: "dinner",
@@ -318,17 +402,6 @@ const snapshot: Day = {
   lost: location.search.includes("lost")
     ? { uid: "yoga", date: "2026-12-16", title: "Yoga", preparations: ["Matte einpacken"], to: "2026-12-17" }
     : null,
-  suggestion: {
-    uid: "lea",
-    date: "2026-12-19",
-    title: "Leas Geburtstag",
-    typeName: "Geburtstag",
-    reason: { kind: "contacts" },
-    preparations: [
-      { title: "Geschenk besorgen", lead: "oneWeek" },
-      { title: "Glückwunsch vorbereiten", lead: "sameDay" },
-    ],
-  },
   sun: {
     frameStart: 420,
     frameEnd: 1320,
@@ -611,43 +684,7 @@ const types_: Types = {
   ],
 };
 
-let hiddenSuggestion: Day["suggestion"] = null;
 let nextId = 100;
-
-export function accept(uid: string, chosen: number[]): void {
-  const s = snapshot.suggestion;
-  if (!s || s.uid !== uid || chosen.length === 0) return;
-  const hints = { oneWeek: "possible", sameDay: "none" } as const;
-  snapshot.ahead.push({
-    uid: s.uid,
-    learn: false,
-    title: s.title,
-    date: s.date,
-    slot: { start: "18:00", end: "22:00" },
-    open: 0,
-    preparations: chosen.map((i) => ({
-      id: `${uid}-${i}`,
-      title: s.preparations[i].title,
-      done: false,
-      hint: {
-        kind: hints[s.preparations[i].lead as keyof typeof hints] ?? "none",
-      } as Day["ahead"][0]["preparations"][0]["hint"],
-    })),
-  });
-  snapshot.ahead.sort((a, b) => a.date.localeCompare(b.date));
-  snapshot.suggestion = null;
-  recount();
-}
-
-export function dismiss(dismissed: boolean): void {
-  if (dismissed) {
-    hiddenSuggestion = snapshot.suggestion;
-    snapshot.suggestion = null;
-  } else {
-    snapshot.suggestion = hiddenSuggestion;
-    hiddenSuggestion = null;
-  }
-}
 
 /** The leads chosen here; the example's own are not told apart. */
 const leads: Record<string, Lead> = {};

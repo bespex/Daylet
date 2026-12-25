@@ -140,7 +140,7 @@ private val TITLES = mapOf(
 
 /**
  * The one column of app-beschreibung.md §7 (Android): head, sun band with the week strip, then
- * suggestion, *Heute* and *Voraus*. The week grows out of the strip (tap the handle or "KW",
+ * *Heute* and *Voraus*. The week grows out of the strip (tap the handle or "KW",
  * pull it down, or pinch); a sideways swipe changes the day, on the band and in the week the week. The [BottomBar] has the day, the free times,
  * the plus, the types and the settings.
  */
@@ -209,6 +209,7 @@ fun App(model: DayletModel = viewModel()) {
         Frame(model)
         model.editing?.let { EventSheet(model, it) }
         model.prep?.let { PrepSheet(model, it) }
+        model.chip?.let { ChipSheet(model, it) }
         if (model.choosingDay) DaySheet(model)
         model.invite?.takeIf { it.onSheet }?.let { InviteSheet(model, it) }
         model.rounds.find { it.id == model.viewing }?.let { RoundSheet(model, it) }
@@ -339,7 +340,7 @@ private fun NoticeSpot(model: DayletModel, modifier: Modifier) {
 
 private fun minutesNow(): Int = LocalTime.now().let { it.hour * 60 + it.minute }
 
-/** Logo with magnifier (or the way back) and on the right the date/period or the page's title. */
+/** Logo with magnifier (or the way back) and on the right the chosen day or the page's title. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Head(model: DayletModel) {
@@ -350,7 +351,6 @@ private fun Head(model: DayletModel) {
     val nightChrome = !sub && model.zoom == Zoom.Day && model.phase == DayPhase.Evening
     val phaseNight = p.phaseColors(DayPhase.Evening)
     val inkColor by animateColorAsState(if (nightChrome) phaseNight.ink else p.ink, tween(350), label = "headInk")
-    val subColor by animateColorAsState(if (nightChrome) phaseNight.ink3 else p.ink3, tween(350), label = "headSub")
     val dotAccent by animateColorAsState(if (nightChrome) phaseNight.accent else p.accent, tween(350), label = "headDot")
 
     Row(
@@ -372,28 +372,14 @@ private fun Head(model: DayletModel) {
         val variants = when {
             title != null -> listOf(title, title.substringBefore(" & ")).map { AnnotatedString(it) }
             day == null -> emptyList()
-            else -> when (model.zoom) {
-                Zoom.Month -> {
-                    val mFirst = model.shownMonth
-                    val year = Dates.parse(mFirst).year.toString()
-                    listOf(headLine(Words.monthLong(mFirst), year))
-                }
-                Zoom.Week -> Words.weekRange(day.week.first().date, day.week.last().date).let {
-                    listOf(headLine("KW ${day.weekNumber}", it), AnnotatedString(it))
-                }
-                Zoom.Day -> listOf(Words.weekdayLong(day.date), Words.weekday(day.date)).map {
-                    headLine(it, Words.headDate(day.date, day.today))
-                }
+            // always the chosen day, written out; what is shown around it stands in the band below
+            else -> listOf(Words.weekdayLong(day.date), Words.weekday(day.date)).map {
+                headLine(it, Words.headDate(day.date, day.today))
             }
         }
-        val subHint = if (sub || day == null) null else when (model.zoom) {
-            Zoom.Day -> (if (day.date == day.today) "Heute · " else "") + "Doppeltipp für Woche"
-            Zoom.Week -> "Doppeltipp für Monat"
-            Zoom.Month -> "Monatsansicht"
-        }
-        Box(Modifier.weight(1f), contentAlignment = if (wide) Alignment.CenterStart else Alignment.CenterEnd) {
+        Box(Modifier.weight(1f).alignByBaseline(), contentAlignment = if (wide) Alignment.CenterStart else Alignment.CenterEnd) {
             val choose = !sub && day != null
-            Column(
+            Row(
                 Modifier
                     .clip(RoundedCornerShape(8.dp))
                     .combinedClickable(
@@ -403,23 +389,12 @@ private fun Head(model: DayletModel) {
                         onClick = { model.choosingDay = true },
                         onDoubleClick = { model.zoomOut() },
                     )
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                horizontalAlignment = if (wide) Alignment.Start else Alignment.End,
+                    .heightIn(min = 40.dp)
+                    .padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    HeadTitle(variants, inkColor, Modifier.weight(1f, fill = false))
-                    if (choose) Arrow(Modifier.padding(start = 6.dp))
-                }
-                if (subHint != null) {
-                    Row(
-                        Modifier.padding(top = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Text(subHint, fontSize = 11.sp, color = subColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        ZoomDots(model.zoom, activeColor = dotAccent, mutedColor = subColor)
-                    }
-                }
+                HeadTitle(variants, inkColor, Modifier.weight(1f, fill = false))
+                if (choose) Arrow(Modifier.padding(start = 6.dp))
             }
         }
     }
@@ -530,7 +505,7 @@ private fun DayPage(model: DayletModel, day: Day, nowMinutes: Int) {
 }
 
 /**
- * The standard week sun band (constant height [ZOOM_BAND_HEIGHT]): header with KW and T|W|M pills,
+ * The standard week sun band (constant height [ZOOM_BAND_HEIGHT]): the week number and T|W|M pills,
  * 7-day week strip (double-tap zooms into day phases), sun bar with subtle hour ticks, and summary line.
  */
 @Composable
@@ -547,7 +522,6 @@ private fun SunBand(model: DayletModel, day: Day, nowMinutes: Int) {
         BandNavRow(
             label = buildAnnotatedString {
                 withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = p.accentInk)) { append("KW ${day.weekNumber}") }
-                append(" · ${Words.weekRange(day.week.first().date, day.week.last().date)}")
             },
             prevLabel = "Vorige Woche",
             nextLabel = "Nächste Woche",
@@ -619,47 +593,6 @@ private fun SunBand(model: DayletModel, day: Day, nowMinutes: Int) {
                 }
             }
             HorizontalDivider(color = p.line)
-        }
-    }
-}
-
-/**
- * What was said about the entries of the day, or that nothing was said yet (unless the card in the
- * list asks just that). A tap opens the cards to change it.
- */
-@Composable
-private fun AbsenceMark(model: DayletModel, day: Day) {
-    val p = dl
-    val away = day.spans.any { it.away }
-    val free = day.spans.any { it.free }
-    val open = day.spans.any { !it.answered && !(it.uid == day.question?.uid && it.date == day.question.date) }
-    if (!away && !free && !open) return
-    var placing by remember(day.date) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            Modifier
-                .heightIn(min = 32.dp)
-                .clip(CircleShape)
-                .background(p.bg)
-                .border(1.dp, if (away || free) p.free else p.lineStrong, CircleShape)
-                .clickable(role = Role.Button, onClickLabel = "Frei oder weg ändern") { placing = !placing }
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            if (away) {
-                LineIcon(Icons.Train, size = 15.dp, color = p.ink)
-                Text("Verreist", fontSize = 13.sp, color = p.ink)
-            }
-            if (away && free) Text("·", fontSize = 13.sp, color = p.ink)
-            if (free) Text("$SUN Frei", fontSize = 13.sp, color = p.ink)
-            if (!away && !free) Text("Einordnen", fontSize = 13.sp, color = p.ink2)
-        }
-        if (placing) {
-            for (s in day.spans) AbsenceCard(s, day.today) { f, a ->
-                placing = false
-                model.answer(s, f, a)
-            }
         }
     }
 }
@@ -892,7 +825,7 @@ private fun NowLine(time: String) {
     }
 }
 
-/** Suggestion, *Heute* and *Voraus*; swiping sideways changes the day. */
+/** *Heute* and *Voraus*; swiping sideways changes the day. */
 @Composable
 private fun DayList(model: DayletModel, day: Day) {
     val p = dl
@@ -906,8 +839,8 @@ private fun DayList(model: DayletModel, day: Day) {
     val others = day.due - own.toSet()
     LaunchedEffect(model.focus, day.date, focused >= 0) {
         if (focused < 0) return@LaunchedEffect
-        // before it: the cards, if any
-        val row = listOf(noAccess, day.lost != null || day.question != null || day.suggestion != null).count { it } + focused
+        // before it: the top and the cards, if any
+        val row = 1 + listOf(noAccess, day.lost != null).count { it } + focused
         val seen = list.layoutInfo.let { l -> l.visibleItemsInfo.any { it.index == row && it.offset + it.size <= l.viewportEndOffset } }
         if (!seen) list.animateScrollToItem(row)
         delay(4_000)
@@ -923,33 +856,17 @@ private fun DayList(model: DayletModel, day: Day) {
         state = list,
         contentPadding = PaddingValues(start = 20.dp, end = 10.dp, top = 12.dp, bottom = 24.dp),
     ) {
+        // holds the list at its top while the events are still being read
+        item(key = "top") {}
         if (noAccess) {
             item(key = "access") {
                 Box(Modifier.padding(end = 10.dp, bottom = 12.dp)) { AccessCard() }
             }
         }
-        item(key = "absence-mark") {
-            AbsenceMark(model, day)
-        }
         val lost = day.lost
         if (lost != null) {
             item(key = "lost") {
                 Box(Modifier.padding(end = 10.dp, bottom = 8.dp)) { LostCard(lost, day.today) { model.settle(lost, it) } }
-            }
-        }
-        val question = day.question.takeIf { lost == null }
-        if (question != null) {
-            item(key = "question") {
-                Box(Modifier.padding(end = 10.dp, bottom = 8.dp)) {
-                    AbsenceCard(question, day.today) { free, away -> model.answer(question, free, away) }
-                }
-            }
-        }
-        day.suggestion?.takeIf { question == null && lost == null }?.let { s ->
-            item(key = "suggestion") {
-                Box(Modifier.padding(end = 10.dp, bottom = 8.dp)) {
-                    SuggestionCard(s, onAccept = { model.accept(s, it) }, onDismiss = { model.dismiss(s) })
-                }
             }
         }
         items(day.agenda.size, key = { "a$it" }) { i ->
@@ -1006,7 +923,7 @@ private fun DayList(model: DayletModel, day: Day) {
  */
 internal val TIME: Dp @Composable get() = with(LocalDensity.current) { 16.sp.toDp() * 3.9f }
 
-/** One appointment: when it starts, what it is, below it until when and where. A tap shows it. */
+/** One appointment: when it starts, what it is, below it until when and where, its chip. A tap shows it. */
 @Composable
 internal fun AgendaRow(
     model: DayletModel,
@@ -1042,13 +959,14 @@ internal fun AgendaRow(
             if (below.isNotEmpty()) Text(below, fontSize = 13.sp, lineHeight = 18.sp, color = ink3, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
+    a.chip?.let { EventChip(model, it, Modifier.padding(start = TIME, bottom = 4.dp), ink, ink3) }
 }
 
 /** One event under *Voraus*: its day, its title, its preparations and the offer to learn the type. */
 @Composable
 private fun AheadCard(model: DayletModel, day: Day, g: AheadGroup, viewedName: String) {
     val p = dl
-    Column(Modifier.fillMaxWidth().padding(vertical = 2.dp).alpha(if (g.open == 0) 0.6f else 1f)) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 2.dp).alpha(if (g.open == 0 && g.preparations.isNotEmpty()) 0.6f else 1f)) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -1067,15 +985,15 @@ private fun AheadCard(model: DayletModel, day: Day, g: AheadGroup, viewedName: S
                 if (g.away) Text("während du weg bist", fontSize = 13.sp, color = p.ink3)
             }
         }
+        g.chip?.let { EventChip(model, it, Modifier.padding(start = TIME)) }
         Column(Modifier.padding(start = TIME)) {
             for (prep in g.preparations) {
-                val dueThere = prep.hint is Hint.DueOnDay || (prep.hint is Hint.Intended && prep.hint.date == day.date)
                 PrepRow(
                     title = prep.title,
                     done = prep.done,
-                    note = Words.hint(prep.hint, day.date, day.today),
-                    noteAccent = prep.hint is Hint.DueOnDay || prep.hint is Hint.Possible,
-                    up = if (dueThere) "" else viewedName,
+                    note = Words.hint(prep.hint, day.today),
+                    noteAccent = prep.hint is Hint.Possible,
+                    up = viewedName,
                     box = 32.dp,
                     onToggle = { model.toggle(prep.id) },
                     onOpen = { model.openPrep(prep.id) },

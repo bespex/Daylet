@@ -472,7 +472,8 @@ internal object DayletWidget {
 
     private fun futureGroups(day: Day): List<WidgetFuture> {
         val groups = linkedMapOf<Pair<String, String>, WidgetFuture>()
-        for (ahead in day.ahead) {
+        // what is there only because Daylet asks about it waits for the app
+        for (ahead in day.ahead.filter { it.preparations.isNotEmpty() }) {
             groups[ahead.uid to ahead.date] = WidgetFuture(
                 ahead.uid,
                 ahead.date,
