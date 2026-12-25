@@ -141,3 +141,30 @@ fn unreadable_rows_are_counted_and_kept() {
     assert_eq!((snap.records.len(), snap.unreadable), (0, 1));
     assert!(!store.is_empty().unwrap());
 }
+
+#[test]
+fn open_in_sets_busy_timeout_and_user_only_permissions() {
+    let dir = std::env::temp_dir().join(format!("daylet-store-perms-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let store = Store::open_in(&dir).unwrap();
+    let timeout: i64 = store
+        .db
+        .query_row("PRAGMA busy_timeout", [], |r| r.get(0))
+        .unwrap();
+    assert!(
+        timeout >= 5000,
+        "expected busy_timeout >= 5000, got {timeout}"
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(dir.join(FILE_NAME))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+    drop(store);
+    let _ = std::fs::remove_dir_all(&dir);
+}

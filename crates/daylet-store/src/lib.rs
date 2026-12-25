@@ -80,7 +80,11 @@ impl Store {
     /// Open or create the database in `dir`.
     pub fn open_in(dir: &Path) -> Result<Self> {
         std::fs::create_dir_all(dir).map_err(|e| Error(format!("{}: {e}", dir.display())))?;
-        Self::init(Connection::open(dir.join(FILE_NAME))?)
+        let path = dir.join(FILE_NAME);
+        let store = Self::init(Connection::open(&path)?)?;
+        #[cfg(unix)]
+        restrict_permissions(&path);
+        Ok(store)
     }
 
     /// A database in memory only (tests, the browser preview).
@@ -89,6 +93,7 @@ impl Store {
     }
 
     fn init(db: Connection) -> Result<Self> {
+        db.busy_timeout(std::time::Duration::from_secs(5))?;
         let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
         if version > SCHEMA {
             return Err(Error(format!(
@@ -316,6 +321,19 @@ fn enqueue(tx: &Connection, kind: &str, id: &str) -> Result<()> {
         params![kind, id, seq],
     )?;
     Ok(())
+}
+
+/// Restricts the database and its WAL/SHM sidecar files to the current user (`0600`).
+#[cfg(unix)]
+fn restrict_permissions(db: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = std::fs::Permissions::from_mode(0o600);
+    let _ = std::fs::set_permissions(db, mode.clone());
+    for suffix in ["-wal", "-shm"] {
+        let mut sidecar = db.as_os_str().to_os_string();
+        sidecar.push(suffix);
+        let _ = std::fs::set_permissions(Path::new(&sidecar), mode.clone());
+    }
 }
 
 #[cfg(test)]

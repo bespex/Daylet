@@ -149,13 +149,21 @@ export class Desk {
   }
 
   toggle = async (id: string): Promise<void> => {
-    await togglePreparation(id);
-    await this.#load();
+    try {
+      await togglePreparation(id);
+      await this.#load();
+    } catch (e) {
+      this.show(String(e));
+    }
   };
 
   intend = async (id: string, date: string | null): Promise<void> => {
-    await intendPreparation(id, date);
-    await this.#load();
+    try {
+      await intendPreparation(id, date);
+      await this.#load();
+    } catch (e) {
+      this.show(String(e));
+    }
   };
 
   /** All that a chip asked is answered; it can be had back as a whole. */
@@ -168,31 +176,51 @@ export class Desk {
     }
     await this.#reload();
     this.show(chipSaid(c, a), async () => {
-      await undoChip();
       this.toast = null;
-      await this.#reload();
+      try {
+        await undoChip();
+        await this.#reload();
+      } catch (e) {
+        this.show(String(e));
+      }
     });
   };
 
   /** Free, away? Kept for this one entry; the answer before can be had back. */
   answer = async (s: AbsenceSpan, free: boolean, away: boolean): Promise<void> => {
-    await answerAbsence(s.uid, s.date, { free, away });
-    await this.#reload();
-    this.show(`${s.title}: ${absenceWords(free, away)}.`, async () => {
-      await answerAbsence(s.uid, s.date, s.answered ? { free: s.free, away: s.away } : null);
-      this.toast = null;
+    try {
+      await answerAbsence(s.uid, s.date, { free, away });
       await this.#reload();
-    });
+      this.show(`${s.title}: ${absenceWords(free, away)}.`, async () => {
+        this.toast = null;
+        try {
+          await answerAbsence(s.uid, s.date, s.answered ? { free: s.free, away: s.away } : null);
+          await this.#reload();
+        } catch (e) {
+          this.show(String(e));
+        }
+      });
+    } catch (e) {
+      this.show(String(e));
+    }
   };
 
   add = async (uid: string, date: string, title: string, lead: Lead): Promise<void> => {
-    await addPreparation(uid, date, title, lead);
-    await this.#load();
+    try {
+      await addPreparation(uid, date, title, lead);
+      await this.#load();
+    } catch (e) {
+      this.show(String(e));
+    }
   };
 
   openPrep = async (id: string): Promise<void> => {
     this.toast = null;
-    this.prep = await getPreparation(id);
+    try {
+      this.prep = await getPreparation(id);
+    } catch (e) {
+      this.show(String(e));
+    }
   };
 
   /** Something on the sheet of the preparation: it counts at once, the sheet stays. */
@@ -205,7 +233,13 @@ export class Desk {
       this.show(String(e));
     }
     // closed meanwhile (a name is kept on the way out)
-    if (this.prep?.id === id) this.prep = await getPreparation(id);
+    if (this.prep?.id === id) {
+      try {
+        this.prep = await getPreparation(id);
+      } catch (e) {
+        this.show(String(e));
+      }
+    }
     this.changes++;
     await this.#load();
   };
@@ -217,32 +251,48 @@ export class Desk {
     const p = this.prep;
     if (!p) return;
     this.prep = null;
-    await removePreparation(p.id);
-    this.changes++;
-    await this.#load();
-    this.#removed(`„${p.title}“ entfernt.`);
+    try {
+      await removePreparation(p.id);
+      this.changes++;
+      await this.#load();
+      this.#removed(`„${p.title}“ entfernt.`);
+    } catch (e) {
+      this.show(String(e));
+    }
   };
 
   #removed(text: string): void {
     this.show(text, async () => {
       this.toast = null;
-      await restorePreparations();
-      this.changes++;
-      await this.#load();
+      try {
+        await restorePreparations();
+        this.changes++;
+        await this.#load();
+      } catch (e) {
+        this.show(String(e));
+      }
     });
   }
 
   /** Preparations whose event left its day. */
   settle = async (l: Lost, to: string | null): Promise<void> => {
-    await settleLost(l.uid, l.date, to);
-    await this.#load();
-    if (to) this.show(`Mitgenommen zu ${dayAndMonth(to, this.#day()?.today ?? to)}.`);
-    else this.#removed("Vorbereitungen entfernt.");
+    try {
+      await settleLost(l.uid, l.date, to);
+      await this.#load();
+      if (to) this.show(`Mitgenommen zu ${dayAndMonth(to, this.#day()?.today ?? to)}.`);
+      else this.#removed("Vorbereitungen entfernt.");
+    } catch (e) {
+      this.show(String(e));
+    }
   };
 
   learn = async (uid: string, date: string, title: string): Promise<void> => {
-    await learnType(uid, date);
-    await this.#load();
-    this.show(`Als Typ „${title}“ gemerkt.`);
+    try {
+      await learnType(uid, date);
+      await this.#load();
+      this.show(`Als Typ „${title}“ gemerkt.`);
+    } catch (e) {
+      this.show(String(e));
+    }
   };
 }

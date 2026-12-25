@@ -52,7 +52,7 @@ fn dto(p: &Provider, typed: Option<&str>) -> ProviderDto {
     ProviderDto {
         id: p.id.clone(),
         name: p.name.clone(),
-        domain: p.domains[0].clone(),
+        domain: p.domains.first().cloned().unwrap_or_default(),
         app_password: p.wants_app_password(),
         note: p.note.as_ref().map(|n| n.de.clone()),
         app_password_link: p.links.app_password.clone(),

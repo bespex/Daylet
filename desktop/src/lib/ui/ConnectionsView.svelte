@@ -123,17 +123,31 @@
       choice = "Ein Kalender muss zählen.";
       return;
     }
-    await chooseCalendar(address, chosen);
+    try {
+      await chooseCalendar(address, chosen);
+    } catch (e) {
+      choice = String(e);
+    }
     await load();
   }
 
   async function pause(address: string, paused: boolean): Promise<void> {
-    await pauseCalendar(address, paused);
+    choice = "";
+    try {
+      await pauseCalendar(address, paused);
+    } catch (e) {
+      choice = String(e);
+    }
     await load();
   }
 
   async function birthdays(shown: boolean): Promise<void> {
-    await chooseBirthdays(shown);
+    choice = "";
+    try {
+      await chooseBirthdays(shown);
+    } catch (e) {
+      choice = String(e);
+    }
     await load();
   }
 

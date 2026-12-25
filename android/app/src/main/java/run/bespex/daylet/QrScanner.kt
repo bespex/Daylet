@@ -58,6 +58,7 @@ fun QrScanner(modifier: Modifier, onText: (String) -> Unit) {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
     var refused by remember { mutableStateOf(false) }
+    var cameraFailed by remember { mutableStateOf(false) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         allowed = it
         refused = !it
@@ -69,15 +70,18 @@ fun QrScanner(modifier: Modifier, onText: (String) -> Unit) {
             .border(1.dp, dl.line, shape),
         contentAlignment = Alignment.Center,
     ) {
-        if (allowed) {
-            Camera(onText)
+        if (allowed && !cameraFailed) {
+            Camera(onText, onError = { cameraFailed = true })
             // A frame to aim with.
             Box(Modifier.fillMaxSize().padding(48.dp).border(2.dp, Color.White.copy(alpha = 0.7f), RoundedCornerShape(20.dp)))
         } else {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
                 Text(
-                    if (refused) "Ohne Kamera geht es nicht mit dem Code. Erlaube sie in den App-Einstellungen oder tippe den Zugang ein."
-                    else "Für den Code braucht Daylet die Kamera.",
+                    when {
+                        cameraFailed -> "Die Kamera lässt sich hier nicht öffnen. Tippe den Zugang stattdessen ein."
+                        refused -> "Ohne Kamera geht es nicht mit dem Code. Erlaube sie in den App-Einstellungen oder tippe den Zugang ein."
+                        else -> "Für den Code braucht Daylet die Kamera."
+                    },
                     color = Color.White, fontSize = 16.sp, textAlign = TextAlign.Center,
                 )
             }
@@ -86,10 +90,11 @@ fun QrScanner(modifier: Modifier, onText: (String) -> Unit) {
 }
 
 @Composable
-private fun Camera(onText: (String) -> Unit) {
+private fun Camera(onText: (String) -> Unit, onError: () -> Unit) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val latest by rememberUpdatedState(onText)
+    val latestError by rememberUpdatedState(onError)
     val view = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
     DisposableEffect(owner) {
         val worker = Executors.newSingleThreadExecutor()
@@ -99,33 +104,49 @@ private fun Camera(onText: (String) -> Unit) {
         }
         var last: String? = null
         future.addListener({
-            val provider = future.get()
-            val preview = Preview.Builder().build().also { it.surfaceProvider = view.surfaceProvider }
-            val analysis = ImageAnalysis.Builder()
-                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                .build()
-            analysis.setAnalyzer(worker) { image ->
-                try {
-                    // The luminance plane is all a QR code needs.
-                    val plane = image.planes[0]
-                    val bytes = ByteArray(plane.buffer.remaining()).also { plane.buffer.get(it) }
-                    val source = PlanarYUVLuminanceSource(
-                        bytes, plane.rowStride, image.height, 0, 0, image.width, image.height, false,
-                    )
-                    val text = reader.decodeWithState(BinaryBitmap(HybridBinarizer(source))).text
-                    if (text != last) {
-                        last = text
-                        ContextCompat.getMainExecutor(context).execute { latest(text) }
+            try {
+                val provider = future.get()
+                val selector = when {
+                    provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) -> CameraSelector.DEFAULT_BACK_CAMERA
+                    provider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA) -> CameraSelector.DEFAULT_FRONT_CAMERA
+                    else -> {
+                        latestError()
+                        return@addListener
                     }
-                } catch (_: NotFoundException) {
-                } catch (_: Exception) {
-                } finally {
-                    reader.reset()
-                    image.close()
                 }
+                val preview = Preview.Builder().build().also { it.surfaceProvider = view.surfaceProvider }
+                val analysis = ImageAnalysis.Builder()
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .build()
+                analysis.setAnalyzer(worker) { image ->
+                    try {
+                        // The luminance plane is all a QR code needs. Some devices omit trailing
+                        // stride padding on the last row, so size the buffer for rowStride * height.
+                        val plane = image.planes[0]
+                        val remaining = plane.buffer.remaining()
+                        val needed = plane.rowStride * image.height
+                        val bytes = ByteArray(maxOf(remaining, needed))
+                        plane.buffer.get(bytes, 0, remaining)
+                        val source = PlanarYUVLuminanceSource(
+                            bytes, plane.rowStride, image.height, 0, 0, image.width, image.height, false,
+                        )
+                        val text = reader.decodeWithState(BinaryBitmap(HybridBinarizer(source))).text
+                        if (text != last) {
+                            last = text
+                            ContextCompat.getMainExecutor(context).execute { latest(text) }
+                        }
+                    } catch (_: NotFoundException) {
+                    } catch (_: Exception) {
+                    } finally {
+                        reader.reset()
+                        image.close()
+                    }
+                }
+                provider.unbindAll()
+                provider.bindToLifecycle(owner, selector, preview, analysis)
+            } catch (_: Exception) {
+                latestError()
             }
-            provider.unbindAll()
-            provider.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
         }, ContextCompat.getMainExecutor(context))
         onDispose {
             runCatching { future.get().unbindAll() }

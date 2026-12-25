@@ -1,7 +1,7 @@
-# UniFFI + JNA native bridge
+# UniFFI + JNA native bridge (package_name in ffi/uniffi.toml)
 -keep class com.sun.jna.** { *; }
 -keep class * implements com.sun.jna.** { *; }
--keep class uniffi.** { *; }
+-keep class run.bespex.daylet.core.** { *; }
 -dontwarn java.awt.**
 -dontwarn javax.swing.**
 
