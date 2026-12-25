@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name={{name}}
+GenericName=Day Tray
+GenericName[de]=Tages-Tray
+Comment={{comment}}
+Comment[de]=Weniger im Kopf, mehr Sonne im Tag: Termine, Vorbereitung und freie Zeit im Tray – be spex
+Exec={{exec}}
+Icon={{icon}}
+Terminal=false
+StartupWMClass=daylet
+Categories=Office;Calendar;
+Keywords=calendar;day;events;schedule;birthdays;caldav;tray;be-spex;bespex;spex;
+Keywords[de]=kalender;tag;termine;geburtstage;caldav;tray;be-spex;bespex;spex;

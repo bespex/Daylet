@@ -32,11 +32,20 @@
     "targets": ["deb", "appimage"],
     "category": "Productivity",
     "shortDescription": "Less on your mind, more sunshine in your day – be spex",
+    "longDescription": "Daylet lives in your tray and keeps your day clear: it reads your events and birthdays from\nCalDAV and CardDAV, shows what each coming event still needs, and highlights the time left\nfree. Local, no cloud of its own.\n\nPart of be spex – apps for the way you work: https://bespex.github.io",
     "copyright": "Copyright (c) 2026 Bert Speckels, MIT License",
     "license": "MIT",
     "publisher": "Bert Speckels <skrrytch@speckels.net>",
     "icon": ["icons/32x32.png", "icons/64x64.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.png"],
-    "homepage": "https://github.com/bespex/Daylet"
+    "homepage": "https://github.com/bespex/Daylet",
+    "linux": {
+      "deb": {
+        "desktopTemplate": "daylet.desktop",
+        "depends": ["xdg-utils"],
+        "recommends": ["gnome-keyring"]
+      }
+    },
+    "createUpdaterArtifacts": true
   },
   "plugins": {
     "updater": {

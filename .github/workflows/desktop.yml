@@ -1,0 +1,35 @@
+name: Desktop
+
+# Every push and every pull request that touches the desktop app or its core: interface, Rust and
+# known holes in dependencies. The steps are shared by all be spex apps: https://github.com/bespex/.github
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "desktop/**"
+      - "crates/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/desktop.yml"
+  pull_request:
+    paths:
+      - "desktop/**"
+      - "crates/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/desktop.yml"
+
+permissions:
+  contents: read
+
+# A newer push makes the check of the older one pointless
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    uses: bespex/.github/.github/workflows/tauri-check.yml@v1
+    with:
+      directory: desktop
+      format: true

@@ -1,74 +1,28 @@
 name: Android Release
 
 # A tag android-v<versionName> builds the signed APK and publishes it as a release, never marked
-# "latest": that is the desktop's. Started by hand it only builds. What is new stands in
-# release-notes/android-<versionName>.md.
-# Secrets: DAYLET_KEYSTORE_B64 (the release keystore, base64), DAYLET_KEYSTORE_PASSWORD,
-# DAYLET_KEY_ALIAS, DAYLET_KEY_PASSWORD. The key itself is never in the repository.
+# "latest": that is the desktop's. Started by hand it builds, signs and checks everything without
+# publishing. What is new stands in release-notes/android-<versionName>.md.
+# The steps are shared by all be spex apps: https://github.com/bespex/.github
 on:
   push:
     tags: ["android-v*"]
   workflow_dispatch:
 
-permissions:
-  contents: read
-
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    outputs:
-      version: ${{ steps.version.outputs.version }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Version, tag and notes belong together
-        id: version
-        run: |
-          version=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' android/app/build.gradle.kts)
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          test -f "release-notes/android-$version.md" || { echo "release-notes/android-$version.md is missing" >&2; exit 1; }
-          if [ "$GITHUB_REF_TYPE" = tag ] && [ "android-v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "Tag $GITHUB_REF_NAME does not match versionName $version" >&2
-            exit 1
-          fi
-      - uses: ./.github/actions/android-setup
-      - name: Signed app
-        working-directory: android
-        env:
-          KEYSTORE_B64: ${{ secrets.DAYLET_KEYSTORE_B64 }}
-          DAYLET_KEYSTORE_PASSWORD: ${{ secrets.DAYLET_KEYSTORE_PASSWORD }}
-          DAYLET_KEY_ALIAS: ${{ secrets.DAYLET_KEY_ALIAS }}
-          DAYLET_KEY_PASSWORD: ${{ secrets.DAYLET_KEY_PASSWORD }}
-        run: |
-          test -n "$KEYSTORE_B64" || { echo "The secret DAYLET_KEYSTORE_B64 is missing" >&2; exit 1; }
-          export DAYLET_KEYSTORE="$RUNNER_TEMP/release.jks"
-          trap 'rm -f "$DAYLET_KEYSTORE"' EXIT
-          printf %s "$KEYSTORE_B64" | base64 -d > "$DAYLET_KEYSTORE"
-          ./gradlew assembleRelease --no-daemon --console=plain
-      - name: Name and verify the APK
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          cp android/app/build/outputs/apk/release/app-release.apk "daylet-$VERSION.apk"
-          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "daylet-$VERSION.apk"
-          sha256sum "daylet-$VERSION.apk" > "daylet-$VERSION.apk.sha256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: daylet-apk
-          path: daylet-*.apk*
-
-  publish:
-    if: github.ref_type == 'tag'
-    needs: build
-    runs-on: ubuntu-latest
+  release:
     permissions:
       contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Fetch the APK, publish it
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.build.outputs.version }}
-        run: |
-          gh run download "$GITHUB_RUN_ID" --name daylet-apk
-          gh release create "$GITHUB_REF_NAME" "daylet-$VERSION.apk" "daylet-$VERSION.apk.sha256" \
-            --verify-tag --title "Daylet Android $VERSION" --notes-file "release-notes/android-$VERSION.md" --latest=false
+      id-token: write
+      attestations: write
+    uses: bespex/.github/.github/workflows/android-release.yml@v1
+    with:
+      name: daylet
+      title: Daylet
+      ffi: android/ffi
+      kit-package: run.bespex.daylet.kit
+    secrets:
+      KEYSTORE_B64: ${{ secrets.DAYLET_KEYSTORE_B64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.DAYLET_KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.DAYLET_KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.DAYLET_KEY_PASSWORD }}
