@@ -368,6 +368,17 @@ pub fn events_from_ics(
         return Vec::new();
     };
     let expanded = unfold_until(&cal, to);
+    let zones = cal.build_owned_tz_resolver();
+    // the day a changed occurrence was on before
+    let original = |comp: &ICalendarComponent| {
+        let entry = comp.property(&ICalendarProperty::RecurrenceId)?;
+        let ICalendarValue::PartialDateTime(at) = entry.values.first()? else {
+            return None;
+        };
+        let tz = entry.tz_id().map(|id| zones.resolve_or_default(Some(id)));
+        let at = at.to_date_time_with_tz(tz.unwrap_or(Tz::Floating))?;
+        Some(local(at).date())
+    };
     let mut events = Vec::new();
     for occurrence in expanded.events {
         let Some(comp) = cal.component_by_id(occurrence.comp_id) else {
@@ -427,6 +438,15 @@ pub fn events_from_ics(
             reminders: alarms,
             place: text(&ICalendarProperty::Location),
             declined: declined(comp, me),
+            series: [
+                ICalendarProperty::Rrule,
+                ICalendarProperty::Rdate,
+                ICalendarProperty::RecurrenceId,
+            ]
+            .iter()
+            .any(|p| comp.property(p).is_some()),
+            original: original(comp),
+            row: None,
         });
     }
     events.sort_by(|a, b| (a.date, &a.start).cmp(&(b.date, &b.start)));
@@ -543,8 +563,36 @@ mod tests {
         assert!(
             events
                 .iter()
-                .all(|e| e.uid == "sync" && e.calendar == "/cal/arbeit/")
+                .all(|e| e.uid == "sync" && e.calendar == "/cal/arbeit/" && e.series)
         );
+        let originals: Vec<_> = events.iter().map(|e| e.original).collect();
+        assert_eq!(originals, [None, Some(d(12, 21)), None]);
+    }
+
+    #[test]
+    fn a_moved_occurrence_names_the_day_it_was_on() {
+        for (rule, id) in [
+            ("DTSTART;VALUE=DATE:20261201", ";VALUE=DATE:20261215"),
+            (
+                "DTSTART;TZID=Europe/Berlin:20261201T100000",
+                ":20261215T090000Z",
+            ),
+            (
+                "DTSTART;TZID=Europe/Berlin:20261201T100000",
+                ";TZID=Europe/Berlin:20261215T100000",
+            ),
+        ] {
+            let ics = cal(&format!(
+                "BEGIN:VEVENT\r\nUID:s\r\nDTSTAMP:20261201T000000Z\r\nSUMMARY:Kurs\r\n{rule}\r\n\
+                 RRULE:FREQ=WEEKLY\r\nEND:VEVENT\r\n\
+                 BEGIN:VEVENT\r\nUID:s\r\nDTSTAMP:20261201T000000Z\r\nSUMMARY:Kurs\r\n\
+                 RECURRENCE-ID{id}\r\n{}\r\nEND:VEVENT\r\n",
+                rule.replace("20261201", "20261217"),
+            ));
+            let events = events_from_ics(&ics, "c", d(12, 14), d(12, 20), "");
+            let seen: Vec<_> = events.iter().map(|e| (e.date, e.original)).collect();
+            assert_eq!(seen, [(d(12, 17), Some(d(12, 15)))], "{id}");
+        }
     }
 
     #[test]

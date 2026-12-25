@@ -180,7 +180,8 @@ angelegt. Der Kern berechnet sie und schreibt erst dann einen Eintrag, wenn der 
 ändert: abhaken, für heute vornehmen, umbenennen, entfernen, an Tasqlet übergeben. Eine
 wöchentliche Müllabfuhr erzeugt so nur einen Eintrag pro erledigtem Haken, nicht 52 im Voraus.
 **Vergangenes löscht Daylet sofort** (entschieden 2026-12-16): Ist ein Ereignis vorbei, löscht
-Daylet am Folgetag alle seine Einträge, erledigte wie offene. Daylet führt kein Archiv; wer
+Daylet am Folgetag alle seine Einträge, erledigte wie offene. Aufgeräumt wird erst, wenn die Kalender
+gelesen sind: Was verschoben wurde, ist dann schon mitgezogen (`daylet_view::preps`). Daylet führt kein Archiv; wer
 zurückblickt, sieht nur noch die Termine, wie im Kalender üblich.
 
 **Nur `VTODO`, für möglichst viele Anbieter.** Weil Daylets Daten in anderen Apps sichtbar sein
@@ -225,7 +226,7 @@ Eigenschaften lässt Daylet beim Zurückschreiben stehen.
 | **Google, iCloud, Microsoft** | kein Ziel (entschieden 2026-12-16). Am Handy erscheinen ihre Termine trotzdem, wenn sie im System liegen; der Abgleich der Daylet-Daten geht dann nur über einen CalDAV-Server. |
 | **Server ohne `VTODO`** (selten, reine Kalender) | Abgleich nicht möglich; Daylet arbeitet je Gerät allein und sagt das bei der Einrichtung. |
 | **Nur Handy, kein Server** | Stufe „Allein“, kein Abgleich. |
-| **Termin am Handy ohne UID** (manche lokalen Kalender, nicht DAVx⁵) | Verbindung über Titel und Beginn als Ersatz. |
+| **Termin am Handy ohne UID** (manche lokalen Kalender, nicht DAVx⁵) | Verbindung über Titel und Beginn als Ersatz. Wird er verschoben, findet Daylet ihn über seine Zeile im Kalender des Handys wieder. |
 
 ### 3.5 mailbox.org
 

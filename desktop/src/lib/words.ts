@@ -214,6 +214,9 @@ export function shadowCount(open: number): string {
   return open === 0 ? "schattenfrei" : `noch ${open} Schatten offen`;
 }
 
+/** The leads in the order they are offered. */
+export const LEADS: Lead[] = ["sameDay", "dayBefore", "threeDays", "oneWeek"];
+
 export function leadLabel(lead: Lead): string {
   switch (lead) {
     case "sameDay":

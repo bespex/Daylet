@@ -117,7 +117,7 @@ private fun readEvents(context: Context, from: LocalDate, to: LocalDate, address
     }.build()
     val projection = arrayOf(
         I.BEGIN, I.END, I.ALL_DAY, I.TITLE, I.CALENDAR_ID, I.UID_2445, I.STATUS,
-        I.EVENT_ID, I.EVENT_LOCATION, I.SELF_ATTENDEE_STATUS,
+        I.EVENT_ID, I.EVENT_LOCATION, I.SELF_ATTENDEE_STATUS, I.RRULE, I.RDATE, I.ORIGINAL_INSTANCE_TIME, I.ORIGINAL_ALL_DAY,
     )
     val reminders = readReminders(context)
     val result = mutableListOf<JsonObject>()
@@ -129,7 +129,14 @@ private fun readEvents(context: Context, from: LocalDate, to: LocalDate, address
             val allDay = cur.getInt(2) == 1
             val title = cur.getString(3).orEmpty()
             val uid = cur.getString(5).orEmpty()
+            // one occurrence of a series changed on its own: the day it was on before
+            val original = if (cur.isNull(12)) null
+            else Instant.ofEpochMilli(cur.getLong(12)).atZone(if (cur.getInt(13) == 1) ZoneOffset.UTC else zone).toLocalDate()
+            val series = original != null || !cur.getString(10).isNullOrBlank() || !cur.getString(11).isNullOrBlank()
             val more = arrayOf(
+                "row" to cur.getLong(7),
+                "series" to true.takeIf { series },
+                "original" to original,
                 "reminders" to reminders[cur.getLong(7)]?.let { list -> JsonArray(list.map { JsonPrimitive(it) }) },
                 "place" to cur.getString(8),
                 "declined" to true.takeIf { cur.getInt(9) == Attendees.ATTENDEE_STATUS_DECLINED },

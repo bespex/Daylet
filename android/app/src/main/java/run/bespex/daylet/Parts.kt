@@ -302,18 +302,29 @@ fun PrepRow(
     accentInk: Color = dl.accentInk,
     lineStrong: Color = dl.lineStrong,
     onAccent: Color = dl.onAccent,
+    /** Done strikes out the name. */
+    strike: Boolean = true,
     onToggle: () -> Unit,
+    /** Show the preparation; a tap on the name does not tick it. */
+    onOpen: (() -> Unit)? = null,
     onUp: () -> Unit = {},
     onDown: () -> Unit = {},
 ) {
     Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
         Check(done, title, box, accent = accent, lineStrong = lineStrong, onAccent = onAccent, onToggle = onToggle)
-        Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+        Column(
+            Modifier
+                .weight(1f)
+                .then(if (onOpen == null) Modifier else Modifier.clickable(role = Role.Button, onClickLabel = "Vorbereitung ansehen", onClick = onOpen))
+                .heightIn(min = 44.dp)
+                .padding(vertical = 4.dp),
+            verticalArrangement = Arrangement.Center,
+        ) {
             Text(
                 title,
                 fontSize = 16.sp,
-                color = if (done) ink3 else ink,
-                textDecoration = if (done) TextDecoration.LineThrough else null,
+                color = if (done && strike) ink3 else ink,
+                textDecoration = if (done && strike) TextDecoration.LineThrough else null,
             )
             if (note.isNotEmpty()) {
                 Text(note, fontSize = 13.sp, color = if (noteAccent) accentInk else ink3, maxLines = 2, overflow = TextOverflow.Ellipsis)

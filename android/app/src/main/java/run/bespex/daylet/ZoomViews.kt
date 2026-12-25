@@ -459,6 +459,7 @@ fun MonthWeekList(model: DayletModel, day: Day) {
                                 note = pr.subtitle,
                                 box = 28.dp,
                                 onToggle = { model.toggle(pr.id) },
+                                onOpen = { model.openPrep(pr.id) },
                             )
                         }
                         if (weekPreps.size > 4) {
@@ -990,6 +991,7 @@ fun DayPhaseDetails(model: DayletModel, day: Day) {
                                         lineStrong = ink3,
                                         onAccent = card,
                                         onToggle = { model.toggle(pr.id) },
+                                        onOpen = { model.openPrep(pr.id) },
                                     )
                                 }
                             }

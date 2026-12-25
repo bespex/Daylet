@@ -57,6 +57,7 @@
     EventDetail,
     EventPrep,
     EventTime,
+    Lead,
     Offer,
     PlaceOffers,
     Room,
@@ -70,6 +71,7 @@
     dayAndMonth,
     dayOfMonth,
     fit,
+    leadLabel,
     length,
     longDay,
     noticeDay,
@@ -84,6 +86,7 @@
   } from "../words";
   import type { EventRef } from "./DayList.svelte";
   import AbsenceToggles from "./AbsenceToggles.svelte";
+  import LeadChips from "./LeadChips.svelte";
   import MonthPicker from "./MonthPicker.svelte";
   import PlaceBar from "./PlaceBar.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
@@ -102,6 +105,8 @@
     ondone,
     onshow,
     onchanged,
+    onprep,
+    changes = 0,
   }: {
     /** The event to show; missing for a new one. */
     event?: EventRef;
@@ -120,6 +125,10 @@
     onshow: (date: string) => void;
     /** Preparations changed: the day behind is read again. */
     onchanged: () => void;
+    /** Show a preparation, over this sheet. */
+    onprep: (id: string) => void;
+    /** Grows when a preparation was changed there. */
+    changes?: number;
   } = $props();
 
   const TIMED: (number | null)[] = [null, 0, 5, 10, 15, 30, 60, 120, 1440];
@@ -150,6 +159,7 @@
   let preps = $state<EventPrep[]>([]);
   let adding = $state(false);
   let prepTitle = $state("");
+  let prepLead = $state<Lead>("sameDay");
   let room = $state<Room | null>(null);
   let wholeOk = $state(false);
   let picking = $state<"first" | "last" | null>(null);
@@ -252,6 +262,10 @@
     if (r.slot) c.time = { ...c.time, from: r.slot.start, until: r.slot.end, allDay: false };
     return c;
   }
+
+  $effect(() => {
+    if (changes) void loadPreps();
+  });
 
   async function loadPreps(): Promise<void> {
     if (!ref) return;
@@ -405,8 +419,9 @@
     e.preventDefault();
     const title = prepTitle.trim();
     if (!ref || !title) return;
-    await addPreparation(ref.uid, ref.date, title);
+    await addPreparation(ref.uid, ref.date, title, prepLead);
     prepTitle = "";
+    prepLead = "sameDay";
     await loadPreps();
     onchanged();
   }
@@ -839,7 +854,14 @@
         {/if}
         <hr />
         {#each preps as p (p.id)}
-          <PrepRow title={p.title} done={p.done} box={34} ontoggle={() => toggle(p.id)} />
+          <PrepRow
+            title={p.title}
+            done={p.done}
+            note={p.done || p.lead === "sameDay" ? "" : leadLabel(p.lead)}
+            box={34}
+            ontoggle={() => toggle(p.id)}
+            onopen={() => onprep(p.id)}
+          />
         {/each}
         {#if adding}
           <form class="add" onsubmit={addPrep}>
@@ -859,6 +881,9 @@
               }}
               onblur={() => !prepTitle.trim() && (adding = false)}
             />
+            {#if ref && ref.date > today}
+              <div class="leads"><LeadChips lead={prepLead} onpick={(l) => (prepLead = l)} /></div>
+            {/if}
           </form>
         {:else}
           <button class="add-row" title="Vorbereitung hinzufügen (+)" onclick={() => (adding = true)}>
@@ -1292,6 +1317,9 @@
     width: 34px;
     padding-left: 6px;
     font-size: 20px;
+  }
+  .leads {
+    margin: 4px 0 6px 34px;
   }
   .add input {
     box-sizing: border-box;

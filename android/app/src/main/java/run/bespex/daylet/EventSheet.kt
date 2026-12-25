@@ -273,11 +273,18 @@ private fun ColumnScope.ViewStep(model: DayletModel, edit: EventEdit) {
         Line()
         val preparations = remember(edit, model.version) { model.preparations(edit) }
         for (prep in preparations) {
-            PrepRow(title = prep.title, done = prep.done, box = 34.dp, onToggle = { model.toggle(prep.id) })
+            PrepRow(
+                title = prep.title, done = prep.done, box = 34.dp,
+                note = if (prep.done || prep.lead == Lead.SameDay) "" else Words.lead(prep.lead),
+                onToggle = { model.toggle(prep.id) }, onOpen = { model.openPrep(prep.id) },
+            )
         }
         var adding by remember(edit) { mutableStateOf(false) }
         if (adding) {
-            InlineAdd { model.addPreparation(edit, it); adding = false }
+            var lead by remember(edit) { mutableStateOf(Lead.SameDay) }
+            InlineAdd { model.addPreparation(edit, it, lead); adding = false }
+            // on the day itself there is nothing to choose
+            if (t.first > today()) Box(Modifier.padding(top = 4.dp)) { LeadChips(lead) { lead = it } }
         } else {
             Row(
                 Modifier

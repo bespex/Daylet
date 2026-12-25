@@ -12,6 +12,7 @@ use chrono::{Local, NaiveDateTime};
 use daylet_view::edit::{DraftDto, repeat_name, stand_in};
 use daylet_view::people::name_offers;
 use daylet_view::place::KnownPlaces;
+use daylet_view::preps::{PreparationChange, parse_lead};
 use daylet_view::rounds::RoundDto;
 use daylet_view::{Absence, Data, Events, TypeEdit, key, parse_date};
 
@@ -105,7 +106,9 @@ impl Daylet {
     /// What the phone's calendars and contacts hold, read by the app (JSON of
     /// `daylet_view::source::SourceData`).
     pub fn set_phone(&self, json: String) -> Result<()> {
-        Ok(self.data.set_phone(&json)?)
+        self.data.set_phone(&json)?;
+        self.data.tidy(now().date())?;
+        Ok(())
     }
 
     /// The calendars and whether each counts, as JSON.
@@ -265,9 +268,51 @@ impl Daylet {
         Ok(self.data.pause_calendar(&address, paused)?)
     }
 
-    /// A freely typed preparation for an event.
-    pub fn add_preparation(&self, uid: String, date: String, title: String) -> Result<()> {
-        Ok(self.data.add_preparation(&key(uid, &date)?, &title)?)
+    /// A freely typed preparation for an event; `lead` as in the JSON (`sameDay` …).
+    pub fn add_preparation(
+        &self,
+        uid: String,
+        date: String,
+        title: String,
+        lead: String,
+    ) -> Result<()> {
+        let lead = parse_lead(&lead)?;
+        Ok(self
+            .data
+            .add_preparation_with(&key(uid, &date)?, &title, lead)?)
+    }
+
+    /// A preparation as its sheet shows it, as JSON (`daylet_view::preps::PreparationDto`); `null`
+    /// if it is gone.
+    pub fn preparation(&self, id: String) -> Result<String> {
+        json(&self.data.preparation_detail(&id, now()))
+    }
+
+    /// Another name or lead for one preparation; `None` leaves it.
+    pub fn change_preparation(
+        &self,
+        id: String,
+        title: Option<String>,
+        lead: Option<String>,
+    ) -> Result<()> {
+        let change = PreparationChange { title, lead };
+        Ok(self.data.change_preparation(&id, &change)?)
+    }
+
+    /// Remove a preparation; `restore_preparations` brings it back.
+    pub fn remove_preparation(&self, id: String) -> Result<()> {
+        Ok(self.data.remove_preparation(&id)?)
+    }
+
+    /// What was removed last comes back.
+    pub fn restore_preparations(&self) -> Result<()> {
+        Ok(self.data.restore_removed()?)
+    }
+
+    /// Preparations whose event left its day: they go to the one on `to`, or away.
+    pub fn settle_lost(&self, uid: String, date: String, to: Option<String>) -> Result<()> {
+        let to = to.as_deref().map(parse_date).transpose()?;
+        Ok(self.data.settle_lost(&key(uid, &date)?, to)?)
     }
 
     /// The reminders to show now and when to look again, as JSON

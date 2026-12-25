@@ -114,6 +114,7 @@ pub struct EventPrepDto {
     pub id: String,
     pub title: String,
     pub done: bool,
+    pub lead: &'static str,
 }
 
 /// `daily`, `weekly`, `monthly`, `yearly` or `other` for an `RRULE`.
@@ -196,6 +197,7 @@ impl Data {
                 id: p.id.clone(),
                 title: p.title.clone(),
                 done: p.done,
+                lead: crate::lead_name(p.lead),
             })
             .collect()
     }

@@ -6,15 +6,20 @@ import {
   acceptSuggestion,
   addPreparation,
   answerAbsence,
+  changePreparation,
   dismissSuggestion,
+  getPreparation,
   intendPreparation,
   learnType,
+  removePreparation,
+  restorePreparations,
+  settleLost,
   togglePreparation,
 } from "./backend";
-import type { AbsenceSpan, Day } from "./types";
+import type { AbsenceSpan, Day, Lead, Lost, Preparation } from "./types";
 import type { EventRef } from "./ui/DayList.svelte";
 import type { SheetResume, SheetStart } from "./ui/EventSheet.svelte";
-import { absenceWords } from "./words";
+import { absenceWords, dayAndMonth } from "./words";
 
 export interface Toast {
   text: string;
@@ -34,6 +39,10 @@ export interface Sheet {
 export class Desk {
   toast = $state<Toast | null>(null);
   sheet = $state<Sheet | null>(null);
+  /** The preparation on its sheet, over that of an event if one is open. */
+  prep = $state<Preparation | null>(null);
+  /** Grows with every change of a preparation: the sheet of its event reads them again. */
+  changes = $state(0);
   #timer: ReturnType<typeof setTimeout> | undefined;
   #day: () => Day | null;
   #load: () => Promise<void>;
@@ -135,9 +144,59 @@ export class Desk {
     });
   };
 
-  add = async (uid: string, date: string, title: string): Promise<void> => {
-    await addPreparation(uid, date, title);
+  add = async (uid: string, date: string, title: string, lead: Lead): Promise<void> => {
+    await addPreparation(uid, date, title, lead);
     await this.#load();
+  };
+
+  openPrep = async (id: string): Promise<void> => {
+    this.toast = null;
+    this.prep = await getPreparation(id);
+  };
+
+  /** Something on the sheet of the preparation: it counts at once, the sheet stays. */
+  changePrep = async (work: (id: string) => Promise<void>): Promise<void> => {
+    const id = this.prep?.id;
+    if (!id) return;
+    try {
+      await work(id);
+    } catch (e) {
+      this.show(String(e));
+    }
+    // closed meanwhile (a name is kept on the way out)
+    if (this.prep?.id === id) this.prep = await getPreparation(id);
+    this.changes++;
+    await this.#load();
+  };
+
+  renameOrLead = (change: { title?: string; lead?: Lead }): Promise<void> =>
+    this.changePrep((id) => changePreparation(id, change));
+
+  removePrep = async (): Promise<void> => {
+    const p = this.prep;
+    if (!p) return;
+    this.prep = null;
+    await removePreparation(p.id);
+    this.changes++;
+    await this.#load();
+    this.#removed(`„${p.title}“ entfernt.`);
+  };
+
+  #removed(text: string): void {
+    this.show(text, async () => {
+      this.toast = null;
+      await restorePreparations();
+      this.changes++;
+      await this.#load();
+    });
+  }
+
+  /** Preparations whose event left its day. */
+  settle = async (l: Lost, to: string | null): Promise<void> => {
+    await settleLost(l.uid, l.date, to);
+    await this.#load();
+    if (to) this.show(`Mitgenommen zu ${dayAndMonth(to, this.#day()?.today ?? to)}.`);
+    else this.#removed("Vorbereitungen entfernt.");
   };
 
   learn = async (uid: string, date: string, title: string): Promise<void> => {

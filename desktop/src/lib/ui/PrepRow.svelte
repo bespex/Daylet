@@ -14,6 +14,8 @@
     onup,
     ondown,
     onmenu,
+    onopen,
+    plain = false,
   }: {
     title: string;
     done: boolean;
@@ -27,12 +29,17 @@
     onup?: () => void;
     ondown?: () => void;
     onmenu?: (e: MouseEvent) => void;
+    /** Show the preparation. */
+    onopen?: () => void;
+    /** Done is only the tick: the name is not struck out. */
+    plain?: boolean;
   } = $props();
 </script>
 
 <div
   class="row"
   class:done
+  class:plain
   role="group"
   aria-label={title}
   oncontextmenu={(e) => {
@@ -46,11 +53,17 @@
       {#if done}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>{/if}
     </button>
   </span>
-  <!-- a click on the name will show the preparation, it does not tick it (benutzerfuehrung.md §2) -->
-  <span class="text">
+  <!-- a click on the name shows the preparation, it does not tick it (benutzerfuehrung.md §2) -->
+  <svelte:element
+    this={onopen ? "button" : "span"}
+    class="text"
+    role={onopen ? "button" : undefined}
+    title={onopen ? "Vorbereitung ansehen" : undefined}
+    onclick={onopen}
+  >
     <span class="title">{title}</span>
     {#if note}<span class="note" class:accent={noteAccent}>{note}</span>{/if}
-  </span>
+  </svelte:element>
   {#if up && !done}
     <button class="move" title={`Für ${up} vornehmen`} onclick={onup}>↑ {up}</button>
   {/if}
@@ -108,11 +121,19 @@
     flex-direction: column;
     align-items: flex-start;
     padding: 4px 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+  }
+  button.text {
+    cursor: pointer;
   }
   .title {
     font-size: 14px;
   }
-  .done .title {
+  .done:not(.plain) .title {
     color: var(--sx-ink-3);
     text-decoration: line-through;
   }

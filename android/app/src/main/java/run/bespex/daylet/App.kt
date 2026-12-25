@@ -208,6 +208,7 @@ fun App(model: DayletModel = viewModel()) {
     CompositionLocalProvider(LocalAskAccess provides askAccess, LocalNotifySettings provides openNotifySettings) {
         Frame(model)
         model.editing?.let { EventSheet(model, it) }
+        model.prep?.let { PrepSheet(model, it) }
         if (model.choosingDay) DaySheet(model)
         model.invite?.takeIf { it.onSheet }?.let { InviteSheet(model, it) }
         model.rounds.find { it.id == model.viewing }?.let { RoundSheet(model, it) }
@@ -906,7 +907,7 @@ private fun DayList(model: DayletModel, day: Day) {
     LaunchedEffect(model.focus, day.date, focused >= 0) {
         if (focused < 0) return@LaunchedEffect
         // before it: the cards, if any
-        val row = listOf(noAccess, day.question != null || day.suggestion != null).count { it } + focused
+        val row = listOf(noAccess, day.lost != null || day.question != null || day.suggestion != null).count { it } + focused
         val seen = list.layoutInfo.let { l -> l.visibleItemsInfo.any { it.index == row && it.offset + it.size <= l.viewportEndOffset } }
         if (!seen) list.animateScrollToItem(row)
         delay(4_000)
@@ -930,7 +931,13 @@ private fun DayList(model: DayletModel, day: Day) {
         item(key = "absence-mark") {
             AbsenceMark(model, day)
         }
-        val question = day.question
+        val lost = day.lost
+        if (lost != null) {
+            item(key = "lost") {
+                Box(Modifier.padding(end = 10.dp, bottom = 8.dp)) { LostCard(lost, day.today) { model.settle(lost, it) } }
+            }
+        }
+        val question = day.question.takeIf { lost == null }
         if (question != null) {
             item(key = "question") {
                 Box(Modifier.padding(end = 10.dp, bottom = 8.dp)) {
@@ -938,7 +945,7 @@ private fun DayList(model: DayletModel, day: Day) {
                 }
             }
         }
-        day.suggestion?.takeIf { question == null }?.let { s ->
+        day.suggestion?.takeIf { question == null && lost == null }?.let { s ->
             item(key = "suggestion") {
                 Box(Modifier.padding(end = 10.dp, bottom = 8.dp)) {
                     SuggestionCard(s, onAccept = { model.accept(s, it) }, onDismiss = { model.dismiss(s) })
@@ -950,7 +957,7 @@ private fun DayList(model: DayletModel, day: Day) {
             AgendaRow(model, day, a)
             if (day.agenda.indexOfFirst { it.uid == a.uid } == i) {
                 for (e in own.filter { it.uid == a.uid }) {
-                    Box(Modifier.padding(start = TIME)) { PrepRow(e.title, e.done, box = 32.dp, onToggle = { model.toggle(e.id) }) }
+                    Box(Modifier.padding(start = TIME)) { PrepRow(e.title, e.done, box = 32.dp, onToggle = { model.toggle(e.id) }, onOpen = { model.openPrep(e.id) }) }
                 }
             }
         }
@@ -967,6 +974,7 @@ private fun DayList(model: DayletModel, day: Day) {
                 box = TIME,
                 down = e.intended && e.eventDate != day.date && !e.done,
                 onToggle = { model.toggle(e.id) },
+                onOpen = { model.openPrep(e.id) },
                 onDown = { model.intend(e.id, null) },
             )
         }
@@ -1070,6 +1078,7 @@ private fun AheadCard(model: DayletModel, day: Day, g: AheadGroup, viewedName: S
                     up = if (dueThere) "" else viewedName,
                     box = 32.dp,
                     onToggle = { model.toggle(prep.id) },
+                    onOpen = { model.openPrep(prep.id) },
                     onUp = { model.intend(prep.id, day.date) },
                 )
             }

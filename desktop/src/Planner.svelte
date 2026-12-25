@@ -192,7 +192,7 @@
     if (!e.ctrlKey) return;
     e.preventDefault();
     const now = performance.now();
-    if (desk.sheet || Math.abs(e.deltaY) < 1 || now < zoomUntil) return;
+    if (desk.sheet || desk.prep || Math.abs(e.deltaY) < 1 || now < zoomUntil) return;
     zoomUntil = now + 250;
     const to = RANGES[RANGES.findIndex((r) => r.id === range) + (e.deltaY < 0 ? -1 : 1)];
     if (to) setRange(to.id);
@@ -309,7 +309,7 @@
   }
 
   function onkey(e: KeyboardEvent): void {
-    if (desk.sheet || menu || e.defaultPrevented) return;
+    if (desk.sheet || desk.prep || menu || e.defaultPrevented) return;
     const el = e.target as HTMLElement;
     const typing = el.tagName === "INPUT" || el.tagName === "TEXTAREA";
     if (e.key === "z" && e.ctrlKey && !typing && desk.toast?.undo) {
@@ -521,6 +521,8 @@
             ontoggle={desk.toggle}
             onintend={desk.intend}
             onadd={desk.add}
+            onprep={desk.openPrep}
+            onsettle={desk.settle}
             onlearn={desk.learn}
             onselect={select}
             onopen={desk.openEvent}
@@ -531,7 +533,7 @@
     {/if}
   </div>
 
-  {#if card && days[card.date] && !menu && !desk.sheet}
+  {#if card && days[card.date] && !menu && !desk.sheet && !desk.prep}
     {@const c = card}
     {#key c}
       <DayCard

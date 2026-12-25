@@ -13,6 +13,8 @@ import type {
   EventContent,
   EventDetail,
   EventPrep,
+  Lead,
+  Preparation,
   EventTime,
   NotifySettings,
   Offer,
@@ -81,8 +83,32 @@ export function dismissSuggestion(uid: string, date: string, dismissed: boolean)
 }
 
 /** A freely typed preparation for an event. */
-export function addPreparation(uid: string, date: string, title: string): Promise<void> {
-  return inTauri ? call("add_preparation", { uid, date, title }) : Promise.resolve(mock.add(uid, title));
+export function addPreparation(uid: string, date: string, title: string, lead: Lead): Promise<void> {
+  return inTauri ? call("add_preparation", { uid, date, title, lead }) : Promise.resolve(mock.add(uid, title, lead));
+}
+
+/** A preparation for its sheet; null if it is gone. */
+export function getPreparation(id: string): Promise<Preparation | null> {
+  return inTauri ? call<Preparation | null>("preparation", { id }) : Promise.resolve(mock.preparation(id));
+}
+
+/** Another name or lead for one preparation. */
+export function changePreparation(id: string, change: { title?: string; lead?: Lead }): Promise<void> {
+  return inTauri ? call("change_preparation", { id, change }) : Promise.resolve(mock.changePreparation(id, change));
+}
+
+export function removePreparation(id: string): Promise<void> {
+  return inTauri ? call("remove_preparation", { id }) : Promise.resolve(mock.removePreparation(id));
+}
+
+/** What was removed last comes back (the undo). */
+export function restorePreparations(): Promise<void> {
+  return inTauri ? call("restore_preparations") : Promise.resolve(mock.restorePreparations());
+}
+
+/** Preparations whose event left its day: they go to the one on `to`, or away (null). */
+export function settleLost(uid: string, date: string, to: string | null): Promise<void> {
+  return inTauri ? call("settle_lost", { uid, date, to }) : Promise.resolve(mock.settleLost());
 }
 
 /** Remember an event as a type, with its preparations. */

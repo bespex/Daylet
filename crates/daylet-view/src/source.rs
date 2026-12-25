@@ -90,6 +90,15 @@ pub struct SourceEvent {
     /// An invitation the user has declined.
     #[serde(default)]
     pub declined: bool,
+    /// One of a series.
+    #[serde(default)]
+    pub series: bool,
+    /// For an occurrence of a series changed on its own: the day it was on before.
+    #[serde(default)]
+    pub original: Option<NaiveDate>,
+    /// Its row in the phone's calendar, which stays when it is moved.
+    #[serde(default)]
+    pub row: Option<i64>,
 }
 
 /// A birthday from the contacts: `date` as Android keeps it, `yyyy-MM-dd` or `--MM-dd`.
@@ -126,6 +135,11 @@ fn time(s: Option<&str>) -> Option<NaiveTime> {
 }
 
 impl SourceEvent {
+    /// The occurrence it is.
+    pub(crate) fn key(&self) -> OccurrenceKey {
+        self.occurrence().key
+    }
+
     fn occurrence(&self) -> Occurrence {
         let when = match (self.all_day, time(self.start.as_deref())) {
             (false, Some(start)) => {

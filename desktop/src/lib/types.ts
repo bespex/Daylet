@@ -154,6 +154,8 @@ export interface Day {
   }[];
   open: number;
   sun: Sun;
+  /** Preparations whose event is no longer on its day; asked before all else. */
+  lost?: Lost | null;
   /** The entry to ask about; it comes before the suggestion. */
   question?: AbsenceSpan | null;
   /** The entries of this day that can be placed. */
@@ -323,6 +325,29 @@ export interface EventPrep {
   id: string;
   title: string;
   done: boolean;
+  lead: Lead;
+}
+
+/** A preparation on its sheet (daylet_view::preps::PreparationDto). */
+export interface Preparation extends EventPrep {
+  uid: string;
+  date: string;
+  event: string;
+  calendar: string | null;
+  slot: Slot;
+  /** Open, and not under *Heute* anyway. */
+  mayIntend: boolean;
+  /** Resolved for a day: it can go back to *Voraus*. */
+  mayLayBack: boolean;
+}
+
+/** Preparations whose event left `date`; the nearest day it is on now is `to`. */
+export interface Lost {
+  uid: string;
+  date: string;
+  title: string;
+  preparations: string[];
+  to: string;
 }
 
 /** One change of the time; what follows from it, the core works out. */

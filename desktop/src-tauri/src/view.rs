@@ -5,6 +5,7 @@
 use chrono::{Local, NaiveDateTime};
 use daylet_view::absence::SpanDto;
 use daylet_view::edit::DayChoiceDto;
+use daylet_view::preps::{PreparationChange, PreparationDto, parse_lead};
 use daylet_view::{Absence, Data, DayDto, OutlookDto, TypeEdit, TypesDto, key, parse_date};
 use tauri::{AppHandle, Manager};
 
@@ -120,9 +121,58 @@ pub fn add_preparation(
     uid: String,
     date: String,
     title: String,
+    lead: String,
 ) -> Result<(), String> {
     app.state::<Data>()
-        .add_preparation(&key(uid, &date)?, &title)?;
+        .add_preparation_with(&key(uid, &date)?, &title, parse_lead(&lead)?)?;
+    crate::account::tell(&app);
+    Ok(())
+}
+
+/// A preparation as its sheet shows it; nothing if it is gone.
+#[tauri::command]
+pub fn preparation(app: AppHandle, id: String) -> Option<PreparationDto> {
+    app.state::<Data>().preparation_detail(&id, now())
+}
+
+/// Another name or lead for one preparation.
+#[tauri::command]
+pub fn change_preparation(
+    app: AppHandle,
+    id: String,
+    change: PreparationChange,
+) -> Result<(), String> {
+    app.state::<Data>().change_preparation(&id, &change)?;
+    crate::account::tell(&app);
+    Ok(())
+}
+
+/// Remove a preparation; `restore_preparations` brings it back.
+#[tauri::command]
+pub fn remove_preparation(app: AppHandle, id: String) -> Result<(), String> {
+    app.state::<Data>().remove_preparation(&id)?;
+    crate::account::tell(&app);
+    Ok(())
+}
+
+/// What was removed last comes back.
+#[tauri::command]
+pub fn restore_preparations(app: AppHandle) -> Result<(), String> {
+    app.state::<Data>().restore_removed()?;
+    crate::account::tell(&app);
+    Ok(())
+}
+
+/// Preparations whose event left its day: they go to the one on `to`, or away.
+#[tauri::command]
+pub fn settle_lost(
+    app: AppHandle,
+    uid: String,
+    date: String,
+    to: Option<String>,
+) -> Result<(), String> {
+    let to = to.as_deref().map(parse_date).transpose()?;
+    app.state::<Data>().settle_lost(&key(uid, &date)?, to)?;
     crate::account::tell(&app);
     Ok(())
 }

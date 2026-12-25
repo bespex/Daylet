@@ -203,11 +203,16 @@ impl Store {
     /// Delete everything that belongs to occurrences before `today` (§3.3: Daylet keeps no archive,
     /// the day after an event its entries go). Returns how many records went.
     pub fn prune(&self, today: NaiveDate) -> Result<usize> {
+        self.prune_except(today, |_| false)
+    }
+
+    /// Like [`Store::prune`], but what `keep` names stays.
+    pub fn prune_except(&self, today: NaiveDate, keep: impl Fn(&Record) -> bool) -> Result<usize> {
         let past: Vec<(Kind, String)> = self
             .load()?
             .records
             .iter()
-            .filter(|r| r.occurrence_day().is_some_and(|d| d < today))
+            .filter(|r| r.occurrence_day().is_some_and(|d| d < today) && !keep(r))
             .map(|r| (r.kind(), r.id()))
             .collect();
         for (kind, id) in &past {

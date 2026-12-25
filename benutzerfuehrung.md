@@ -18,7 +18,7 @@ und Griff, Wochenliste, Suche und Leiste bleiben, wie sie sind.
 
 | Regel | Im Tag und bei Vorbereitungen | Bei Terminen |
 |---|---|---|
-| **Antippen zeigt, es ändert nicht** | öffnet das Blatt der Vorbereitung (noch nicht gebaut) | öffnet das Blatt des Termins |
+| **Antippen zeigt, es ändert nicht** | öffnet das Blatt der Vorbereitung | öffnet das Blatt des Termins |
 | **Wischen blättert um das, worauf der Finger liegt** | Liste: Tag · Sonnenband: Woche | Woche im Blatt: Woche · Monat: Monat |
 | **Das Datum antippen wählt einen Tag** | oben im Kopf | in *Verschieben*, *Bearbeiten* und *Neuer Termin* |
 | **Wann etwas gilt** | Daylets eigene Daten sofort | Änderungen im Kalender erst mit *Sichern* |

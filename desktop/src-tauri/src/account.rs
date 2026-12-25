@@ -364,7 +364,7 @@ fn show_saved(app: &AppHandle) {
     if st.login.as_ref() != Some(&login) || st.read_at.is_some() {
         return;
     }
-    if let Err(e) = app.state::<Data>().set_source(source) {
+    if let Err(e) = app.state::<Data>().set_kept(source) {
         eprintln!("daylet: the last state is not shown: {e}");
         return;
     }
@@ -465,7 +465,9 @@ pub fn follow(app: AppHandle) {
                         // an event written meanwhile is shown already, but may be missing in what
                         // was read: keep the view and read again (its calendar changed)
                         let shown = if st.writes == writes {
-                            app.state::<Data>().set_source(source.clone())
+                            let data = app.state::<Data>();
+                            data.set_source(source.clone())
+                                .and_then(|()| data.tidy(Local::now().date_naive()).map(|_| ()))
                         } else {
                             st.asked = true;
                             Ok(())

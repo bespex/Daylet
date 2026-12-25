@@ -134,7 +134,7 @@
     if (!e.ctrlKey) return;
     e.preventDefault();
     const now = performance.now();
-    if (desk.sheet || view !== "day" || Math.abs(e.deltaY) < 1 || now < zoomUntil) return;
+    if (desk.sheet || desk.prep || view !== "day" || Math.abs(e.deltaY) < 1 || now < zoomUntil) return;
     zoomUntil = now + 250;
     zoomBy(e.deltaY < 0 ? -1 : 1);
   }
@@ -182,7 +182,7 @@
   }
 
   function onkey(e: KeyboardEvent): void {
-    if (desk.sheet) return;
+    if (desk.sheet || desk.prep) return;
     if (e.key === "z" && e.ctrlKey && !typing(e) && desk.toast?.undo) {
       e.preventDefault();
       desk.toast.undo();
@@ -238,7 +238,7 @@
     void onSynced(async () => (connection = await getConnection()));
     // a click on a reminder: its day, the event in view
     void onOpenDay(async (date, uid) => {
-      desk.sheet = null;
+      desk.sheet = desk.prep = null;
       [view, zoom] = ["day", "w"];
       menuOpen = false;
       choosing = false;
@@ -405,7 +405,7 @@
       onstep={stepMonth}
     />
     <main class="scroll flush">
-      <MonthPreps {day} ontoggle={desk.toggle} />
+      <MonthPreps {day} ontoggle={desk.toggle} onprep={desk.openPrep} />
       <WeekList {day} onselect={openDay} onopen={desk.openEvent} />
     </main>
   {:else if day}
@@ -435,6 +435,8 @@
           ontoggle={desk.toggle}
           onintend={desk.intend}
           onadd={desk.add}
+          onprep={desk.openPrep}
+          onsettle={desk.settle}
           onlearn={desk.learn}
           onselect={select}
           onopen={desk.openEvent}

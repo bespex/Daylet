@@ -19,7 +19,7 @@ use daylet_core::{
     AheadHint, Cue, EventType, Lead, Occurrence, OccurrenceKey, Origin, PartOfDay, Phase,
     PhaseFree, Phrase, Preparation, Reason, SheetEntry, SunDay, TypePreparation, When, Window,
     accept, day_sheet, day_view, offers_type, routine_titles, suggestions, sun_day,
-    type_from_event, types::preparation_id,
+    type_from_event,
 };
 use daylet_store::{Kind, Record, Settings, Store, dismissed_id, fresh_id};
 use serde::{Deserialize, Serialize};
@@ -34,6 +34,7 @@ pub mod notify;
 pub mod order;
 pub mod people;
 pub mod place;
+pub mod preps;
 pub mod rounds;
 pub mod saved;
 pub mod server;
@@ -82,6 +83,10 @@ struct State {
     source: SourceData,
     settings: Settings,
     preparations: Vec<Preparation>,
+    /// What was removed last, for *Rückgängig*.
+    removed: Vec<Preparation>,
+    /// The calendars were read since the start, not only shown as they were kept.
+    read: bool,
     types: Vec<EventType>,
     catalog: Vec<EventType>,
     dismissed: HashSet<OccurrenceKey>,
@@ -173,6 +178,9 @@ impl State {
         match &self.store {
             Some(store) => store.put(&record)?,
             None => return Ok(()),
+        }
+        if let Record::Preparation(p) = &record {
+            self.note_row(&p.occurrence)?;
         }
         self.tell();
         Ok(())
@@ -374,6 +382,8 @@ impl Data {
                 source: SourceData::default(),
                 settings: Settings::default(),
                 preparations,
+                removed: Vec::new(),
+                read: false,
                 types,
                 catalog,
                 dismissed: HashSet::new(),
@@ -412,7 +422,10 @@ impl Data {
             }
             store.set_meta("seeded", "1")?;
         }
-        store.prune(today)?;
+        // else past days go once the calendars were read (Data::tidy)
+        if events == Events::Example {
+            store.prune(today)?;
+        }
         st.fill(store.load()?.records);
         st.store = Some(store);
         Ok(data)
@@ -478,12 +491,21 @@ impl Data {
 
     /// What the calendars and contacts hold now; replaces the events unless they are the example.
     pub fn set_source(&self, source: SourceData) -> Result<(), String> {
+        self.set_kept(source)?;
+        self.state().read = true;
+        Ok(())
+    }
+
+    /// Like [`Data::set_source`], with what the last run kept: it may be out of date.
+    pub fn set_kept(&self, source: SourceData) -> Result<(), String> {
         let mut st = self.state();
         if st.events == Events::Example {
             return Err("the events are the example".into());
         }
         st.source = source;
         st.unfold();
+        drop(st);
+        self.follow_events();
         Ok(())
     }
 
@@ -527,6 +549,7 @@ impl Data {
             st.settings = settings;
         }
         st.source = source;
+        st.read = false; // only the calendars, their events follow
         st.unfold();
         Ok(())
     }
@@ -677,22 +700,9 @@ impl Data {
         Ok(())
     }
 
-    /// A freely typed preparation for an event (*+* under *Voraus*); lead *am Tag*.
+    /// A freely typed preparation for the day of the event itself.
     pub fn add_preparation(&self, key: &OccurrenceKey, title: &str) -> Result<(), String> {
-        let title = title.trim();
-        if title.is_empty() {
-            return Err("empty title".into());
-        }
-        self.occurrence(key)?;
-        let mut st = self.state();
-        let mut id = preparation_id(key, title);
-        if st.preparations.iter().any(|p| p.id == id) {
-            id = st.new_id(&id);
-        }
-        let p = Preparation::new(id, key.clone(), title, Lead::SameDay);
-        st.save(Record::Preparation(p.clone()))?;
-        st.preparations.push(p);
-        Ok(())
+        self.add_preparation_with(key, title, Lead::SameDay)
     }
 
     /// *Als Typ merken*.
@@ -891,6 +901,7 @@ impl Data {
                 .collect(),
             open: view.open_count(),
             sun: SunDto::of(&sun),
+            lost: st.lost(now.date()),
             question: st.question(now, &details),
             spans: st.spans(day, now.date()),
             suggestion,
@@ -936,6 +947,8 @@ pub struct DayDto {
     /// Open preparations under *Heute*.
     pub open: usize,
     pub sun: SunDto,
+    /// Preparations whose event is no longer on its day, to ask where they belong; before all else.
+    pub lost: Option<preps::LostDto>,
     /// The entry to ask about (free, away?), if any; it comes before the suggestion.
     pub question: Option<SpanDto>,
     /// The entries of this day that can be placed, with what was said about them.

@@ -15,11 +15,13 @@
   // its own, then *Voraus* with the day in the column of the times. A click on an appointment shows
   // it. The desktop adds what a mouse offers: actions on hover (+ for a preparation, ↑/↓) and the same
   // and more in the menu of the right mouse button.
-  import type { AbsenceSpan, Day, PartOfDay } from "../types";
+  import type { AbsenceSpan, Day, Lead, Lost, PartOfDay } from "../types";
   import type { SheetStart } from "./EventSheet.svelte";
   import { below, dayAndMonth, dayName, dayOfMonth, hint, phaseCalm, phaseFree, shift, weekday } from "../words";
   import AbsenceCard from "./AbsenceCard.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
+  import LeadChips from "./LeadChips.svelte";
+  import LostCard from "./LostCard.svelte";
   import PrepRow from "./PrepRow.svelte";
   import SuggestionCard from "./SuggestionCard.svelte";
 
@@ -31,6 +33,8 @@
     ontoggle,
     onintend,
     onadd,
+    onprep,
+    onsettle,
     onlearn,
     onselect,
     onopen,
@@ -46,7 +50,11 @@
     onanswer: (span: AbsenceSpan, free: boolean, away: boolean) => void;
     ontoggle: (id: string) => void;
     onintend: (id: string, date: string | null) => void;
-    onadd: (uid: string, date: string, title: string) => Promise<void>;
+    onadd: (uid: string, date: string, title: string, lead: Lead) => Promise<void>;
+    /** Show a preparation. */
+    onprep: (id: string) => void;
+    /** Preparations whose event left its day: to another one, or away (null). */
+    onsettle: (lost: Lost, to: string | null) => void;
     onlearn: (uid: string, date: string, title: string) => void;
     onselect: (date: string) => void;
     /** Show an event, or go to a step of its sheet at once; null while the sheet cannot show it. */
@@ -70,18 +78,20 @@
   /** The event a preparation is being added to: `uid date`. */
   let adding = $state<string | null>(null);
   let draft = $state("");
+  let lead = $state<Lead>("sameDay");
   let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
 
   function startAdding(uid: string, date: string): void {
     adding = `${uid} ${date}`;
     draft = "";
+    lead = "sameDay";
   }
 
   async function add(uid: string, date: string, e: SubmitEvent): Promise<void> {
     e.preventDefault();
     const title = draft.trim();
     if (!title) return;
-    await onadd(uid, date, title);
+    await onadd(uid, date, title, lead);
     draft = "";
     // the field stays for the next one; Esc or a click elsewhere closes it
   }
@@ -123,7 +133,10 @@
     event: { title: string; date: string },
     move: { up?: string; down?: boolean },
   ): void {
-    const items: MenuItem[] = [{ label: p.done ? "Wieder offen" : "Erledigt", act: () => ontoggle(p.id) }];
+    const items: MenuItem[] = [
+      { label: "Vorbereitung ansehen", keys: "Klick", act: () => onprep(p.id) },
+      { label: p.done ? "Wieder offen" : "Erledigt", act: () => ontoggle(p.id) },
+    ];
     if (move.up && !p.done) items.push({ label: `Für ${move.up} vornehmen`, act: () => onintend(p.id, day.date) });
     if (move.down) items.push({ label: "Zurück nach Voraus", act: () => onintend(p.id, null) });
     if (event.date !== day.date)
@@ -168,6 +181,7 @@
         onblur={() => !draft && (adding = null)}
       />
       <button type="submit" class="fill" disabled={!draft.trim()}>Dazu</button>
+      {#if date > day.today}<div class="leads"><LeadChips {lead} onpick={(l) => (lead = l)} /></div>{/if}
     </form>
   {/if}
 {/snippet}
@@ -178,6 +192,9 @@
       {@const [title, text] = phaseCalm(phase)}
       <div class="calm"><strong>{title}</strong><span>{text}</span></div>
     {/if}
+  {:else if day.lost}
+    {@const l = day.lost}
+    <div class="card"><LostCard lost={l} today={day.today} onanswer={(to) => onsettle(l, to)} /></div>
   {:else if day.question}
     {@const q = day.question}
     {#key `${q.uid} ${q.date}`}
@@ -236,6 +253,7 @@
               done={p.done}
               box={30}
               ontoggle={() => ontoggle(p.id)}
+              onopen={() => onprep(p.id)}
               onmenu={(e) => prepMenu(e, p, { title: a.title, date: day.date }, {})}
             />
           </div>
@@ -259,6 +277,7 @@
       box={TIME}
       {down}
       ontoggle={() => ontoggle(p.id)}
+      onopen={() => onprep(p.id)}
       ondown={() => onintend(p.id, null)}
       onmenu={(e) => prepMenu(e, p, { title: p.event, date: p.eventDate }, { down })}
     />
@@ -309,6 +328,7 @@
             up={dueThere ? "" : viewedName}
             box={30}
             ontoggle={() => ontoggle(p.id)}
+            onopen={() => onprep(p.id)}
             onup={() => onintend(p.id, day.date)}
             onmenu={(e) => prepMenu(e, p, { title: g.title, date: g.date }, { up: dueThere ? "" : viewedName })}
           />
@@ -443,8 +463,12 @@
     background: var(--sx-accent-soft);
     color: var(--sx-accent-ink);
   }
+  .leads {
+    flex-basis: 100%;
+  }
   .add {
     display: flex;
+    flex-wrap: wrap;
     gap: 6px;
     margin: 4px 6px 6px 0;
   }

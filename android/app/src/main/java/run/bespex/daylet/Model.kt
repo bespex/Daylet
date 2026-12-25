@@ -34,7 +34,10 @@ enum class Lead {
     @SerialName("sameDay") SameDay,
     @SerialName("dayBefore") DayBefore,
     @SerialName("threeDays") ThreeDays,
-    @SerialName("oneWeek") OneWeek,
+    @SerialName("oneWeek") OneWeek;
+
+    /** Its name in the core. */
+    val wire get() = name.replaceFirstChar { it.lowercase() }
 }
 
 @Serializable
@@ -226,6 +229,8 @@ data class Day(
     val ahead: List<AheadGroup>,
     val open: Int,
     val sun: Sun,
+    /** Preparations whose event is no longer on its day; asked before all else. */
+    val lost: Lost? = null,
     /** The entry to ask about; it comes before the suggestion. */
     val question: AbsenceSpan? = null,
     /** The entries of this day that can be placed. */
@@ -288,7 +293,29 @@ data class PlaceOffer(val place: String, val contact: String? = null)
 data class PlaceOffers(val offers: List<PlaceOffer>, val sure: Boolean)
 
 @Serializable
-data class EventPrep(val id: String, val title: String, val done: Boolean)
+data class EventPrep(val id: String, val title: String, val done: Boolean, val lead: Lead)
+
+/** A preparation on its sheet (`PreparationDto`). */
+@Serializable
+data class Preparation(
+    val id: String,
+    val title: String,
+    val done: Boolean,
+    val lead: Lead,
+    val uid: String,
+    val date: String,
+    val event: String,
+    val calendar: String? = null,
+    val slot: Slot? = null,
+    /** Open, and not under *Heute* anyway. */
+    val mayIntend: Boolean,
+    /** Resolved for a day: it can go back to *Voraus*. */
+    val mayLayBack: Boolean,
+)
+
+/** Preparations whose event left [date]; the nearest day it is on now is [to] (`LostDto`). */
+@Serializable
+data class Lost(val uid: String, val date: String, val title: String, val preparations: List<String>, val to: String)
 
 internal val json = Json {
     classDiscriminator = "kind"
@@ -505,6 +532,52 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
     /** The event on the sheet, if there is one. */
     var editing by mutableStateOf<EventEdit?>(null)
         private set
+
+    /** The preparation on its sheet, over that of an event if one is open. */
+    var prep by mutableStateOf<Preparation?>(null)
+
+    private fun preparation(id: String): Preparation? = json.decodeFromString<Preparation?>(core.preparation(id))
+
+    fun openPrep(id: String) = attempt { prep = preparation(id) }
+
+    fun leadPrep(id: String, lead: Lead) = attempt {
+        core.changePreparation(id, null, lead.wire)
+        load()
+        daylet.remind()
+    }
+
+    fun renamePrep(id: String, title: String) = attempt {
+        core.changePreparation(id, title, null)
+        load()
+        daylet.remind()
+    }
+
+    fun removePreparation(p: Preparation) = attempt {
+        prep = null
+        core.removePreparation(p.id)
+        removed("„${p.title}“ entfernt.")
+    }
+
+    /** Preparations whose event left its day: to another one, or away (`null`). */
+    fun settle(l: Lost, to: String?) = attempt {
+        core.settleLost(l.uid, l.date, to)
+        if (to == null) return@attempt removed("Vorbereitungen entfernt.")
+        load()
+        daylet.remind()
+        notice = Notice("Mitgenommen zu ${Words.dayAndMonth(to, LocalDate.now().toString())}.")
+    }
+
+    private fun removed(text: String) {
+        load()
+        daylet.remind()
+        notice = Notice(text) {
+            attempt {
+                core.restorePreparations()
+                load()
+                daylet.remind()
+            }
+        }
+    }
 
     /** Being written to the calendar: nothing is sent twice. */
     private var writing = false
@@ -767,9 +840,9 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun addPreparation(e: EventEdit, title: String) = attempt {
+    fun addPreparation(e: EventEdit, title: String, lead: Lead) = attempt {
         val (uid, date) = e.key ?: return@attempt
-        core.addPreparation(uid, date, title)
+        core.addPreparation(uid, date, title, lead.wire)
         load()
         daylet.remind()
     }
@@ -974,6 +1047,7 @@ class DayletModel(app: Application) : AndroidViewModel(app) {
         day = loaded
         rounds = json.decodeFromString<List<Round>>(core.rounds())
         shownMonth = LocalDate.parse(loaded.date).withDayOfMonth(1).toString()
+        prep = prep?.let { preparation(it.id) }
         version++
     }
 

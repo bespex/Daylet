@@ -5,7 +5,7 @@
   import { dayAndMonth } from "../words";
   import PrepRow from "./PrepRow.svelte";
 
-  let { day, ontoggle }: { day: Day; ontoggle: (id: string) => void } = $props();
+  let { day, ontoggle, onprep }: { day: Day; ontoggle: (id: string) => void; onprep: (id: string) => void } = $props();
 
   const items = $derived.by(() => {
     const [first, last] = [day.week[0].date, day.week[6].date];
@@ -39,7 +39,14 @@
       <span>{open ? `${open} offen` : "alles erledigt"}</span>
     </header>
     {#each items as p (p.id)}
-      <PrepRow title={p.title} done={p.done} note={p.note} box={30} ontoggle={() => ontoggle(p.id)} />
+      <PrepRow
+        title={p.title}
+        done={p.done}
+        note={p.note}
+        box={30}
+        ontoggle={() => ontoggle(p.id)}
+        onopen={() => onprep(p.id)}
+      />
     {/each}
   </section>
 {/if}

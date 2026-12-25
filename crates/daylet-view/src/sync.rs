@@ -177,10 +177,11 @@ impl Data {
                     done.changed |= self.with_open_store(|s| Ok(s.take(list, &incoming)?))?;
                 }
             }
-            done.changed |= self.with_open_store(|s| Ok(s.prune(today)? > 0))?;
             if done.changed {
                 self.reload().map_err(SyncError::Store)?;
+                self.follow_events();
             }
+            done.changed |= self.tidy(today).map_err(SyncError::Store)?;
             again.clear();
             refused = None;
             for out in self.with_open_store(|s| Ok(s.outgoing(now)?))? {

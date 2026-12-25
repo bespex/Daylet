@@ -133,8 +133,8 @@ oder *ab 1 Woche vorher*. Mehr Stufen gibt es nicht, ein Kalender zum Auswählen
 
 Der Vorlauf kommt aus dem **Typ**: Unter *Typen* steht er klein neben jeder Vorbereitung, ein
 Klick schaltet ihn weiter. Im Blatt einer Vorbereitung (§4) lässt er sich für dieses eine
-Ereignis ändern; der Typ bleibt dabei, wie er ist. Frei getippte Vorbereitungen beginnen mit
-*am Tag*. *Als Typ merken* übernimmt die Vorläufe mit.
+Ereignis ändern; der Typ bleibt dabei, wie er ist. Bei frei getippten Vorbereitungen ist *am Tag*
+vorgewählt. *Als Typ merken* übernimmt die Vorläufe mit.
 
 ## 3. Vorschläge
 
@@ -164,6 +164,18 @@ Ein Klick auf eine Vorbereitung öffnet ein kleines Blatt (Android: von unten, D
   der Haken in Daylet gesetzt,
 - **Termin ansehen**,
 - **Entfernen** (mit Rückgängig).
+
+Gebaut (2026-12-25) auf beiden Geräten, bis auf den Typ und *In Tasqlet planen*. Der Titel lässt sich dort ändern.
+Den Vorlauf wählt man auch schon beim Eintippen einer Vorbereitung; vorgewählt ist *am Tag*.
+
+### Wenn der Termin woanders verschoben wird
+
+- **Vorbereitungen ziehen mit**, wenn sicher ist, wohin: bei einem einzelnen Termin und bei einem einzeln
+  verschobenen Tag einer Serie.
+- **Sonst fragt Daylet**, etwa wenn eine ganze Serie den Wochentag wechselt: *„Yoga ist am Di 29. Dez nicht mehr im
+  Kalender. Vorbereitet war: Matte.“* Zur Wahl stehen *Mitnehmen* zum nächstgelegenen Tag und *Entfernen*. Die Frage
+  steht vor allen anderen Karten und bleibt bis zu einer Woche nach dem alten Tag.
+- Ist der Termin gelöscht, fragt Daylet nicht; seine Vorbereitungen erscheinen nicht mehr.
 
 ## 5. Typen
 

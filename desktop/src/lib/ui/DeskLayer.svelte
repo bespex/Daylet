@@ -1,7 +1,9 @@
 <script lang="ts">
   // What lies over a window: the note at the bottom with its way back, and the sheet of an event.
+  import { intendPreparation, togglePreparation } from "../backend";
   import type { Desk } from "../desk.svelte";
   import EventSheet from "./EventSheet.svelte";
+  import PrepSheet from "./PrepSheet.svelte";
 
   let {
     desk,
@@ -18,6 +20,7 @@
 
   const toast = $derived(desk.toast);
   const sheet = $derived(desk.sheet);
+  const prep = $derived(desk.prep);
 </script>
 
 {#if toast}
@@ -50,6 +53,28 @@
       ondone={desk.written}
       {onshow}
       {onchanged}
+      changes={desk.changes}
+      onprep={desk.openPrep}
+    />
+  {/key}
+{/if}
+
+{#if prep}
+  {#key prep.id}
+    <PrepSheet
+      {prep}
+      {today}
+      ontoggle={() => void desk.changePrep(togglePreparation)}
+      onchange={(c) => void desk.renameOrLead(c)}
+      onintend={(date) => void desk.changePrep((id) => intendPreparation(id, date))}
+      onremove={() => void desk.removePrep()}
+      onevent={sheet
+        ? undefined
+        : () => {
+            desk.prep = null;
+            desk.openEvent({ ...prep, title: prep.event });
+          }}
+      onclose={() => (desk.prep = null)}
     />
   {/key}
 {/if}

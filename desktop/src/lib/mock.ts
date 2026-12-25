@@ -16,6 +16,8 @@ import type {
   EventContent,
   EventDetail,
   EventPrep,
+  Lead,
+  Preparation,
   EventTime,
   EventType,
   NotifySettings,
@@ -36,7 +38,7 @@ const TODAY = "2026-12-16";
 const WORK = "#3f51b5";
 const HOME = "#2e8b57";
 
-import { PHASES, phaseAt } from "./words";
+import { LEADS, PHASES, phaseAt } from "./words";
 
 function ev(
   uid: string,
@@ -312,6 +314,10 @@ const snapshot: Day = {
     },
   ],
   open: 3,
+  // `?lost` shows the question for preparations whose event left its day
+  lost: location.search.includes("lost")
+    ? { uid: "yoga", date: "2026-12-16", title: "Yoga", preparations: ["Matte einpacken"], to: "2026-12-17" }
+    : null,
   suggestion: {
     uid: "lea",
     date: "2026-12-19",
@@ -643,11 +649,79 @@ export function dismiss(dismissed: boolean): void {
   }
 }
 
-export function add(uid: string, title: string): void {
+/** The leads chosen here; the example's own are not told apart. */
+const leads: Record<string, Lead> = {};
+let restore: (() => void) | null = null;
+
+function found(id: string): Preparation | null {
+  const g = snapshot.ahead.find((x) => x.preparations.some((p) => p.id === id));
+  const d = snapshot.due.find((p) => p.id === id);
+  const p = g?.preparations.find((x) => x.id === id) ?? d;
+  if (!p) return null;
+  const a = snapshot.agenda.find((x) => x.uid === d?.uid);
+  const date = g?.date ?? d!.eventDate;
+  const hinted = "hint" in p && p.hint.kind === "lead" ? p.hint.lead : "sameDay";
+  return {
+    id,
+    title: p.title,
+    done: p.done,
+    lead: leads[id] ?? hinted,
+    uid: g?.uid ?? d?.uid ?? "",
+    date,
+    event: g?.title ?? d!.event,
+    calendar: g?.calendar ?? a?.calendar ?? null,
+    slot: g?.slot ?? a?.slot ?? null,
+    mayIntend: !p.done && date > TODAY && !d,
+    mayLayBack: !p.done && date > TODAY && !!d?.intended,
+  };
+}
+
+export function preparation(id: string): Preparation | null {
+  return found(id);
+}
+
+export function changePreparation(id: string, change: { title?: string; lead?: Lead }): void {
+  for (const p of [...snapshot.due, ...snapshot.ahead.flatMap((g) => g.preparations)]) {
+    if (p.id !== id) continue;
+    if (change.title) p.title = change.title;
+    if (change.lead && "hint" in p) p.hint = { kind: "lead", lead: change.lead };
+  }
+  if (change.lead) leads[id] = change.lead;
+}
+
+export function removePreparation(id: string): void {
+  const before = structuredClone({ due: snapshot.due, ahead: snapshot.ahead });
+  restore = () => Object.assign(snapshot, before);
+  snapshot.due = snapshot.due.filter((p) => p.id !== id);
+  for (const g of snapshot.ahead) g.preparations = g.preparations.filter((p) => p.id !== id);
+  snapshot.ahead = snapshot.ahead.filter((g) => g.preparations.length > 0);
+  recount();
+}
+
+export function restorePreparations(): void {
+  restore?.();
+  restore = null;
+  recount();
+}
+
+export function settleLost(): void {
+  const lost = snapshot.lost;
+  restore = () => (snapshot.lost = lost);
+  snapshot.lost = null;
+}
+
+export function add(uid: string, title: string, lead: Lead): void {
   if (!title.trim()) return;
+  leads[`n-${nextId}`] = lead;
   const g = snapshot.ahead.find((x) => x.uid === uid);
   const a = snapshot.agenda.find((x) => x.uid === uid);
-  if (g) g.preparations.push({ id: `n-${nextId++}`, title: title.trim(), done: false, hint: { kind: "none" } });
+  if (g)
+    g.preparations.push({
+      id: `n-${nextId++}`,
+      title: title.trim(),
+      done: false,
+      hint: lead === "sameDay" ? { kind: "none" } : { kind: "lead", lead },
+    });
   else if (a)
     snapshot.due.push({
       id: `n-${nextId++}`,
@@ -676,8 +750,6 @@ export function learn(uid: string): void {
 export function types(): Types {
   return structuredClone(types_);
 }
-
-const LEADS = ["sameDay", "dayBefore", "threeDays", "oneWeek"] as const;
 
 export function editType(edit: TypeEdit): void {
   if (edit.kind === "copy") {
@@ -932,7 +1004,7 @@ export function event(_calendar: string, uid: string, date: string, _start: stri
 export function eventPreparations(uid: string, date: string): EventPrep[] {
   const due = snapshot.due.filter((p) => p.uid === uid && p.eventDate === date);
   const ahead = snapshot.ahead.find((g) => g.uid === uid && g.date === date)?.preparations ?? [];
-  const all = [...due, ...ahead].map((p) => ({ id: p.id, title: p.title, done: p.done }));
+  const all = [...due, ...ahead].map((p) => ({ id: p.id, title: p.title, done: p.done, lead: found(p.id)!.lead }));
   return all.filter((p, i) => all.findIndex((q) => q.id === p.id) === i);
 }
 

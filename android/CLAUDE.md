@@ -44,7 +44,9 @@ Schieben stehen in `Days.kt`. Was aus einer neuen Zeit folgt, freier Platz und �
 dort erst, wenn der Hinweis mit *Rückgängig* weg ist oder man die App verlässt (`Model.settle`). Testserien brauchen
 `_sync_id` (über die Sync-Adapter-URI), sonst lassen sie sich nur als Ganzes ändern.
 
-Es fehlen: Abgleich über CalDAV, Detailblatt einer Vorbereitung, Suche, i18n.
+Blatt einer Vorbereitung und die Frage nach verschobenen Terminen: `PrepSheet.kt`.
+
+Es fehlen: Abgleich über CalDAV, Suche, i18n.
 
 Zum Prüfen ohne Handy: einen Emulator mit `ANDROID_AVD_HOME=../.scratch/avd` anlegen und Kalender, Termine
 und Kontakte mit `adb shell content insert` einfügen (Kalender über die Sync-Adapter-URI mit
